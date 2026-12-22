@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "PokeCatch 拆超级石",
+  "version": "1.1.0",
+  "description": "还原已 Mega 的宝可梦并返还超级石，附带存档备份/恢复。",
+  "content_scripts": [
+    {
+      "matches": ["https://pokecatch-online.app/*"],
+      "js": ["content.js"],
+      "run_at": "document_start",
+      "world": "MAIN"
+    }
+  ]
+}
