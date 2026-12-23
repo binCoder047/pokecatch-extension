@@ -4,7 +4,7 @@
   const ORDER_KEY = 'spiderRailOrderV1';
   const HIDDEN_KEY = 'spiderRailHiddenV1';
   const DEFAULT_ORDER = ['mega', 'casino', 'mine', 'pokeblock', 'elite', 'craft', 'loop', 'candy', 'filter', 'ban', 'egg'];
-  const HIDEABLE_KEYS = new Set([...DEFAULT_ORDER, 'coyote']);
+  const HIDEABLE_KEYS = new Set(DEFAULT_ORDER);
   const LABELS = {
     mega: 'Mega 石自动刷',
     casino: '游戏城预测',
@@ -17,7 +17,6 @@
     filter: '原生筛选增强',
     ban: '禁用技能精灵',
     egg: '异色',
-    coyote: '郊狼联动',
   };
 
   function setup(modules) {
@@ -29,8 +28,6 @@
     const statusEl = document.getElementById('rail-edit-status');
     const buttonByKey = new Map(modules.map(m => [m.key, m.button]));
     const penBtn = buttonByKey.get('railEdit');
-    const coyoteBtn = buttonByKey.get('coyote');
-    const updateBtn = buttonByKey.get('update');
     const totalPlanBtn = buttonByKey.get('totalPlan');
 
     let order = [...DEFAULT_ORDER];
@@ -69,11 +66,7 @@
           if (btn && !btn.hidden) before.set(k, btn.getBoundingClientRect().top);
         }
       }
-      if (updateBtn && rail.firstElementChild !== updateBtn) {
-        rail.prepend(updateBtn);
-      }
-      if (updateBtn && totalPlanBtn && updateBtn.nextElementSibling !== totalPlanBtn) updateBtn.after(totalPlanBtn);
-      const anchor = coyoteBtn || penBtn;
+      const anchor = penBtn;
       for (const k of order) {
         const btn = buttonByKey.get(k);
         if (!btn) continue;
@@ -82,8 +75,7 @@
           rail.insertBefore(btn, anchor);
         }
       }
-      if (coyoteBtn) coyoteBtn.hidden = hidden.has('coyote');
-      if (penBtn) penBtn.classList.toggle('is-bottom-anchor', hidden.has('coyote'));
+      if (penBtn) penBtn.classList.add('is-bottom-anchor');
 
       if (animateKeys && before.size) {
         for (const [k, oldTop] of before.entries()) {
@@ -103,7 +95,7 @@
 
     function renderHiddenTray() {
       if (!hiddenList) return;
-      const items = [...DEFAULT_ORDER, 'coyote'].filter(k => hidden.has(k));
+      const items = DEFAULT_ORDER.filter(k => hidden.has(k));
       if (!items.length) {
         const empty = document.createElement('p');
         empty.className = 'rail-empty';

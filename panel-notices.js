@@ -4,36 +4,6 @@
   const byId = id => document.getElementById(id);
   const GUIDE_KEY = 'spiderUndergroundGuideSeenV1';
 
-  function setupRules(dialog, confirm) {
-    const acknowledge = byId('risk-warning-acknowledge');
-    let saving = false;
-
-    function canConfirm() {
-      return dialog.open && !saving && acknowledge.checked;
-    }
-
-    function render() {
-      acknowledge.disabled = saving;
-      confirm.disabled = !canConfirm();
-      confirm.textContent = saving ? '正在保存…' : '确定';
-    }
-
-    acknowledge.addEventListener('change', render);
-
-    return {
-      canConfirm,
-      open() {
-        acknowledge.checked = false;
-        dialog.showModal();
-        render();
-      },
-      setSaving(value) {
-        saving = value;
-        render();
-      }
-    };
-  }
-
   function setup({ isVisible, mineIsOpen }) {
     const guide = byId('mine-guide');
     const zoom = byId('mine-guide-zoom');
@@ -86,5 +56,5 @@
     return { check };
   }
 
-  window.SpiderPanelNotices = { setup, setupRules };
+  window.SpiderPanelNotices = { setup };
 })();

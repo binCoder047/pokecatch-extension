@@ -8,44 +8,6 @@
   const PCG_GROUPS = { cultivate: ['pokeblock','candy','craft','egg'], optimize: ['filter','ban'] };
   const pcgSub = pcgEmbed ? (pcgQuery.get('sub') || '') : '';
   const pcgAllowed = pcgEmbed ? (pcgGroup === 'single' ? [pcgMod || 'elite'] : (PCG_GROUPS[pcgGroup] || null)) : null;
-  const extVer=(()=>{try{return chrome.runtime?.getManifest?.()?.version||'0';}catch{return '0';}})();
-  const riskWarning=byId('risk-warning');
-  const riskConfirm=byId('risk-warning-confirm');
-  const riskWarningKey='megaCommunityRulesConfirmed_'+extVer;
-  const riskGate=window.SpiderPanelNotices.setupRules(riskWarning,riskConfirm);
-  let riskConfirmed=false;
-  const releaseNotes=byId('release-notes');
-  const releaseConfirm=byId('release-notes-confirm');
-  const releaseNotesKey='megaReleaseNotesConfirmed_'+extVer;
-  let releaseConfirmed=false;
-  riskWarning.addEventListener('cancel',event=>event.preventDefault());
-  releaseNotes.addEventListener('cancel',event=>event.preventDefault());
-  riskConfirm.addEventListener('click',async()=>{
-    if(!riskGate.canConfirm())return;
-    riskGate.setSaving(true);
-    try{
-      await chrome.storage.local.set({[riskWarningKey]:true});
-      riskConfirmed=true;
-      riskWarning.close();
-      if(!releaseConfirmed&&!releaseNotes.open)releaseNotes.showModal();
-    }catch{
-      byId('risk-warning-error').hidden=false;
-    }finally{
-      riskGate.setSaving(false);
-    }
-  });
-  releaseConfirm.addEventListener('click',async()=>{
-    releaseConfirm.disabled=true;
-    try{
-      await chrome.storage.local.set({[releaseNotesKey]:true});
-      releaseConfirmed=true;
-      releaseNotes.close();
-    }catch{
-      byId('release-notes-error').hidden=false;
-    }finally{
-      releaseConfirm.disabled=false;
-    }
-  });
   const list = byId('list');
   const search = byId('search');
   const rewardSwitch=byId('auto-confirm-reward');
@@ -156,7 +118,6 @@
   const mineModule=byId('mine-module');
   const blockModule=byId('pokeblock-module');
   const eliteModule=byId('elite-module');
-  const coyoteModule=byId('coyote-module');
   const craftModule=byId('craft-module');
   const loopModule=byId('loop-module');
   const candyModule=byId('candy-module');
@@ -165,10 +126,9 @@
   const eggModule=byId('egg-module');
   const railEditModule=byId('rail-edit-module');
   const panelNotices=window.SpiderPanelNotices.setup({
-    isVisible:()=>panelExposed&&!document.hidden&&riskConfirmed&&releaseConfirmed,
+    isVisible:()=>panelExposed&&!document.hidden,
     mineIsOpen:()=>!mineModule.hidden
   });
-  const coyote=window.SpiderCoyoteControl.setup(send);
   const craft=window.SpiderCraftPanel.setup(send);
   const loop=window.SpiderLoopPanel.setup(send);
   const candy=window.SpiderCandyPanel.setup(send);
@@ -233,7 +193,6 @@
     {key:'filter',el:filterModule,button:byId('toggle-filter')},
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
-    {key:'coyote',el:coyoteModule,button:byId('toggle-coyote')},
     {key:'railEdit',el:railEditModule,button:byId('toggle-rail-edit')},
     {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
   ];
@@ -275,7 +234,6 @@
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
     if(name==='egg')void eggPanel.refresh();
-    coyote.setVisible(name==='coyote'&&panelExposed);
   }
   function chooseModule(name){
     moduleChanged=true;
@@ -291,8 +249,8 @@
       if(event.origin!==hostOrigin||event.source!==window.parent)return;
       if(event.data?.type==='mega-frame-response')replies.get(event.data.id)?.(event.data.state);
       if(event.data?.type==='mega-sweep-resume-ready')elitePanel.resumeSweep();
-      if(event.data?.type==='mega-frame-collapsed'){saveView();panelExposed=false;coyote.setVisible(false);}
-      if(event.data?.type==='mega-frame-opened'){panelExposed=true;coyote.setVisible(!coyoteModule.hidden);void poll();}
+      if(event.data?.type==='mega-frame-collapsed'){saveView();panelExposed=false;}
+      if(event.data?.type==='mega-frame-opened'){panelExposed=true;void poll();}
     });
   }
 
@@ -848,15 +806,6 @@
   }
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local')return;
-    if(changes[riskWarningKey]?.newValue===true){
-      riskConfirmed=true;
-      if(riskWarning.open)riskWarning.close();
-      if(!releaseConfirmed&&!releaseNotes.open)releaseNotes.showModal();
-    }
-    if(changes[releaseNotesKey]?.newValue===true){
-      releaseConfirmed=true;
-      if(releaseNotes.open)releaseNotes.close();
-    }
     if(changes[verifiedBuildKey]){
       verifiedBuild=changes[verifiedBuildKey].newValue;
       renderBuildWarning();
@@ -876,11 +825,7 @@
     render();
   });
   async function init(){
-    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry','megaCompactView',verifiedBuildKey,riskWarningKey,releaseNotesKey]);
-    riskConfirmed=pcgEmbed||data[riskWarningKey]===true;
-    releaseConfirmed=pcgEmbed||data[releaseNotesKey]===true;
-    if(!riskConfirmed)riskGate.open();
-    else if(!releaseConfirmed)releaseNotes.showModal();
+    const data=await chrome.storage.local.get(['megaBatchTargets','megaFloatingView','megaQueueSort','megaOpenModule','megaAutoConfirmReward','megaAutoOptimizeRaid','megaAutoEatBerry','megaCompactView',verifiedBuildKey]);
     verifiedBuild=data[verifiedBuildKey]||null;
     rewardSwitch.checked=data.megaAutoConfirmReward!==false;
     if(autoBerryBtn){
