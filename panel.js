@@ -168,7 +168,8 @@
   const banModule=byId('ban-module');
   const eggModule=byId('egg-module');
   const railEditModule=byId('rail-edit-module');
-  const updatePanel=pcgEmbed?{init(){},onOpen(){},refresh(){},onView(){},getAvailableUpdate(){return null;}}:window.SpiderUpdatePanel.setup();
+  // 禁用上游自更新器，避免一键安装把本地定制改动覆盖回官方版
+  const updatePanel={init(){},onOpen(){},refresh(){},onView(){},getAvailableUpdate(){return null;}};
   const panelNotices=window.SpiderPanelNotices.setup({
     isVisible:()=>panelExposed&&!document.hidden&&riskConfirmed&&releaseConfirmed,
     mineIsOpen:()=>!mineModule.hidden,
@@ -267,6 +268,7 @@
     {key:'update',el:updateModule,button:byId('toggle-update')},
     {key:'help',el:helpModule,button:byId('toggle-help')},
   ];
+  try { const updateBtn=byId('toggle-update'); if(updateBtn) updateBtn.style.display='none'; } catch (_) {}
   const railCustom=window.SpiderRailCustom.setup(modules);
   if(pcgEmbed){
     document.documentElement.classList.add('pcg-embed');

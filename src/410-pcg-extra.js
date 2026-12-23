@@ -1,4 +1,17 @@
   // ---- misaka版 v4.0 扩展：蛛模块嵌入 + 拆超级石（Mega 还原 / 存档备份恢复） ----
+  const PCG_RESTORE_BACKUP_KEY = 'gachamon-save-v1.before-restore';
+  // 游戏 unwhy 返回的固定原因文案（默认法语）映射为中文；未命中则原样返回
+  const PCG_WHY_ZH = {
+    "Cette Méga n'a pas de Méga-Gemme à reprendre.": '没有可返还的超级石（不是用超级石 Mega 进化的）',
+    "Il est à la Pension.": '它在寄养所，先取回后再拆',
+    "Il est en expédition au Souterrain.": '它正在地下远征，等它回来后再拆',
+    "Il est dans un échange en cours.": '它正在交易中，交易结束后再拆',
+  };
+  function pcgLocalizeWhy(why) {
+    if (!why) return '';
+    const raw = String(why).trim();
+    return PCG_WHY_ZH[raw] || raw;
+  }
   function pcgExtBaseUrl() {
     try { return document.documentElement.dataset.pcgExtBase || ''; } catch (_) { return ''; }
   }
@@ -36,15 +49,27 @@
     catch (_) { return null; }
   }
   function pcgSplitHTML(collapsible) {
-    let ready = false;
-    try { ready = !!(NS && NS.Game && NS.Game.S && NS.Mega && NS.Mega.byMega); } catch (_) {}
+    let loaded = false, apiOk = false, hasUnwhy = false;
+    try {
+      loaded = !!(NS && NS.Game && NS.Game.S && NS.Mega && NS.Mega.byMega);
+      apiOk = loaded && typeof NS.Mega.unmega === 'function';
+      hasUnwhy = loaded && typeof NS.Mega.unwhy === 'function';
+    } catch (_) {}
+    const ready = loaded && apiOk;
     const items = ready ? pcgMegaItems() : [];
     const rows = items.map(({ mon, gem }) => {
       const baseId = pcgSplitBase(mon.id);
       const sub = `Lv.${mon.level == null ? '?' : mon.level}${mon.rank ? ` · 等阶${mon.rank}` : ''}${baseId ? ` · 还原为 ${esc(pcgSplitName(baseId))}` : ''}${gem ? ` · 返还 ${esc(gem.z || gem.k || '超级石')}` : ''}`;
-      return `<div class="pcg-split-row"><div class="nm"><span class="${mon.shiny ? 'sw' : ''}">${mon.shiny ? '✦ ' : ''}${esc(pcgSplitName(mon.id))}</span><small>${sub}</small></div><button type="button" class="cc-radd" data-pcg-act="unmega" data-pcg-uid="${esc(String(mon.uid))}">拆下</button></div>`;
+      let why = '';
+      try { if (hasUnwhy) why = pcgLocalizeWhy(NS.Mega.unwhy(mon)); } catch (_) {}
+      const whyHTML = why ? `<small style="color:#f59e0b">不可拆：${esc(why)}</small>` : '';
+      const btn = why
+        ? `<button type="button" class="cc-radd" disabled title="${esc(why)}" style="opacity:.55;cursor:not-allowed">不可拆</button>`
+        : `<button type="button" class="cc-radd" data-pcg-act="unmega" data-pcg-uid="${esc(String(mon.uid))}">拆下</button>`;
+      return `<div class="pcg-split-row"><div class="nm"><span class="${mon.shiny ? 'sw' : ''}">${mon.shiny ? '✦ ' : ''}${esc(pcgSplitName(mon.id))}</span><small>${sub}</small>${whyHTML}</div>${btn}</div>`;
     }).join('');
-    const body = !ready ? '<div class="cc-empty">等待游戏加载…</div>'
+    const body = !loaded ? '<div class="cc-empty">等待游戏加载…</div>'
+      : !apiOk ? '<div class="cc-empty">游戏版本已变化：未找到拆超级石接口（NS.Mega.unmega），请等待插件更新。</div>'
       : rows ? rows : '<div class="cc-empty">当前存档没有可拆下的 Mega 宝可梦。</div>';
     const tools = `<div class="pcg-split-tools"><button type="button" data-pcg-act="backup">⬇ 备份存档</button><button type="button" data-pcg-act="restore">⬆ 恢复存档</button></div>`
       + `<div class="pcg-note">拆下后宝可梦变回普通形态，超级石返还到「收藏 › 超级石」。恢复存档会覆盖当前进度并刷新页面。</div>`;
@@ -63,14 +88,21 @@
     function splitAct(act, el) {
       if (act === 'backup') {
         try {
+          // 先让游戏把内存里的最新进度落盘，避免导出滞后的 localStorage 快照
+          try { NS.Game?.save?.(); } catch (_) {}
           const raw = localStorage.getItem('gachamon-save-v1');
           if (!raw) { window.alert('没有找到本地存档（gachamon-save-v1）。\n请先进入游戏，让存档写入本地。'); return; }
+          try {
+            JSON.parse(raw);
+          } catch (_) {
+            if (!window.confirm('本地存档内容不是合法 JSON（可能已损坏），仍要按原样导出吗？')) return;
+          }
           const blob = new Blob([raw], { type: 'application/json' });
           const url = URL.createObjectURL(blob);
           const a = document.createElement('a');
           const d = new Date(), pad = (n) => String(n).padStart(2, '0');
           a.href = url;
-          a.download = 'pokecatch-存档-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + '-' + pad(d.getMinutes()) + '.json';
+          a.download = 'pokecatch-存档-' + d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) + '_' + pad(d.getHours()) + '-' + pad(d.getMinutes()) + '-' + pad(d.getSeconds()) + '.json';
           document.body.appendChild(a); a.click(); a.remove();
           setTimeout(() => URL.revokeObjectURL(url), 2000);
         } catch (e) { window.alert('备份失败：' + (e && e.message ? e.message : e)); }
@@ -86,11 +118,28 @@
           const reader = new FileReader();
           reader.onload = () => {
             try {
-              const text = String(reader.result || '');
+              const text = String(reader.result || '').replace(/^\uFEFF/, '');
               if (!text.trim()) throw new Error('文件内容为空');
-              JSON.parse(text);
-              if (!window.confirm('确定用这个备份覆盖当前存档吗？\n当前进度会被替换。建议先点「备份存档」留一份当前进度。')) return;
+              const obj = JSON.parse(text);
+              // 校验存档结构：必须是普通对象且包含 mons 数组，避免 null/数组/无关 JSON 清空存档
+              if (!obj || typeof obj !== 'object' || Array.isArray(obj) || !Array.isArray(obj.mons)) {
+                throw new Error('文件不是有效的 PokeCatch 存档（缺少 mons 列表）');
+              }
+              let cloudHint = '';
+              try {
+                if (NS.Cloud && (NS.Cloud.user || NS.Cloud.linked?.())) {
+                  cloudHint = '\n\n注意：检测到云存档已关联。恢复旧备份后，游戏启动时可能被云端存档覆盖或弹出「两份存档」选择，建议先退出云存档登录或断网再操作。';
+                }
+              } catch (_) {}
+              if (!window.confirm('确定用这个备份覆盖当前存档吗？\n当前进度会被替换，并自动保留一份到本地键「' + PCG_RESTORE_BACKUP_KEY + '」。\n建议再点「备份存档」留一份文件，并确保只开了一个游戏标签页。' + cloudHint)) return;
+              // 覆盖前自动保留当前存档，便于手动回退
+              try {
+                const prev = localStorage.getItem('gachamon-save-v1');
+                if (prev) localStorage.setItem(PCG_RESTORE_BACKUP_KEY, prev);
+              } catch (_) {}
               localStorage.setItem('gachamon-save-v1', text);
+              // 关键：停掉游戏的保存逻辑，否则 location.reload() 触发的 beforeunload 会把内存里的旧存档写回覆盖
+              try { NS.Game?.stopSaving?.(); NS.Game?.holdSave?.(true); } catch (_) {}
               location.reload();
             } catch (e2) { window.alert('恢复失败（文件可能不是有效的存档）：' + (e2 && e2.message ? e2.message : e2)); }
           };
@@ -101,6 +150,10 @@
         return;
       }
       if (act === 'unmega') {
+        if (typeof NS.Mega?.unmega !== 'function') {
+          window.alert('游戏版本已变化：未找到拆超级石接口（NS.Mega.unmega），请等待插件更新。');
+          return;
+        }
         const uid = el.getAttribute('data-pcg-uid') || '';
         let mon = null;
         try { mon = (NS.Game.S.mons || []).find((m) => String(m && m.uid) === uid); } catch (_) {}
@@ -113,11 +166,13 @@
         try {
           const res = NS.Mega.unmega(mon.uid);
           if (res && res.to != null) {
+            // 触发游戏自身界面刷新，让队伍/收藏等界面同步显示还原后的形态
+            try { NS.App?.refresh?.(); } catch (_) {}
             try { render(true); } catch (_) {}
             return;
           }
           let why = '无法拆下（未知原因）';
-          try { if (typeof NS.Mega.unwhy === 'function') { const r = NS.Mega.unwhy(mon); if (typeof r === 'string' && r) why = r; } } catch (_) {}
+          try { if (typeof NS.Mega.unwhy === 'function') { const r = NS.Mega.unwhy(mon); if (typeof r === 'string' && r) why = pcgLocalizeWhy(r); } } catch (_) {}
           window.alert(why);
           el.disabled = false; el.textContent = '拆下';
         } catch (e) {
