@@ -3168,32 +3168,6 @@
     }
     return {applied:true,count:team.length,opened,label,autoBanCount};
   }
-  function spikyPichu(){
-    const game=NS.Game,save=game.S,config=NS.CONFIG?.PENSION?.SPIKY_PICHU;
-    if(!config||typeof game.pensionLayers!=='function'||typeof game.pensionHasDitto!=='function'){
-      return {error:'当前游戏版本无法读取刺刺耳皮丘规则。'};
-    }
-    const pension=save.pension;
-    const eggs=Array.isArray(pension?.eggs)?pension.eggs:[];
-    const matches=eggs.flatMap((egg,index)=>egg.id===config.form?[{position:index+1,hatchAt:egg.hatchAt}]:[]);
-    const result={matches,total:eggs.length,owned:!!game.owns?.(config.form)};
-    if(!pension||!game.pensionHasDitto())return {...result,reason:'将百变怪和皮卡丘放入后开始预测'};
-    if(pension.wait?.length)return {...result,reason:'培育屋有排队待入栏的蛋，入栏后再预测后续产蛋。'};
-    const parents=game.pensionLayers();
-    if(!parents.some(({mon})=>config.parents.includes(mon.id)))return {...result,reason:'当前可产蛋成员中没有皮卡丘或雷丘。'};
-    const seed=Number.isFinite(pension.laid)?pension.laid:(Number(save.stats?.hatched)||0)+eggs.length;
-    if(!Number.isSafeInteger(seed)||seed<0||typeof game.fixedRoll!=='function')return {...result,reason:'暂未读到可靠的累计产蛋序号。'};
-    const limit=10000;
-    for(let offset=0;offset<limit;offset++){
-      const number=seed+offset;
-      const {mon}=parents[Math.floor(game.fixedRoll('egg',number,1)*parents.length)];
-      if(config.parents.includes(mon.id)&&(NS.FORMS?.eggOf?.(mon.id)??config.egg)===config.egg&&
-        game.fixedRoll('egg',number,2)<config.rate){
-        return {...result,next:offset+1,pikachuOnly:parents.every(({mon:parent})=>parent.id===25)};
-      }
-    }
-    return {...result,reason:'未来 '+limit+' 颗未找到刺刺耳皮丘蛋。'};
-  }
   let coyoteRaid, coyoteRoam, coyoteSession=0;
   let wildLog, wildObserver, wildSequence=0;
   const wildFailures=[];
@@ -3825,7 +3799,7 @@
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
   const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);
-  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -3869,7 +3843,6 @@
       else if(op==='elite-restore-bans')data=restoreEliteTempBans();
       else if(op==='elite-leave-catch')data=eliteLeaveChromaCatch(options);
       else if(op==='zone-enter')data=zoneEnter(options);
-      else if(op==='spiky-pichu')data=spikyPichu();
       else if(op==='coyote-status'){
         watchWildCaptures();
         data={...coyoteStatus(),wildFailures:[...wildFailures]};
