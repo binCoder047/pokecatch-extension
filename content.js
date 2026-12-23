@@ -7,6 +7,8 @@
     NS_MARK_KEYS: ['STORY', 'Adventure', 'Game', 'Underground'],
     // 本地存档在 localStorage 里的键名
     SAVE_KEY: 'gachamon-save-v1',
+    // 恢复存档前自动保留的当前存档键名（用于手动回退）
+    RESTORE_BACKUP_KEY: 'gachamon-save-v1.before-restore',
     // 轮询等待游戏存档就绪的最长时间（毫秒）
     READY_TIMEOUT: 30000,
     // 轮询间隔（毫秒）
@@ -85,7 +87,7 @@
   // ===== 读取游戏的辅助 =====
   const gameReady = () =>
     !!NS && !!NS.Game && !!NS.Game.S && Array.isArray(NS.Game.S.mons) &&
-    !!NS.Mega && !!NS.Mega.byMega;
+    !!NS.Mega && !!NS.Mega.byMega && typeof NS.Mega.unmega === 'function';
 
   // 名称（优先图鉴名，其次编号）
   const dexName = (id) => {
@@ -95,6 +97,19 @@
   const baseOf = (id) => {
     try { return (NS.FORMS && typeof NS.FORMS.baseOf === 'function') ? NS.FORMS.baseOf(id) : null; }
     catch (_) { return null; }
+  };
+
+  // 游戏 unwhy 返回的固定原因文案（默认法语）映射为中文；未命中则原样返回
+  const WHY_ZH = {
+    "Cette Méga n'a pas de Méga-Gemme à reprendre.": '没有可返还的超级石（不是用超级石 Mega 进化的）',
+    "Il est à la Pension.": '它在寄养所，先取回后再拆',
+    "Il est en expédition au Souterrain.": '它正在地下远征，等它回来后再拆',
+    "Il est dans un échange en cours.": '它正在交易中，交易结束后再拆',
+  };
+  const localizeWhy = (why) => {
+    if (!why) return '';
+    const raw = String(why).trim();
+    return WHY_ZH[raw] || raw;
   };
 
   // 列出当前存档里所有「已 Mega」的宝可梦（拥有可返还的超级石）
@@ -151,6 +166,7 @@
       .nm { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
       .shiny { color: #fbbf24; }
       .sub { color: #9ca3af; font-size: 11px; }
+      .why { color: #f59e0b; font-size: 11px; white-space: normal; margin-top: 2px; }
       .act { background: #7c3aed; color: #fff; border: none; border-radius: 6px;
         padding: 5px 10px; cursor: pointer; font-size: 12px; }
       .act:disabled { background: #4b5563; cursor: not-allowed; }
@@ -212,8 +228,13 @@
       listEl.appendChild(empty);
       return;
     }
-    for (const { mon, gem } of items) {
+    for (const { mon } of items) {
       const baseId = baseOf(mon.id);
+      let why = null;
+      try {
+        if (typeof NS.Mega.unwhy === 'function') why = localizeWhy(NS.Mega.unwhy(mon));
+      } catch (_) {}
+
       const row = document.createElement('div');
       row.className = 'row';
 
@@ -228,11 +249,23 @@
         (baseId ? ' · 还原为 ' + dexName(baseId) : '');
       nm.appendChild(nameSpan);
       nm.appendChild(sub);
+      if (why) {
+        const whyEl = document.createElement('div');
+        whyEl.className = 'why';
+        whyEl.textContent = '不可拆：' + why;
+        nm.appendChild(whyEl);
+      }
 
       const act = document.createElement('button');
       act.className = 'act';
-      act.textContent = '拆下';
-      act.addEventListener('click', () => doUnmega(mon, act));
+      if (why) {
+        act.textContent = '不可拆';
+        act.disabled = true;
+        act.title = why;
+      } else {
+        act.textContent = '拆下';
+        act.addEventListener('click', () => doUnmega(mon, act));
+      }
 
       row.appendChild(nm);
       row.appendChild(act);
@@ -242,6 +275,10 @@
 
   // 二次确认后执行还原
   function doUnmega(mon, btn) {
+    if (typeof NS.Mega?.unmega !== 'function') {
+      window.alert('游戏版本已变化：未找到拆超级石接口（NS.Mega.unmega），请等待插件更新。');
+      return;
+    }
     const baseId = baseOf(mon.id);
     const name = dexName(mon.id);
     const target = baseId ? dexName(baseId) : '普通形态';
@@ -256,6 +293,8 @@
         log('已还原：' + name + ' → ' + dexName(res.to) + '，返还超级石：' + res.gem);
         btn.textContent = '已拆下';
         btn.className = 'act';
+        // 触发游戏自身界面刷新，让队伍/收藏等界面同步显示还原后的形态
+        try { NS.App?.refresh?.(); } catch (_) {}
         setTimeout(renderList, 400);
       } else {
         // 拆不下时，尝试读取游戏给出的原因
@@ -263,7 +302,7 @@
         try {
           if (typeof NS.Mega.unwhy === 'function') {
             const r = NS.Mega.unwhy(mon);
-            if (typeof r === 'string' && r) why = r;
+            if (typeof r === 'string' && r) why = localizeWhy(r);
           }
         } catch (_) {}
         log(why, 'warn');
@@ -283,10 +322,17 @@
   // ===== 存档备份 / 恢复 =====
   function backupSave() {
     try {
+      // 先让游戏把内存里的最新进度落盘，避免导出滞后的 localStorage 快照
+      try { NS.Game?.save?.(); } catch (_) {}
       const raw = localStorage.getItem(CONFIG.SAVE_KEY);
       if (!raw) {
         window.alert('没有找到本地存档（' + CONFIG.SAVE_KEY + '）。\n请先进入游戏，让存档写入本地。');
         return;
+      }
+      try {
+        JSON.parse(raw);
+      } catch (_) {
+        if (!window.confirm('本地存档内容不是合法 JSON（可能已损坏），仍要按原样导出吗？')) return;
       }
       const blob = new Blob([raw], { type: 'application/json' });
       const url = URL.createObjectURL(blob);
@@ -294,7 +340,7 @@
       const d = new Date();
       const pad = (n) => String(n).padStart(2, '0');
       const stamp = d.getFullYear() + '-' + pad(d.getMonth() + 1) + '-' + pad(d.getDate()) +
-        '_' + pad(d.getHours()) + '-' + pad(d.getMinutes());
+        '_' + pad(d.getHours()) + '-' + pad(d.getMinutes()) + '-' + pad(d.getSeconds());
       a.href = url;
       a.download = 'pokecatch-存档-' + stamp + '.json';
       document.body.appendChild(a);
@@ -313,11 +359,28 @@
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const text = String(reader.result || '');
+        const text = String(reader.result || '').replace(/^\uFEFF/, '');
         if (!text.trim()) throw new Error('文件内容为空');
-        JSON.parse(text); // 校验是否合法 JSON
-        if (!window.confirm('确定用这个备份覆盖当前存档吗？\n当前进度会被替换。建议先点「备份存档」留一份当前进度。')) return;
+        const obj = JSON.parse(text);
+        // 校验存档结构：必须是普通对象且包含 mons 数组，避免 null/数组/无关 JSON 清空存档
+        if (!obj || typeof obj !== 'object' || Array.isArray(obj) || !Array.isArray(obj.mons)) {
+          throw new Error('文件不是有效的 PokeCatch 存档（缺少 mons 列表）');
+        }
+        let cloudHint = '';
+        try {
+          if (NS.Cloud && (NS.Cloud.user || NS.Cloud.linked?.())) {
+            cloudHint = '\n\n注意：检测到云存档已关联。恢复旧备份后，游戏启动时可能被云端存档覆盖或弹出「两份存档」选择，建议先退出云存档登录或断网再操作。';
+          }
+        } catch (_) {}
+        if (!window.confirm('确定用这个备份覆盖当前存档吗？\n当前进度会被替换，并自动保留一份到本地键「' + CONFIG.RESTORE_BACKUP_KEY + '」。\n建议再点「备份存档」留一份文件，并确保只开了一个游戏标签页。' + cloudHint)) return;
+        // 覆盖前自动保留当前存档，便于手动回退
+        try {
+          const prev = localStorage.getItem(CONFIG.SAVE_KEY);
+          if (prev) localStorage.setItem(CONFIG.RESTORE_BACKUP_KEY, prev);
+        } catch (_) {}
         localStorage.setItem(CONFIG.SAVE_KEY, text);
+        // 关键：停掉游戏的保存逻辑，否则 location.reload() 触发的 beforeunload 会把内存里的旧存档写回并覆盖刚导入的存档
+        try { NS.Game?.stopSaving?.(); NS.Game?.holdSave?.(true); } catch (_) {}
         log('已恢复存档，即将刷新页面。');
         location.reload();
       } catch (e2) {
