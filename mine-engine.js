@@ -1,0 +1,4082 @@
+// PokeCatch Tools (PokeCatch 工具箱), original author SeaL773: https://github.com/SeaL773/pokecatch-tools
+// You may use, copy, modify, share and sell this script under the MIT License below. Every copy and every modified
+// version must keep the copyright notice and the license text; please also name the original author with a link to
+// the repository above. If it helps you, a star on GitHub is appreciated.
+// 原作者 SeaL773，原版见上方链接。本脚本按下面的 MIT 许可证开源，可以使用、复制、修改、转发和出售；任何副本和改版都
+// 必须保留版权声明和许可证全文，也请注明原作者并附上原版链接。觉得好用的话，请到 GitHub 给原作者点个 Star。
+//
+// MIT License
+//
+// Copyright (c) 2026 SeaL773
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
+
+(() => {
+  'use strict';
+  if(location.origin!=='https://pokecatch-online.app')return;
+  // v4.3 共存：检测到独立蛛扩展的旧引擎已先占住 __SPIDER_ROAD_NS__（不可重定义）时，Misaka 的计算核心让路退出，
+  // 地下计算请求由蛛的引擎处理（同一套 pc-ch:r 协议）；若 Misaka 先占位，蛛的引擎会因重定义失败自行退出，不会双引擎。
+  let __spiderOwned = false;
+  try { __spiderOwned = !!Object.getOwnPropertyDescriptor(window, "__SPIDER_ROAD_NS__"); } catch {}
+  if (__spiderOwned) return;
+  let NS;
+  try { Object.defineProperty(window, "__SPIDER_ROAD_NS__", { get: () => NS || null }); } catch { return; }
+  window.__PCG_MISAKA_ENGINE__ = true;
+  window.__SPIDER_ROAD_GAME__ = () => NS?.Game || window.Game || null;
+  const nativeFreeze=Object.freeze;
+  const NativeProxy=window.Proxy;
+  const isBundle=url=>url.origin===location.origin&&/^\/bundle\/app\.[a-f0-9]+\.js$/.test(url.pathname);
+  if(typeof NativeProxy==='function'){
+    const watch=new NativeProxy(NativeProxy,{
+      construct(target,args,newTarget){
+        const result=Reflect.construct(target,args,newTarget);
+        const [backing,handler]=args;
+        const src=document.currentScript?.src;
+        if(!NS&&src&&isBundle(new URL(src,location.href))&&backing&&Object.getPrototypeOf(backing)===null&&
+          ['get','set','has','deleteProperty'].every(name=>typeof handler?.[name]==='function')){
+          NS=result;
+          if(window.Proxy===watch)window.Proxy=NativeProxy;
+        }
+        return result;
+      }
+    });
+    window.Proxy=watch;
+  }
+  let pcMegaFamily=null;
+  function getMegaFamilySet(api){
+    if(pcMegaFamily)return pcMegaFamily;
+    const set=new Set();
+    const byMega=api?.Mega?.byMega||{};
+    const baseOf=api?.FORMS?.baseOf;
+    const evos=api?.EVOLUTIONS||{};
+    const adj=new Map();
+    const link=(a,b)=>{
+      a=Number(a);b=Number(b);
+      if(!a||!b)return;
+      if(!adj.has(a))adj.set(a,new Set());
+      if(!adj.has(b))adj.set(b,new Set());
+      adj.get(a).add(b);adj.get(b).add(a);
+    };
+    for(const [from,list] of Object.entries(evos)){
+      for(const entry of Array.isArray(list)?list:[])link(from,entry?.to);
+    }
+    const queue=[];
+    for(const megaKey of Object.keys(byMega)){
+      const mid=Number(megaKey);
+      if(!mid)continue;
+      set.add(mid);
+      const base=Number(baseOf?.(mid)||0);
+      if(base){set.add(base);queue.push(base);}
+    }
+    while(queue.length){
+      const cur=queue.shift();
+      for(const nxt of adj.get(cur)||[]){
+        if(!set.has(nxt)){set.add(nxt);queue.push(nxt);}
+      }
+    }
+    pcMegaFamily=set;
+    return set;
+  }
+  function getFamilyKey(api,rawId){
+    const raw=Number(rawId);
+    if(!raw)return 0;
+    const base=Number(api?.FORMS?.baseOf?.(raw)||0)||(raw>=70000?Math.floor((raw-70000)/10):raw>=10000?Math.floor(raw/100):raw);
+    try{
+      const fam=api?.Game?.famIds?.(base);
+      if(Array.isArray(fam)&&fam.length){
+        let min=base;
+        for(const id of fam){const n=Number(id);if(n>0&&n<min)min=n;}
+        return min;
+      }
+    }catch{}
+    return base;
+  }
+  function getShinyDupFamilySet(api){
+    const counts=new Map();
+    const seenUids=new Set();
+    const save=api?.Game?.S;
+    const add=mon=>{
+      if(!mon||!mon.shiny)return;
+      if(mon.uid){if(seenUids.has(mon.uid))return;seenUids.add(mon.uid);}
+      const fk=getFamilyKey(api,mon.id);
+      if(fk)counts.set(fk,(counts.get(fk)||0)+1);
+    };
+    for(const m of save?.mons||[])add(m);
+    for(const p of save?.pension?.mons||[])add(p?.mon);
+    for(const s of save?.under?.slots||[])for(const m of s?.mons||[])add(m);
+    const dups=new Set();
+    for(const [fk,n] of counts.entries())if(n>=2)dups.add(fk);
+    return dups;
+  }
+  function hasNature(mon){
+    const t=mon&&mon.taste;
+    if(!t||!t.h)return false;
+    if(t.up&&typeof t.up==='object')return Object.values(t.up).some(v=>Number(v)>0);
+    return true;
+  }
+  function effectiveGemStock(gems,type,tier,fuseCount,fuseTop){
+    const raw=g=>Math.max(0,Math.floor(Number(gems?.[type+':'+g])||0));
+    const target=Math.max(0,Math.min(4,Math.floor(Number(tier)||0)));
+    if(target===0||target>fuseTop)return raw(target);
+    let acc=raw(0);
+    for(let g=1;g<=target;g++)acc=raw(g)+Math.floor(acc/fuseCount);
+    return acc;
+  }
+  function canRankUp(api,mon,rank){
+    if((Number(mon?.level)||0)<100||rank<1||rank>4)return false;
+    const keys=api?.Underground?.gemKeys?.(Number(mon.id));
+    if(!Array.isArray(keys)||!keys.length)return false;
+    const tier=Number(String(keys[0]).split(':')[1]);
+    if(!Number.isInteger(tier)||tier<0)return false;
+    const types=[...new Set(keys.map(k=>String(k).split(':')[0]).filter(Boolean))];
+    if(!types.length)return false;
+    const gems=api?.Game?.S?.under?.gems||{};
+    const fuseCount=Math.max(1,Number(api?.CONFIG?.UNDERGROUND?.GEM_FUSE)||3);
+    const fuseTop=Number.isFinite(Number(api?.CONFIG?.UNDERGROUND?.GEM_FUSE_TOP))?Number(api.CONFIG.UNDERGROUND.GEM_FUSE_TOP):2;
+    let total=0;
+    for(const type of types)total+=effectiveGemStock(gems,type,tier,fuseCount,fuseTop);
+    return total>=rank+1;
+  }
+  function canRankToFive(api,mon,rank){
+    if((Number(mon?.level)||0)<100||rank<1||rank>4)return false;
+    const keys=api?.Underground?.gemKeys?.(Number(mon.id));
+    if(!Array.isArray(keys)||!keys.length)return false;
+    const tier=Number(String(keys[0]).split(':')[1]);
+    if(!Number.isInteger(tier)||tier<0)return false;
+    const types=[...new Set(keys.map(k=>String(k).split(':')[0]).filter(Boolean))];
+    if(!types.length)return false;
+    const gems=api?.Game?.S?.under?.gems||{};
+    const gemOf=(type,t)=>Math.max(0,Math.floor(Number(gems[type+':'+t])||0));
+    const eff=(type,t)=>{
+      const g0=gemOf(type,0),g1=gemOf(type,1),g2=gemOf(type,2);
+      if(t===0)return g0;
+      if(t===1)return g1+Math.floor(g0/3);
+      if(t===2){const t1=g1+Math.floor(g0/3);return g2+Math.floor(t1/3);}
+      return gemOf(type,t);
+    };
+    let need=0;for(let r=rank+1;r<=5;r++)need+=r;
+    let total=0;for(const tp of types)total+=eff(tp,tier);
+    return total>=need;
+  }
+  const PC_FILTER_MODES=new Set(['rank5-no-block','shiny-mega','ranked-under-100','has-nature','rankable','rank5-upgrade','ranked-no-nature','ignore-max-lv','unfav-only']);
+  let lastPcCountsSig='', lastPcCounts=null;
+  const detailMonUids = new WeakMap();
+  const openOwnedMonCard = () => document.querySelector('#modal-root.open .mon-modal .mon-card');
+  function openOwnedMonUid(card,owned){
+    if(!card)return '';
+    const linked=detailMonUids.get(card);
+    if(linked&&owned.some(mon=>mon.uid===linked))return linked;
+    const textKey=text=>String(text||'').normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');
+    const title=textKey(card.querySelector('.dc-head h2')?.textContent);
+    const dexNo=Number(card.querySelector('.dc-head .dc-sum span b')?.textContent?.match(/\d+/)?.[0])||0;
+    const label=textKey((card.querySelector('.dc-id .genus')?.textContent||'').split('·').slice(1).join('·'));
+    const level=Number(card.querySelector('.dc-facts .lvl')?.textContent?.match(/\d+/)?.[0])||0;
+    const sprite=card.querySelector('.dc-hero .art')?.getAttribute('src')||'';
+    const formId=Number(/\/pokemon\/(?:[\w-]+\/)*(\d+)\.[a-z]+(?:[?#]|$)/i.exec(sprite)?.[1])||0;
+    const shiny=!!card.querySelector('.dc-head .shiny-mk, .dc-head .shiny-ico')||/\/shiny\//i.test(sprite);
+    const baseOf=id=>Number(NS.FORMS?.baseOf?.(id))||Number(id);
+    const eligible=owned.filter(mon=>!!mon.shiny===shiny&&(!level||Number(mon.level)===level));
+    let candidates=formId?eligible.filter(mon=>Number(mon.id)===formId):[];
+    if(label){
+      const family=eligibility=>{
+        const id=Number(eligibility.id), base=baseOf(id);
+        const baseName=NS.Game.DEX?.[base]?.name;
+        return (formId&&base===baseOf(formId))||(dexNo&&(id===dexNo||base===dexNo))||
+          (title&&[baseName,NS._t?.(baseName||'')].some(name=>textKey(name)===title));
+      };
+      const named=eligible.filter(mon=>textKey(NS.FORMS?.label?.(mon.id))===label&&family(mon));
+      if(named.length){
+        if(formId&&baseOf(formId)!==formId)candidates=named.filter(mon=>Number(mon.id)===formId);
+        else candidates=named;
+      }else if(!formId||baseOf(formId)===formId)return '';
+    }else if(!formId&&title){
+      candidates=eligible.filter(mon=>{
+        const id=Number(mon.id), name=NS.Game.DEX?.[id]?.name;
+        return !!name&&[name,NS._t?.(name)].some(value=>textKey(value)===title);
+      });
+      // 原生详情标题可能把形态写成基础种名，缺少形态证据时不能拿它猜。
+      if(dexNo&&owned.some(mon=>Number(mon.id)!==dexNo&&baseOf(mon.id)===dexNo))return '';
+    }
+    return candidates.length===1?candidates[0].uid:'';
+  }
+  function installPcGridFilter(api){
+    if(api?.UI&&typeof api.UI.monDetail==='function'){
+      const origDetail=api.UI.monDetail;
+      api.UI.monDetail=function(uid){
+        const before=openOwnedMonCard();
+        const result=origDetail.apply(this,arguments);
+        const card=openOwnedMonCard();
+        const resolvedUid=typeof uid==='string'?uid:uid?.uid;
+        if(typeof resolvedUid==='string'&&card&&card!==before)detailMonUids.set(card,resolvedUid);
+        return result;
+      };
+    }
+    if(!api||typeof api.VGrid!=='function')return;
+    const original=api.VGrid;
+    const grids=[];
+    api.VGrid=function(element){
+      const grid=original.apply(this,arguments);
+      const id=element&&element.id;
+      if(id!=='pc-grid'&&id!=='pen-grid')return grid;
+      const isPen=id==='pen-grid';
+      const set=grid.set,pin=grid.pin,rect=grid.rect,nearest=grid.nearest,offset=grid.offset,cells=grid.cells;
+      let lastArgs=null,indices=[],filterActive=false;
+      const toOriginal=index=>!filterActive||index==null||index<0?index:(indices[index]??-1);
+      const toVisible=index=>{
+        if(!filterActive||index==null||index<0)return index;
+        const exact=indices.indexOf(index);
+        if(exact>=0)return exact;
+        if(!indices.length)return -1;
+        let closest=0;
+        indices.forEach((value,i)=>{if(Math.abs(value-index)<Math.abs(indices[closest]-index))closest=i;});
+        return closest;
+      };
+      grid.set=function(rows){
+        let mode='';
+        try{mode=localStorage.getItem(isPen?'spiderPenFilter':'spiderPcFilter')||'';}catch{}
+        lastArgs=Array.prototype.slice.call(arguments);
+        indices=[];
+        filterActive=Array.isArray(rows)&&(PC_FILTER_MODES.has(mode)||(isPen&&mode==='shiny-dup-family'));
+        if(Array.isArray(rows)){
+          const game=api.Game;
+          const megaSet=getMegaFamilySet(api);
+          const maxLv=Number(api?.CONFIG?.LEVEL_MAX)||100;
+          const counts={'rank5-no-block':0,'shiny-mega':0,'ranked-under-100':0,'has-nature':0,'rankable':0,'rank5-upgrade':0,'ranked-no-nature':0,'ignore-max-lv':0,'unfav-only':0};
+          for(const row of rows){
+            const mon=row&&row.m;
+            if(!mon)continue;
+            const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
+            const level=Number(mon.level)||0;
+            const nat=hasNature(mon);
+            if(rank>=5&&!nat)counts['rank5-no-block']++;
+            if(mon.shiny&&megaSet.has(Number(mon.id)))counts['shiny-mega']++;
+            if(rank>0&&level<maxLv)counts['ranked-under-100']++;
+            if(nat)counts['has-nature']++;
+            if(canRankUp(api,mon,rank))counts['rankable']++;
+            if(canRankToFive(api,mon,rank))counts['rank5-upgrade']++;
+            if(rank>0&&!nat)counts['ranked-no-nature']++;
+            if(level<maxLv)counts['ignore-max-lv']++;
+            if(!mon.fav)counts['unfav-only']++;
+          }
+          const sig=JSON.stringify(counts);
+          lastPcCounts=counts;
+          if(sig!==lastPcCountsSig){
+            lastPcCountsSig=sig;
+            document.dispatchEvent(new CustomEvent('spider-pc-filter-counts',{detail:counts}));
+          }
+        }
+        if(!filterActive)return set.apply(grid,arguments);
+        const game=api.Game;
+        const megaSet=mode==='shiny-mega'?getMegaFamilySet(api):null;
+        const dupFamilies=isPen&&mode==='shiny-dup-family'?getShinyDupFamilySet(api):null;
+        let monIndex=0;
+        const filtered=[];
+        rows.forEach(row=>{
+          const mon=row&&row.m;
+          if(!mon)return;
+          const idx=monIndex++;
+          let match=false;
+          if(isPen&&mode==='shiny-dup-family'){
+            match=!!mon.shiny&&!mon.fav&&dupFamilies.has(getFamilyKey(api,mon.id));
+          }else{
+            const rank=Number(game?.rankOf?.(mon)??mon.rank)||0;
+            const level=Number(mon.level)||0;
+            const maxLv=Number(api?.CONFIG?.LEVEL_MAX)||100;
+            if(mode==='rank5-no-block')match=rank>=5&&!hasNature(mon);
+            else if(mode==='shiny-mega')match=!!mon.shiny&&megaSet.has(Number(mon.id));
+            else if(mode==='ranked-under-100')match=rank>0&&level<maxLv;
+            else if(mode==='has-nature')match=hasNature(mon);
+            else if(mode==='rankable')match=canRankUp(api,mon,rank);
+            else if(mode==='rank5-upgrade')match=canRankToFive(api,mon,rank);
+            else if(mode==='ranked-no-nature')match=rank>0&&!hasNature(mon);
+            else if(mode==='ignore-max-lv')match=level<maxLv;
+            else if(mode==='unfav-only')match=!mon.fav;
+          }
+          if(match){indices.push(idx);filtered.push(row);}
+        });
+        const args=lastArgs.slice();
+        args[0]=filtered;
+        return set.apply(grid,args);
+      };
+      if(typeof pin==='function')grid.pin=function(index){return pin.call(grid,toVisible(index));};
+      if(typeof rect==='function')grid.rect=function(index){return rect.call(grid,toVisible(index));};
+      if(typeof nearest==='function')grid.nearest=function(){return toOriginal(nearest.apply(grid,arguments));};
+      if(typeof offset==='function')grid.offset=function(from,to){return offset.call(grid,toVisible(from),toVisible(to));};
+      if(typeof cells==='function')grid.cells=function(callback){return cells.call(grid,function(cell,index){callback(cell,toOriginal(index));});};
+      let onadd=grid.onadd;
+      Object.defineProperty(grid,'onadd',{configurable:true,enumerable:true,get:()=>onadd,set:cb=>{onadd=typeof cb==='function'?(cell,index)=>cb(cell,toOriginal(index)):cb;}});
+      grids.push(()=>{if(lastArgs)grid.set.apply(grid,lastArgs);});
+      return grid;
+    };
+    try{
+      Object.defineProperties(api.VGrid,Object.fromEntries(Object.entries(Object.getOwnPropertyDescriptors(original)).filter(([k])=>!['name','length','prototype','caller','arguments'].includes(k))));
+    }catch{}
+    let timer=0;
+    document.addEventListener('spider-pc-filter-counts-request',()=>{
+      if(lastPcCounts)document.dispatchEvent(new CustomEvent('spider-pc-filter-counts',{detail:lastPcCounts}));
+    });
+    document.addEventListener('spider-pc-filter-change',()=>{
+      clearTimeout(timer);
+      const refresh=()=>{
+        if(document.body&&document.body.classList.contains('mon-sorting')){timer=setTimeout(refresh,150);return;}
+        grids.forEach(fn=>{try{fn();}catch{}});
+      };
+      timer=setTimeout(refresh,0);
+    });
+  }
+  const freezeHook=new Proxy(nativeFreeze,{
+    apply(target,receiver,args){
+      const candidate=args[0];
+      if(candidate&&typeof candidate==='object'&&'STORY' in candidate&&'Adventure' in candidate&&'Game' in candidate&&'Underground' in candidate){
+        try{installPcGridFilter(candidate);}catch{}
+      }
+      const value=Reflect.apply(target,receiver,args);
+      if(value&&typeof value==='object'&&'STORY' in value&&'Adventure' in value&&'Game' in value&&'Underground' in value){
+        NS=value;
+        if(Object.freeze===freezeHook)Object.freeze=nativeFreeze;
+      }
+      return value;
+    }
+  });
+  Object.freeze=freezeHook;
+  const ADV=()=>NS?.Game?.S?.adv;
+  const trainerKey=()=>{const trainer=NS?.Game?.S?.trainer;return trainer?trainer.since+':'+trainer.id:'';};
+  const shinyBase=region=>Math.max(0,Math.min(1,Number(NS.Game.shinyRate(region))||0));
+  const pbSym=Symbol.for('pc.pb.m');
+  const pokeblockModel=window[pbSym];
+  try{delete window[pbSym];}catch{}
+  const store={
+    get(key,fallback){
+      try{
+        const cur=localStorage.getItem('pc_c_'+key);
+        if(cur!==null)return JSON.parse(cur);
+        const legacy=localStorage.getItem('spider-mine-'+key);
+        if(legacy!==null){
+          localStorage.setItem('pc_c_'+key,legacy);
+          localStorage.removeItem('spider-mine-'+key);
+          return JSON.parse(legacy);
+        }
+        return fallback;
+      }catch{return fallback;}
+    },
+    set(key,value){
+      try{
+        localStorage.setItem('pc_c_'+key,JSON.stringify(value));
+        localStorage.removeItem('spider-mine-'+key);
+      }catch{}
+    }
+  };
+  // ---------- Underground (game v0.6.1) ----------
+  // An expedition is settled when it leaves: Underground.send asks the server for a seed (Cloud.underSeed: the number
+  // and a secret; you must be signed in), plays simulate(team, tunnel, start, seed), keeps the result and moves the
+  // number S.under.n on. Its fights run on awayDice('under|<seed>|…') and each floor's loot on fixedRoll('under',
+  // '<seed>:<floor>'), so nothing of an expedition is known before it leaves. Here simulate runs on sample seeds of the
+  // panel's own (ugSeeds), as sample runs of how deep a team gets (an estimate), and what a run brings is the game's
+  // average loot by floor (ugExpect). simulate plays in the game's sandbox, where nothing is saved, and runs here only
+  // when asked. A bay's next tunnel is drawn by chance (Math.random) when its expedition leaves, so one tunnel per bay
+  // is known ahead.
+  const UGC = () => NS.CONFIG?.UNDERGROUND;
+  const UG_GEODES = ['common', 'uncommon', 'rare', 'legendary', 'mega'];
+  const ugOpen = () => { try { return (ADV()?.badges || []).includes(UGC().OPEN_BADGE); } catch { return false; } };
+  const ugBand = (floor) => { let band = 0; UGC().LOOT.BANDS.forEach((from, i) => { if (floor >= from) band = i; }); return band; };
+  // The Supreme Geode (the Mega Geode before v0.6.2) drops only while Mega Evolution is open in the game (Mega.open, a pure getter)
+  const ugMegaOpen = () => { try { return !!NS.Mega?.open?.(); } catch { return false; } };
+  // What a start floor multiplies the loot by: its bonus times the game's LOOT_MULT
+  const ugBonus = (start) => (+UGC().START_BONUS?.[start] || 1) * (+UGC().LOOT_MULT || 1);
+  // S.under as the game reads it today: on a new day (midnight in Paris) the count and who went start over, which the
+  // game writes only on its next look
+  function ugState() {
+    const C = UGC(), G = NS.Game, U = G?.S?.under;
+    if (!C || !U || typeof U !== 'object' || Array.isArray(U)) return null;
+    let day;
+    try { day = NS.Underground.dayKey(G.time()); } catch { return null; }
+    const fresh = U.day !== day, extra = Math.min(Math.max(0, Math.floor(+U.extra || 0)), C.SLOT_BUY.length);
+    const slots = Array.isArray(U.slots) ? U.slots.filter((s) => s && typeof s === 'object') : [];
+    const perDay = C.PER_BOUGHT.reduce((sum, x, i) => sum + (i < extra ? x : 0), C.PER_DAY), sent = fresh ? 0 : Math.max(0, +U.sent || 0);
+    return {
+      C, U, day, slots, perDay, sent, left: Math.max(0, perDay - sent), used: fresh ? {} : U.used || {},
+      best: +U.best || 0, miles: U.miles || {},
+      bayCount: Math.max(C.SLOTS + extra, slots.length, ...slots.map((s) => (Number.isInteger(s.bay) ? s.bay : -1) + 1)),
+    };
+  }
+  const ugStarts = (st) => [1, ...(st.C.START_FLOORS || []).filter((f) => st.best >= f)];
+  const UG_FIXED_START = 150;
+  const ugTheme = (key) => UGC().THEMES.find((x) => x.key === key) || null;
+  // Each bay with its expedition and the tunnel its next one gets when that is known: the game draws again a free bay's
+  // tunnel that a busy bay, or a free one before it, already shows
+  function ugBays(st) {
+    const next = st.U.next || {}, at = (b) => st.slots.find((s) => s.bay === b) || null, shown = (b) => at(b)?.theme || next[b] || null;
+    const all = Array.from({ length: st.bayCount }, (_, b) => b);
+    return all.map((b) => {
+      const slot = at(b), key = ugTheme(next[b]) ? next[b] : null;
+      const redraw = !slot && key != null && all.some((m) => m !== b && shown(m) === key && (at(m) || m < b));
+      let prog = null;
+      if (slot?.res) { try { prog = NS.Underground.progress(slot); } catch {} }
+      return { bay: b, slot, prog, next: redraw ? null : key };
+    });
+  }
+  // What the game's loot draws from now, as Underground's own pool: items of opened regions, fossils (a region's after
+  // its League only once its family is in your Pokédex), plates while Arceus is out and not had yet, the Supreme Geode
+  // while Mega Evolution is open
+  function ugLootPool() {
+    const G = NS.Game, L = UGC().LOOT, S = G.S, U = S.under || {};
+    const regionOk = (reg) => { try { return !!NS.STORY.regionUnlocked(reg, S.adv); } catch { return false; } };
+    const itemOk = (id) => {
+      if (id.endsWith('-stone') && !/^(fire|water|thunder|leaf|moon)-/.test(id)) return regionOk(id === 'sun-stone' ? 'johto' : 'sinnoh');
+      const evos = Object.values(NS.EVOLUTIONS || {}).flatMap((list) => list.filter((e) => e.item === id));
+      return !evos.length || evos.some((e) => regionOk(G.regionOfDex(e.to)));
+    };
+    const fam = (id) => G.famIds(id).some((m) => S.dex?.[m]);
+    const fossils = Object.entries(L.FOSSILS).filter(([reg]) => regionOk(reg))
+      .flatMap(([reg, list]) => list.filter(([id]) => !L.FOSSIL_AFTER?.includes(reg) || fam(id)).map(([id, lv]) => ({ id, lv, reg })));
+    let arceus = false;
+    try { arceus = !!NS.Underground.arceusOut(); } catch {}
+    const mega = ugMegaOpen();
+    const items = L.ITEMS.map((x) => ({ ...x, of: x.kind === 'item' ? (x.of || [x.id]).filter(itemOk) : x.kind === 'fossil' ? fossils : null }))
+      .filter((x) => (!x.of || x.of.length) && (x.kind !== 'plate' || arceus) && (x.tier !== 4 || mega));
+    const pending = new Set((Array.isArray(U.slots) ? U.slots : []).flatMap((s) => (s?.res?.loot || []).flat()).filter((x) => x?.k === 'plate').map((x) => x.type));
+    const plates = Object.keys(L.PLATES).filter((p) => !U.plates?.[p] && !G.owns(NS.FORMS?.plateForm(p)) && !pending.has(p));
+    return { items, plates };
+  }
+  // What a geode counts for: the shard price of the gem it opens into, a tier higher by chance as the game rolls it. A
+  // plate the game already gave turns into its geode, so it counts as that geode. A Supreme Geode opens into a Supreme
+  // Gem (an Opal before v0.6.2), worth its GEM_PRICE, though the counter no longer offers one since v0.6.21.
+  function ugGeodeW() {
+    const U = UGC();
+    return [0, 1, 2, 3, 4].map((t) => {
+      if (t > 3) return +U.GEM_PRICE?.[4] || 0;
+      let reach = 1, gems = 0;
+      for (let k = t; k <= 3; k++) { const stay = k < 3 ? 1 - (+U.GEODE_UP?.[k] || 0) : 1; gems += reach * stay * (+U.GEM_PRICE?.[k] || 0); reach *= 1 - stay; }
+      return gems;
+    });
+  }
+  // v4.3：掉落按游戏里的实际价值计分——晶洞按开出的宝石碎片价（ugGeodeW），道具按售价（rare-candy 20000、化石 40000、
+  // 碎片 1:1、金币 1000₽ 记 1 分、其他道具每件 5 分）；至尊/传说不再另外加权。
+  const ugItemPrice = (id) => {
+    try {
+      const C = NS.CONFIG || {};
+      return +C.SELL?.VALUE?.[id] || +C.EXP_CANDIES?.[id]?.price || +(C.SHOP || []).find((x) => x.id === id && x.price > 0)?.price || 0;
+    } catch { return 0; }
+  };
+  // rewards 数组（ug-sandbox 的 detail）：[至尊, 传说, 罕见, 少见, 常见, 神奇糖果, 化石, 碎片, 其他道具, 金币]
+  const ugLootValue = (w) => {
+    if (!Array.isArray(w)) return 0;
+    const W = ugGeodeW(), n = (i) => Number(w[i]) || 0, candy = ugItemPrice('rare-candy') || 20000;
+    return n(0) * (W[4] || 0) + n(1) * (W[3] || 0) + n(2) * (W[2] || 0) + n(3) * (W[1] || 0) + n(4) * (W[0] || 0)
+      + n(5) * (candy / 1000) + n(6) * 40 + n(7) + n(8) * 5 + n(9) / 1000;
+  };
+  // 一次模拟的总分：全部掉落的实际价值（每点价值 1e4 分）＋清掉的层数（兜底平手）
+  const ugRunScore = (r) => {
+    if (!r) return 0;
+    const W = ugGeodeW();
+    const worth = Array.isArray(r.rewards) ? ugLootValue(r.rewards)
+      : (Number(r.supreme) || 0) * (W[4] || 0) + (Number(r.legend) || 0) * (W[3] || 0);
+    const floors = Math.max(0, (Number(r.depth) || 0) - (Number(r.start) || 0) + 1);
+    return worth * 1e4 + floors;
+  };
+  // 透视看到的一趟掉落的估值（与 ugRunScore 同一口径，只有晶洞/糖果计数）
+  const ugXrayWorth = (o) => {
+    const W = ugGeodeW();
+    return (Number(o?.rare) || 0) * (W[2] || 0) + (Number(o?.uncommon) || 0) * (W[1] || 0) + (Number(o?.legend) || 0) * (W[3] || 0)
+      + (Number(o?.supreme) || 0) * (W[4] || 0) + (Number(o?.rareCandy) || 0) * 20;
+  };
+  // An item's price in the game (sell value, else Exp. Candy or shop price), only to show the dearest loot first
+  // The loot each floor brings on average from a start floor, by the game's own odds, added up by floor: geodes by
+  // tier, their worth (ugGeodeW) and the legendary and Mega ones. Each roll draws once, and again by the loot multiplier's
+  // chance (the game checks it before every pass: 1 + (multiplier − 1) draws on average); a plate, while one is left to
+  // find, comes with a geode of its band, so it counts as one. Cached a minute (what the game can give follows the save
+  // slowly).
+  let ugCache = { stamp: '', map: new Map() };
+  function ugExpect(start) {
+    const U = NS.Game.S.under || {}, stamp = [Math.floor(Date.now() / 60000), ADV()?.unlocked, (U.slots || []).length, Object.keys(U.plates || {}).length, ugMegaOpen()].join('|');
+    if (ugCache.stamp !== stamp) ugCache = { stamp, map: new Map() };
+    if (ugCache.map.has(start)) return ugCache.map.get(start);
+    const C = UGC(), L = C.LOOT, { items, plates } = ugLootPool(), W = ugGeodeW(), passes = 1 + Math.min(1, Math.max(0, ugBonus(start) - 1));
+    const sum = [0, 0, 0, 0, 0], tiers = [], geodes = [], legend = [];
+    let worth = 0, best = 0;
+    const roll = (band, guard, count) => {
+      const pool = items.filter((x) => x.w[band] > 0 && (!guard || x.guard)), all = pool.reduce((s, x) => s + x.w[band], 0);
+      if (!all) return;
+      const geo = pool.filter((x) => x.kind === 'geode'), geoAll = geo.reduce((s, x) => s + x.w[band], 0);
+      const plate = plates.length ? pool.filter((x) => x.kind === 'plate').reduce((s, x) => s + x.w[band], 0) / all : 0;
+      for (const x of geo) {
+        const p = count * passes * (x.w[band] / all + (geoAll ? (plate * x.w[band]) / geoAll : 0));
+        sum[x.tier] += p; worth += p * (W[x.tier] || 0); if (x.tier >= 3) best += p;
+      }
+    };
+    for (let f = 1; f <= (+C.FLOORS || 1000); f++) {
+      if (f >= start) {
+        const band = ugBand(f);
+        roll(band, false, L.WALL_ROLLS);
+        if (C.GUARD_EVERY && f % C.GUARD_EVERY === 0) roll(band, true, L.GUARD_ROLLS);
+      }
+      tiers.push([...sum]); geodes.push(worth); legend.push(best);
+    }
+    const e = { start, tiers, geodes, legend };
+    ugCache.map.set(start, e);
+    return e;
+  }
+  // What a run to a floor brings, on average: its legendary and Supreme geodes, the worth of all its geodes (ugGeodeW) and
+  // the floors it clears
+  function ugGain(start, floors) {
+    if (floors < start) return { legend: 0, geodes: 0, floors: 0 };
+    const e = ugExpect(start), i = Math.min(floors, e.legend.length) - 1;
+    return { legend: e.legend[i], geodes: e.geodes[i], floors: floors - start + 1 };
+  }
+  // A start floor brings more than another: more legendary and Supreme geodes, but within UG_NEAR of as many, geodes worth
+  // more (a hair more of the first is not worth far fewer geodes), then more floors
+  const UG_NEAR = 0.05;
+  const ugMore = (a, b, legendPriority = true) => (legendPriority && Math.abs(a.legend - b.legend) >= UG_NEAR ? a.legend > b.legend : a.geodes !== b.geodes ? a.geodes > b.geodes : a.floors > b.floors);
+  const UG_LEGEND = 1e12, UG_GEODE = 1e4;
+  const ugValue = (g, legendPriority = true) => (legendPriority ? g.legend * UG_LEGEND : 0) + g.geodes * UG_GEODE + g.floors;
+  // The loot of floors from..to added up as the game pays it out
+  function ugTally(floors, to) {
+    const sum = { money: 0, shards: 0, items: {}, geodes: [0, 0, 0, 0, 0], fossils: [], plates: [] };
+    for (const list of floors.slice(0, Math.max(0, to))) {
+      for (const x of list) {
+        if (x.k === 'money') sum.money += x.n;
+        else if (x.k === 'shards') sum.shards += x.n;
+        else if (x.k === 'item') sum.items[x.id] = (sum.items[x.id] || 0) + 1;
+        else if (x.k === 'geode') sum.geodes[x.t]++;
+        else if (x.k === 'fossil') sum.fossils.push(x.id);
+        else if (x.k === 'plate') sum.plates.push(x);
+      }
+    }
+    return sum;
+  }
+  // Who is on a Candy Factory run now, by uid, read from the save as Underground.inCandy reads it (CandyRun.run() may
+  // write it): the game keeps them from going
+  const ugCandy = () => new Set((Array.isArray(NS.Game.S.candy?.run?.mons) ? NS.Game.S.candy.run.mons : []).map((m) => m?.src));
+  // Who can go, as Underground.why has it: in your PC, party and buddy included, not on a Candy Factory run, allowed in
+  // Sinnoh while the regions are apart, and not gone yet today. With their stats now and the sum of them, and how their
+  // types fare in each tunnel (ugFit), which pick who goes alone first there.
+  // v4.4：好友借出的宝可梦虚拟池——汇总 FriendLend.offers()（今日可借、未锁定的）、S.fl.copies、带 lent 标记的精灵、
+  // 各地区的 Raids.lentOf()，按 uid 去重并保证带 lent 标记
+  let ugLentMemo = { at: 0, list: [] };
+  function ugLentPool() {
+    const G = NS.Game;
+    if (Date.now() - ugLentMemo.at < 1500) return ugLentMemo.list;
+    const out = [], seen = new Set();
+    const add = (m) => {
+      if (!m || m.uid == null) return;
+      const k = String(m.uid);
+      if (seen.has(k)) return;
+      seen.add(k);
+      out.push(m.lent ? m : Object.assign({}, m, { lent: { from: m.from } }));
+    };
+    // FriendLend.offers() 要在游戏自己的沙盒副本里读（和战斗模块同一做法：getter 会在副本上补记录，直接读实时存档可能报错或被清空）
+    let offers = [];
+    try {
+      if (NS.FriendLend && typeof NS.FriendLend.offers === 'function' && G && typeof G.sandbox === 'function') {
+        offers = G.sandbox(JSON.parse(JSON.stringify(G.S)), () => {
+          const FL = NS.FriendLend, out = [];
+          if (!FL || typeof FL.offers !== 'function') return out;
+          for (const m of FL.offers() || []) {
+            if (!m || m.uid == null) continue;
+            let locked = false;
+            try { locked = !!(FL.lock && FL.lock(m)); } catch {}
+            if (locked) continue;
+            try { out.push({ ...m, lent: m.lent ? { ...m.lent } : { from: m.from } }); } catch {}
+          }
+          return out;
+        }) || [];
+      }
+    } catch {}
+    if (!offers.length) {
+      try {
+        const FL = NS.FriendLend;
+        if (FL && typeof FL.offers === 'function') for (const m of FL.offers() || []) {
+          let locked = false; try { locked = !!(FL.lock && FL.lock(m)); } catch {}
+          if (!locked) offers.push(m);
+        }
+      } catch {}
+    }
+    for (const m of offers) add(m);
+    try { for (const m of Object.values(G?.S?.fl?.copies || {})) add(m); } catch {}
+    try { for (const m of G?.S?.mons || []) if (m && m.lent) add(m); } catch {}
+    try {
+      for (const reg of ['sinnoh', 'kanto', 'johto', 'hoenn', 'unova', 'kalos']) {
+        const uids = NS.Raids?.lentOf?.(reg);
+        if (!Array.isArray(uids)) continue;
+        for (const u of uids) { let m = null; try { m = G.getMon(u); } catch {} if (m) add(m); }
+      }
+    } catch {}
+    ugLentMemo = { at: Date.now(), list: out };
+    return out;
+  }
+  // v4.4：估算一只宝可梦的能力值（statsOf 不可用时，如好友借出的精灵）：
+  // 种族值按等级折算，再乘性格（口味）加成与等阶加成（RANK_STAT^阶数）；不计算闪光加成
+  function ugEstStats(G, mon) {
+    const C = NS.CONFIG || {}, D = G.DEX?.[mon.id] || {};
+    const keys = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+    const raw = D.stats || D.baseStats || D.base || {};
+    const base = Array.isArray(raw) ? raw : keys.map((k) => +(raw[k] ?? raw[k.toUpperCase()] ?? 0) || 0);
+    const lv = Math.max(1, Math.min(+C.MAX_LEVEL || 100, +mon.level || 100));
+    let rank = 0;
+    try { const r = G.rankOf?.(mon); rank = r != null ? +r || 0 : +(mon.rank) || 0; } catch { rank = +(mon.rank) || 0; }
+    rank = Math.max(0, Math.min(9, Math.floor(rank)));
+    const rankMult = Math.pow(+(C.UNDERGROUND?.RANK_STAT || 1.15), rank);
+    const up = mon.taste?.up || {}, dn = mon.taste?.h || null;
+    const eff = (n) => { try { return NS.TASTES && typeof NS.TASTES.eff === 'function' ? NS.TASTES.eff(n) : (+n || 0); } catch { return +n || 0; } };
+    const dis = +(C.TASTES?.DIS0 || 0.1);
+    const stats = {};
+    keys.forEach((k, i) => {
+      const b = +base[i] || 80;
+      let v = Math.floor((2 * b * lv) / 100) + 5 + (k === 'hp' ? lv + 10 : 0);
+      if (k !== 'hp') {
+        if (dn === k) v *= 1 - dis;
+        const u = eff(up[k]);
+        if (u > 0) v *= 1 + u;
+      }
+      stats[k] = Math.max(1, Math.round(v * rankMult));
+    });
+    return stats;
+  }
+  function ugPool(st) {
+    const G = NS.Game, out = [], themes = st.C.THEMES.map((x) => x.key), candy = ugCandy(), seen = new Set();
+    // v4.3：把所有可派的宝可梦放进候选池——电脑里的，以及好友借出的（S.fl.copies / 带 lent 标记，Game.getMon 按 uid 能找到）
+    const add = (mon, fromCopies) => {
+      if (!mon?.uid || seen.has(String(mon.uid)) || st.used[mon.uid] || candy.has(mon.uid)) return;
+      const lent = !!(fromCopies || mon.lent);
+      // 地区限制只查自己的宝可梦；好友借出的按游戏允许的用途（挖矿）直接放行
+      if (!lent) { try { if (G.can(mon, 'region', 'sinnoh')) return; } catch { return; } }
+      seen.add(String(mon.uid));
+      let stats = {};
+      try { stats = G.statsOf(mon) || {}; } catch {}
+      // 好友借出的精灵（FriendLend.offers）若 statsOf 算不出能力值，按「种族值 + 性格加成 + 等阶加成」估算（不计闪光加成）
+      if (!Object.values(stats).some((v) => +v > 0)) stats = ugEstStats(G, mon);
+      const power = Object.values(stats).reduce((s, v) => s + (+v || 0), 0);
+      out.push({ mon, stats, power, lent, fit: Object.fromEntries(themes.map((th) => [th, ugFit(mon, th)])) });
+    };
+    // 好友借出的（虚拟池）先加入候选池（同条件时排在前面）；再是自己的宝可梦
+    try { for (const mon of ugLentPool()) add(mon, true); } catch {}
+    for (const mon of G.S.mons || []) add(mon, false);
+    return out;
+  }
+  // Of some Pokémon, those worth a try: none that another of its kind the game's team picker keeps it from going with
+  // (Game.holdsOne, a shiny one and a plain one counting apart) beats or matches in level and in every stat, as it goes
+  // no deeper in its place, and a copy the simulation cannot tell apart would only be played for nothing. Of two alike,
+  // the one with more experience, else the first.
+  const UG_STATS = ['hp', 'atk', 'def', 'spa', 'spd', 'spe'];
+  const ugRankOfMon = (m) => { try { const r = NS.Game.rankOf?.(m); if (r != null) return Math.max(0, Math.floor(+r) || 0); } catch {} return Math.max(0, Math.floor(+(m?.rank) || 0)); };
+  // v4.4：同种同阶时优先保留好友借出的那一只（好友的盖过自己的同种同阶精灵；自己的即使略强也让位）
+  const ugCovers = (q, p) => {
+    if (!q?.mon || !p?.mon || q.mon.id !== p.mon.id) return false;
+    const ql = !!q.mon.lent, pl = !!p.mon.lent;
+    if (ql !== pl) return ql && ugRankOfMon(q.mon) === ugRankOfMon(p.mon) && !!NS.Game.holdsOne([q.mon.uid], p.mon);
+    return (+q.mon.level || 0) >= (+p.mon.level || 0) && UG_STATS.every((k) => (+q.stats[k] || 0) >= (+p.stats[k] || 0)) && !!NS.Game.holdsOne([q.mon.uid], p.mon);
+  };
+  const ugField = (list) => list.filter((p, i) => !list.some((q, j) => j !== i && ugCovers(q, p)
+    && (!ugCovers(p, q) || (!!q.mon.lent !== !!p.mon.lent ? !!q.mon.lent
+      : (+q.mon.xp || 0) > (+p.mon.xp || 0) || ((+q.mon.xp || 0) === (+p.mon.xp || 0) && j < i)))));
+  // How a Pokémon's types fare in a tunnel by the game's type chart: the wild Pokémon and guards there all share one of
+  // the tunnel's types, and each side attacks with its best move, its own types getting a bonus. So: the best of its
+  // types against the tunnel's, over what the tunnel's types do to it; 1 when either side's types are unknown.
+  function ugFit(mon, th) {
+    const chart = NS.TYPE_CHART || {}, mine = NS.Game.DEX?.[mon.id]?.types || [], theirs = ugTheme(th)?.types || [];
+    if (!mine.length || !theirs.length) return 1;
+    const eff = (a, d) => chart[a]?.[d] ?? 1;
+    const hit = theirs.reduce((sum, d) => sum + Math.max(...mine.map((a) => eff(a, d))), 0) / theirs.length;
+    const take = theirs.reduce((sum, a) => sum + mine.reduce((p, d) => p * eff(a, d), 1), 0) / theirs.length;
+    return (hit + 0.5) / (take + 0.5);
+  }
+  // ---- Teams for each tunnel: the first team, and the second from the Pokémon left ----
+  // Found by the game's own simulate, in the game's sandbox, which saves nothing. How deep three go together is no sum
+  // of how deep each goes alone (alone, nearly all fall to the same guard): it turns on how their types meet the
+  // tunnel's foes and on each run's dice, so threes are played, never guessed. Each is played on the same UG_NUMS sample
+  // runs (ugSeeds), so how deep a team gets is an estimate. The candidates are the UG_CANDS strongest by stats and the
+  // UG_CANDS strongest by stats and types (ugFit) of those with UG_FLOOR of the strongest one's stats at least (a weaker
+  // one, however its types fare, goes down far sooner), less those not worth a try (ugField). A search starts from the
+  // threes already played that those Pokémon can make and the UG_SEEDS threes of the candidates strongest by either
+  // measure: the UG_KEEP deepest of them on the first sample go on the others too, and the deepest on average is where
+  // it starts. Then, up to UG_ROUNDS times, each place of that three tries a shortlist ranked by strength and type fit.
+  // The UG_KEEP deepest of those on the first sample go on the others too, and the deepest on
+  // average takes over when it gets deeper by more than UG_STEP (a smaller step is well within one run's swing, and each
+  // step plays a new set of threes). The UG_FINAL deepest threes on those runs then go on as many runs again, and the
+  // deeper half of them on as many more; the deepest on average is the team: one run swings by 20 floors and more
+  // (strong threes at Rank V: 15 to 30 from one run to the next), so of threes close on UG_NUMS runs, the one ahead is
+  // often behind on more. The second team is found the same way among the Pokémon left, so both can leave together, and
+  // the bays' plan (ugPlanBays) searches the same way among the Pokémon its other picks leave. Each team then starts
+  // from the floor you have opened that brings the most on average: each is played on the first sample run, and the
+  // UG_TRY bringing the most there on the search's others too; legendary and Supreme geodes count first, or within UG_NEAR
+  // of as many, the geodes' worth, then floors (ugMore). From there it plays all UG_SURE. A team's Pokémon go strongest
+  // first: the order hardly matters, as they fight one at a time.
+  const UG_FLOOR = 0.6, UG_STEP = 0.01;
+  const UG_PRESETS = {
+    fast: { cands: 8, seeds: 6, keep: 2, rounds: 2, swaps: 4, nums: 2, final: 2, tryStarts: 1, sure: 6, twoWayRedo: false },
+    precise: { cands: 10, seeds: 12, keep: 3, rounds: 3, swaps: 6, nums: 3, final: 4, tryStarts: 2, sure: 12, twoWayRedo: true },
+  };
+  const ugPresetOf = (fastMode) => (fastMode ? UG_PRESETS.fast : UG_PRESETS.precise);
+  const ugOne = (starts, P) => {
+    const pick = P.seeds + 3 * P.keep * (P.nums - 1) + P.rounds * 3 * P.swaps + (P.final + Math.max(1, Math.floor(P.final / 2))) * P.nums;
+    return pick + starts.length - 1 + P.tryStarts * (P.nums - 1) + Math.max(0, P.sure - P.nums);
+  };
+  const ugResults = { plan: null, ten: null, recommend: null };
+  let ugJob = null, ugCompleted = null;
+  const ugSeeds = (day, sure = UG_PRESETS.precise.sure) => Array.from({ length: sure }, (_, k) => `cc.${day}.${k}`);
+  // A team's floors in a tunnel from a start floor on a sample run, whatever order its Pokémon go in (the game's
+  // simulate gets as deep in any), kept for the game day by what sets them: each one's species, level and rank
+  let ugMemo = { day: null, map: new Map() };
+  const ugMemoOf = (day) => (ugMemo.day === day ? ugMemo.map : (ugMemo = { day, map: new Map() }).map);
+  // Isolated MV3 sandbox bridge: runs Underground.simulate() inside ug-sandbox.html where 0ms timers
+  // execute as microtasks (30x-80x faster than main-page setTimeout throttling) without touching
+  // window.setTimeout or changing any pairing logic, seeds, or ranking order. Automatically falls
+  // back to main-page NS.Underground.simulate() if the sandbox is unavailable.
+  const ugSbPending = new Map();
+  let ugSbSeq = 0;
+  if (typeof window !== 'undefined' && window.addEventListener) {
+    window.addEventListener('message', (event) => {
+      if (event.source !== window || event.origin !== location.origin || !event.data) return;
+      const msg = event.data;
+      if (msg.type === 'pc-ch:sr' || msg.type === 'pc-ch:mr') {
+        const cb = ugSbPending.get(msg.id);
+        if (cb) {
+          ugSbPending.delete(msg.id);
+          cb(msg);
+        }
+      }
+    });
+  }
+  function ugSbCall(type, payload, timeoutMs) {
+    if (typeof window === 'undefined' || typeof window.postMessage !== 'function') return Promise.resolve({ ok: false });
+    return new Promise((resolve) => {
+      const id = ++ugSbSeq;
+      const timer = setTimeout(() => { ugSbPending.delete(id); resolve({ ok: false, error: 'timeout' }); }, timeoutMs);
+      ugSbPending.set(id, (msg) => { clearTimeout(timer); resolve(msg); });
+      try {
+        window.postMessage({ ...payload, type, id }, location.origin);
+      } catch {
+        clearTimeout(timer);
+        ugSbPending.delete(id);
+        resolve({ ok: false });
+      }
+    });
+  }
+  async function ugPrepareSandbox(job) {
+    try {
+      let saveObj = NS.Game.S;
+      try {
+        const lent = ugLentPool();
+        if (lent.length) {
+          const copies = { ...(NS.Game.S.fl?.copies || {}) };
+          for (const m of lent) copies[String(m.uid)] = m;
+          saveObj = { ...NS.Game.S, fl: { ...(NS.Game.S.fl || {}), copies } };
+        }
+      } catch {}
+      const saveJson = JSON.stringify(saveObj);
+      const res = await ugSbCall('pc-ch:s', { saveJson, corePct: job.scope?.corePct ?? 100 }, 190000);
+      job.useSandbox = !!res?.ok;
+      job.workers = job.useSandbox ? Math.max(1, Number(res?.workers) || 1) : 0;
+      job.sbErrors = 0;
+    } catch {
+      job.useSandbox = false;
+      job.workers = 0;
+    }
+  }
+  const UG_SLICE_MS = 12, UG_CONCURRENCY = 8;
+  const ugPerfNow = () => (globalThis.performance && typeof performance.now === 'function' ? performance.now() : Date.now());
+  let ugSliceAt = ugPerfNow();
+  const ugBreatheQ = [];
+  const ugBreatheCh = typeof MessageChannel === 'function' ? new MessageChannel() : null;
+  if (ugBreatheCh) {
+    ugBreatheCh.port1.onmessage = () => {
+      ugSliceAt = ugPerfNow();
+      const fns = ugBreatheQ.splice(0, ugBreatheQ.length);
+      for (const fn of fns) fn();
+    };
+  }
+  const ugBreathe = () => {
+    const elapsed = ugPerfNow() - ugSliceAt;
+    if (elapsed < UG_SLICE_MS) return Promise.resolve();
+    if (!ugBreatheCh) return new Promise((resolve) => setTimeout(() => { ugSliceAt = ugPerfNow(); resolve(); }, 0));
+    return new Promise((resolve) => {
+      ugBreatheQ.push(resolve);
+      if (ugBreatheQ.length === 1) ugBreatheCh.port2.postMessage(null);
+    });
+  };
+  async function ugRunPool(items, fn, job, limit) {
+    if (!items.length) return [];
+    const effLimit = limit || (job?.useSandbox ? Math.max(4, (job.workers || 1) * 2) : UG_CONCURRENCY);
+    const out = new Array(items.length);
+    let nextIdx = 0;
+    const workers = Math.min(effLimit, items.length);
+    await Promise.all(Array.from({ length: workers }, async () => {
+      while (nextIdx < items.length) {
+        if (job?.stop) throw new Error('stopped');
+        const idx = nextIdx++;
+        out[idx] = await fn(items[idx], idx);
+      }
+    }));
+    return out;
+  }
+  async function ugSim(team, themeKey, start, n, job) {
+    const key = `${team.map((m) => `${m.uid}:${m.id}:${m.level}:${m.rank || 0}`).sort().join(',')}|${themeKey}|${start}|${n}`, memo = (job.memo ||= new Map());
+    if (memo.has(key)) return memo.get(key);
+    const inflight = (job.inflight ||= new Map());
+    if (inflight.has(key)) return inflight.get(key);
+    const run = (async () => {
+      if (job.stop) throw new Error('stopped');
+      const at = Date.now();
+      let floors = null;
+      if (job.useSandbox) {
+        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: n }, 60000);
+        if (res?.ok && Number.isFinite(res.floors)) {
+          floors = Math.max(0, Math.floor(res.floors));
+          job.sbErrors = 0;
+        } else if (!team.some((m) => m && m.lent) && ++job.sbErrors >= 5) {
+          job.useSandbox = false;
+          job.workers = 0;
+        }
+      }
+      if (floors === null) {
+        await ugBreathe();
+        if (job.stop) throw new Error('stopped');
+        let r = null;
+        try { r = await NS.Underground.simulate(team, NS.Underground.themeOf(themeKey), start, n); } catch {}
+        floors = Math.max(0, Math.floor(+r?.floors || 0));
+      }
+      job.last = Date.now() - at;
+      job.done++;
+      memo.set(key, floors);
+      return floors;
+    })();
+    inflight.set(key, run);
+    try { return await run; } finally { inflight.delete(key); }
+  }
+  const ugMean = (list) => list.reduce((sum, v) => sum + v, 0) / Math.max(1, list.length);
+  function ugThrees(list) {
+    const out = [];
+    for (let a = 0; a < list.length; a++) for (let b = a + 1; b < list.length; b++) for (let c = b + 1; c < list.length; c++) out.push([list[a], list[b], list[c]]);
+    return out;
+  }
+  // A three the game's team picker lets go together, as Game.holdsOne has it: no two of one Pokémon (a shiny one and a
+  // plain one of a kind count apart) and no pair it keeps apart (Reshiram with Kyurem or White Kyurem, Zekrom with
+  // Kyurem or Black Kyurem)
+  // v4.3：队伍里最多带一只好友借出的宝可梦（一个矿坑一只），其余仍按游戏选队限制
+  const ugCanGo = (ps) => ps.every((p, i) => !NS.Game.holdsOne(ps.slice(0, i).map((q) => q.mon.uid), p.mon))
+    && ps.filter((p) => p?.mon?.lent).length <= 1;
+  async function ugTunnel(th, pool, starts, nums, job) {
+    const P = job.preset;
+    const firstStart = starts[0];
+    const score = (p) => p.power * p.fit[th], power = (p) => p.power;
+    const played = new Map(), found = [];
+    const three = (ps) => {
+      const key = ps.map((p) => p.mon.uid).sort().join('|');
+      if (!played.has(key)) played.set(key, { ps, by: new Map() });
+      return played.get(key);
+    };
+    const on = async (x, n) => { if (!x.by.has(n)) x.by.set(n, await ugSim(x.ps.map((p) => p.mon), th, firstStart, n, job)); return x.by.get(n); };
+    const mean = (x, ns) => ugMean(ns.map((n) => x.by.get(n)));
+    const deepest = async (list, ns) => {
+      const few = [...new Set(list)];
+      await ugRunPool(few, (x) => on(x, ns[0]), job);
+      few.sort((a, b) => b.by.get(ns[0]) - a.by.get(ns[0])).splice(P.keep);
+      const restTasks = [];
+      for (const x of few) for (const n of ns.slice(1)) restTasks.push([x, n]);
+      await ugRunPool(restTasks, ([x, n]) => on(x, n), job);
+      return few.sort((a, b) => mean(b, ns) - mean(a, ns) || b.by.get(ns[0]) - a.by.get(ns[0]))[0] || null;
+    };
+    const look = nums.slice(0, P.nums);
+    const pick = async (taken, ns = look) => {
+      const free = pool.filter((p) => !taken.has(p.mon.uid)), top = (list, f) => [...list].sort((a, b) => f(b) - f(a)).slice(0, P.cands);
+      const floor = UG_FLOOR * Math.max(0, ...free.map(power)), sum = (f) => (ps) => ps.reduce((s, p) => s + f(p), 0);
+      const cands = ugField([...new Set([...top(free, power), ...top(free.filter((p) => p.power >= floor), score)])]);
+      const seeds = [...new Set([...found, ...played.values()])].filter((x) => x.ps.every((p) => !taken.has(p.mon.uid)) && (found.includes(x) || x.by.has(ns[0])));
+      const swapByFit = [...cands].sort((a, b) => score(b) - score(a));
+      const swapByPower = [...cands].sort((a, b) => power(b) - power(a));
+      const swapOrder = [...new Set(swapByFit.flatMap((p, i) => [p, swapByPower[i]]))];
+      const seen = new Set(seeds), all = ugThrees(cands).filter(ugCanGo);
+      const byScore = [...all].sort((a, b) => sum(score)(b) - sum(score)(a)), byPower = [...all].sort((a, b) => sum(power)(b) - sum(power)(a));
+      for (let i = 0, fresh = 0; fresh < P.seeds && i < all.length; i++) {
+        for (const ps of [byScore[i], byPower[i]]) {
+          const x = fresh < P.seeds && three(ps);
+          if (x && !seen.has(x)) { seen.add(x); seeds.push(x); fresh++; }
+        }
+      }
+      let cur = await deepest(seeds, ns);
+      for (let r = 0; cur && r < P.rounds; r++) {
+        const next = [];
+        for (let i = 0; i < 3; i++) {
+          let tried = 0;
+          for (const p of swapOrder) {
+            if (cur.ps.includes(p)) continue;
+            const ps = cur.ps.map((q, j) => (j === i ? p : q));
+            if (!ugCanGo(ps)) continue;
+            next.push(three(ps));
+            if (++tried === P.swaps) break;
+          }
+        }
+        const won = await deepest(next, ns);
+        if (!won || mean(won, ns) <= mean(cur, ns) * (1 + UG_STEP)) break;
+        cur = won;
+      }
+      const close = [...played.values()].filter((x) => x.ps.every((p) => !taken.has(p.mon.uid)) && ns.every((n) => x.by.has(n)))
+        .sort((a, b) => mean(b, ns) - mean(a, ns)).slice(0, P.final);
+      const more = nums.slice(0, Math.min(nums.length, 2 * P.nums)), most = nums.slice(0, Math.min(nums.length, 3 * P.nums));
+      const moreTasks = [];
+      for (const x of close) for (const n of more) moreTasks.push([x, n]);
+      await ugRunPool(moreTasks, ([x, n]) => on(x, n), job);
+      const last = close.sort((a, b) => mean(b, more) - mean(a, more) || mean(b, ns) - mean(a, ns)).slice(0, Math.max(1, Math.floor(P.final / 2)));
+      const mostTasks = [];
+      for (const x of last) for (const n of most) mostTasks.push([x, n]);
+      await ugRunPool(mostTasks, ([x, n]) => on(x, n), job);
+      if (last.length) cur = last.sort((a, b) => mean(b, most) - mean(a, most) || mean(b, more) - mean(a, more))[0];
+      if (cur && !found.includes(cur)) found.push(cur);
+      return cur && { ps: [...cur.ps].sort((a, b) => b.power - a.power), at: nums.filter((n) => cur.by.has(n)).map((n) => cur.by.get(n)) };
+    };
+    const team = async (x) => {
+      const mons = x.ps.map((p) => p.mon), gain = (s, at) => {
+        const all = at.map((r) => ugGain(s, r)), mean = (k) => ugMean(all.map((g) => g[k]));
+        return { legend: mean('legend'), geodes: mean('geodes'), floors: mean('floors') };
+      };
+      let best = { start: firstStart, at: x.at.slice(0, P.nums) };
+      best.gain = gain(firstStart, best.at);
+      const legendPri = job.scope?.legendPriority !== false;
+      const tried = [];
+      const minAdvance = 5;
+      for (const s of starts.slice(1)) {
+        const r = await ugSim(mons, th, s, look[0], job);
+        if (r < s + minAdvance - 1) break;
+        tried.push({ start: s, at: [r], gain: gain(s, [r]) });
+      }
+      tried.sort((a, b) => ugMore(b.gain, a.gain, legendPri) - ugMore(a.gain, b.gain, legendPri));
+      const topTried = tried.slice(0, P.tryStarts);
+      const tryTasks = [];
+      for (const c of topTried) for (const [i, n] of look.slice(1).entries()) tryTasks.push([c, i, n]);
+      const tryRes = await ugRunPool(tryTasks, ([c, , n]) => ugSim(mons, th, c.start, n, job), job);
+      for (let i = 0; i < tryTasks.length; i++) tryTasks[i][0].at.push(tryRes[i]);
+      for (const c of topTried) {
+        c.gain = gain(c.start, c.at);
+        const safe = c.at.every((r) => r >= c.start) && c.gain.floors >= minAdvance;
+        if (safe && ugMore(c.gain, best.gain, legendPri)) best = c;
+      }
+      const at = best.start === firstStart ? [...x.at] : [...best.at];
+      const remNums = nums.slice(at.length);
+      const remVals = await ugRunPool(remNums, (n) => ugSim(mons, th, best.start, n, job), job);
+      for (const v of remVals) at.push(v);
+      const startMap = new Map();
+      const addOpt = (s, samples) => {
+        const depth = Math.round(ugMean(samples));
+        if (depth < s) return;
+        const g = expectedGeodes({ start: s, floors: depth });
+        startMap.set(s, { start: s, depth, legend: g[3] || 0, supreme: g[4] || 0 });
+      };
+      addOpt(firstStart, x.at.slice(0, P.nums));
+      for (const c of tried) addOpt(c.start, c.at);
+      addOpt(best.start, at);
+      const startOptions = [...startMap.values()].sort((a, b) => a.start - b.start);
+      return { mons, start: best.start, nums, at, floors: Math.round(ugMean(at)), value: ugValue(gain(best.start, at), legendPri), startOptions };
+    };
+    const first = await pick(new Set()), second = first && await pick(new Set(first.ps.map((p) => p.mon.uid)));
+    const teams = [];
+    for (const x of [first, second].filter(Boolean)) teams.push(await team(x));
+    teams.sort((a, b) => b.value - a.value);
+    return { teams, pick, team };
+  }
+  const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
+  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort());
+  let ugXrayCache = { key: '', data: null };
+  function ugXrayLoot(runN, start, maxFloor, lootPool) {
+    const G = NS.Game, U = UGC(), L = U.LOOT;
+    const items = lootPool.items;
+    const plates = [...lootPool.plates];
+    const bonus = (Number(U.START_BONUS?.[start]) || 1) * (Number(U.LOOT_MULT) || 1);
+    const megaOpen = ugMegaOpen();
+    const guardEvery = Number(U.GUARD_EVERY) || 10;
+    const wallRolls = Number(L.WALL_ROLLS) || 0;
+    const guardRolls = Number(L.GUARD_ROLLS) || 0;
+    const bandOf = (f) => NS.Underground.bandOf(f);
+    const supremeFloors = [];
+    const legendFloors = [];
+    let rare = 0, uncommon = 0, rareCandy = 0;
+    for (let fl = 1; fl <= maxFloor; fl++) {
+      if (fl < start) continue;
+      let seq = 0;
+      const rng = () => G.fixedRoll('under', `${runN}:${fl}`, seq++);
+      const pickW = (list, wFn) => {
+        let r = rng() * list.reduce((s, x) => s + wFn(x), 0);
+        for (const x of list) if ((r -= wFn(x)) < 0) return x;
+        return list[list.length - 1];
+      };
+      const band = bandOf(fl);
+      rng(); // fight money
+      const doRolls = (isGuard, count) => {
+        for (let i = 0; i < count; i++) {
+          for (let rep = 0; rep < (rng() < bonus - 1 ? 2 : 1); rep++) {
+            const avail = items.filter((x) => x.w[band] > 0 && (!isGuard || x.guard) && (x.tier !== 4 || megaOpen));
+            if (!avail.length) continue;
+            const picked = pickW(avail, (x) => x.w[band]);
+            if (picked.kind === 'item' || picked.kind === 'fossil') {
+              rng();
+              if (picked.kind === 'item' && picked.id === 'rare-candy') rareCandy++;
+            } else if (picked.kind === 'geode') {
+              if (picked.tier === 4 && megaOpen) supremeFloors.push(fl);
+              else if (picked.tier === 3) legendFloors.push(fl);
+              else if (picked.tier === 2) rare++;
+              else if (picked.tier === 1) uncommon++;
+            } else if (picked.kind === 'plate') {
+              if (!plates.length) continue;
+              const pType = pickW(plates, () => 1);
+              plates.splice(plates.indexOf(pType), 1);
+              const geoAvail = avail.filter((x) => x.kind === 'geode');
+              if (geoAvail.length) pickW(geoAvail, (x) => x.w[band]);
+            }
+          }
+        }
+      };
+      doRolls(false, wallRolls);
+      if (guardEvery && fl % guardEvery === 0) {
+        rng(); // guard shards
+        doRolls(true, guardRolls);
+      }
+    }
+    return { supremeFloors, legendFloors, rare, uncommon, rareCandy };
+  }
+  function ugXray10(st, wantDepth) {
+    const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
+    const starts = ugStarts(st);
+    const validDepths = [200, 250, 300, 350, 400];
+    const scanDepth = validDepths.includes(Number(wantDepth)) ? Number(wantDepth) : 400;
+    const megaOpen = ugMegaOpen() ? 1 : 0;
+    const cacheKey = `${trainerKey()}|${baseRunN}|${scanDepth}|${starts.join(',')}|${megaOpen}|${st.left}`;
+    if (ugXrayCache.key === cacheKey && ugXrayCache.data) return ugXrayCache.data;
+    const lootPool = ugLootPool();
+    const trips = [];
+    for (let offset = 0; offset < 10; offset++) {
+      const runN = baseRunN + offset;
+      const byStart = [];
+      let bestOpt = null, bestScore = -1;
+      for (const s of starts) {
+        const res = ugXrayLoot(runN, s, scanDepth, lootPool);
+        const opt = {
+          start: s,
+          supreme: res.supremeFloors.length,
+          supremeFloors: res.supremeFloors,
+          legend: res.legendFloors.length,
+          rare: res.rare,
+          uncommon: res.uncommon,
+          rareCandy: res.rareCandy,
+        };
+        byStart.push(opt);
+        const W = ugGeodeW();
+        const sc = opt.rare * (W[2] || 0) + opt.uncommon * (W[1] || 0) + opt.legend * (W[3] || 0) + opt.supreme * (W[4] || 0) + opt.rareCandy * 20 + s;
+        if (sc > bestScore) { bestScore = sc; bestOpt = opt; }
+      }
+      trips.push({
+        offset,
+        runN,
+        isToday: offset < st.left,
+        bestStart: bestOpt?.start ?? starts[0],
+        supreme: bestOpt?.supreme || 0,
+        supremeFloors: bestOpt?.supremeFloors || [],
+        legend: bestOpt?.legend || 0,
+        rare: bestOpt?.rare || 0,
+        uncommon: bestOpt?.uncommon || 0,
+        rareCandy: bestOpt?.rareCandy || 0,
+        byStart,
+      });
+    }
+    const data = { baseRunN, scanDepth, trips };
+    ugXrayCache = { key: cacheKey, data };
+    return data;
+  }
+  async function ugSimExact(team, themeKey, start, runN, job) {
+    const key = `${team.map((m) => `${m.uid}:${m.id}:${m.level}:${m.rank || 0}`).sort().join(',')}|${themeKey}|${start}|${runN}`;
+    const memo = (job.exactMemo ||= new Map());
+    if (memo.has(key)) return memo.get(key);
+    const inflight = (job.exactInflight ||= new Map());
+    if (inflight.has(key)) return inflight.get(key);
+    const run = (async () => {
+      if (job.stop) throw new Error('stopped');
+      const at = Date.now();
+      let result = null;
+      const lentTeam = team.some((m) => m && m.lent);
+      if (job.useSandbox) {
+        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: runN, withLoot: job.ten ? 'detail' : true }, 60000);
+        if (res?.ok && Number.isFinite(res.floors)) {
+          const depth = Math.max(0, Math.floor(res.floors));
+          result = { start, depth, passed: depth >= start, supreme: Math.max(0, Math.floor(+res.supreme || 0)), legend: Math.max(0, Math.floor(+res.legend || 0)), duration: res.duration, supremeFloors: res.supremeFloors, rewards: res.rewards, items: res.items, fossils: Array.isArray(res.fossils) ? res.fossils : [] };
+          job.sbErrors = 0;
+        } else if (!lentTeam && ++job.sbErrors >= 5) {
+          // 含好友借出精灵的队伍在沙盒里模拟失败时，不把整个沙盒判死；该队退回主页面模拟
+          job.useSandbox = false;
+          job.workers = 0;
+        }
+      }
+      if (!result) {
+        if (job.ten && !lentTeam) throw new Error('sandbox unavailable');
+        await ugBreathe();
+        if (job.stop) throw new Error('stopped');
+        let sim = null;
+        try { sim = await NS.Underground.simulate(team, NS.Underground.themeOf(themeKey), start, runN); } catch {}
+        const depth = Math.max(0, Math.floor(Number(sim?.floors) || 0));
+        const tally = ugTally(Array.isArray(sim?.loot) ? sim.loot : [], depth);
+        const G = NS.Game, U = G.S?.under || {};
+        const g = [...tally.geodes];
+        for (const p of tally.plates) if (U.plates?.[p.type] || (NS.FORMS?.plateForm && G.owns?.(NS.FORMS.plateForm(p.type)))) g[p.t]++;
+        if (!ugMegaOpen()) g[4] = 0;
+        result = { start, depth, passed: depth >= start, supreme: Math.max(0, Math.floor(Number(g[4]) || 0)), legend: Math.max(0, Math.floor(Number(g[3]) || 0)) };
+      }
+      job.last = Date.now() - at;
+      job.done++;
+      memo.set(key, result);
+      return result;
+    })();
+    inflight.set(key, run);
+    try { return await run; } finally { inflight.delete(key); }
+  }
+  async function ugPlanLocal(st, job) {
+    const { scope, ten } = job;
+    const excludedSet = new Set(Array.isArray(scope.excludedUids) ? scope.excludedUids.map(String) : []);
+    const pool = ugPool(st).filter((p) => !excludedSet.has(String(p.mon.uid)));
+    const starts = ugStarts(st);
+    const outEnd = (b) => (b.slot && !b.prog?.done ? +b.slot.end || 0 : 0);
+    const maxToday = Math.min(st.left, 10);
+    const deepMode = ['auto', 'allow', 'exclude'].includes(scope.deepMode) ? scope.deepMode : 'exclude';
+    const isDeepTheme = (k) => k === 'ancient' || k === 'dark';
+    let visibleBays = ugBays(st)
+      .filter((b) => b.next && (deepMode !== 'exclude' || !isDeepTheme(b.next)))
+      .sort((a, b) => outEnd(a) - outEnd(b) || a.bay - b.bay)
+      .slice(0, maxToday);
+    const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope };
+    if (!ten && (pool.length < 3 || !visibleBays.length)) return out;
+
+    const allowedThemes = st.C.THEMES.map((x) => x.key).filter((k) => deepMode !== 'exclude' || !isDeepTheme(k));
+    const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
+    const xray = ugXray10(st, scope.scanDepth);
+
+    // 透视剪枝：按该趟全部掉落的实际价值（ugGeodeW 等）挑最值钱的起步层来搜索
+    const WX = ugGeodeW();
+    const startValue = (o) => (Number(o.rare) || 0) * (WX[2] || 0) + (Number(o.uncommon) || 0) * (WX[1] || 0) + (Number(o.legend) || 0) * (WX[3] || 0) + (Number(o.supreme) || 0) * (WX[4] || 0) + (Number(o.rareCandy) || 0) * 20 + (Number(o.start) || 0);
+    const searchStartsOf = (stepIdx) => {
+      const trip = xray.trips[stepIdx];
+      if (!trip?.byStart?.length) return starts;
+      return [...trip.byStart].sort((a, b) => startValue(b) - startValue(a) || b.start - a.start).slice(0, 2).map((o) => o.start);
+    };
+
+    // 收益最大化且「够用就好」：按全部掉落的实际价值＋层数评分（不给至尊/传说额外加权），同等收益下再选总战力更省的队伍
+    const scoreOpt = (r) => ugRunScore(r);
+    const compareEntry = (a, b) => {
+      const oa = a.bestOpt, ob = b.bestOpt;
+      if (!oa && !ob) return 0;
+      if (!oa) return 1;
+      if (!ob) return -1;
+      const sa = scoreOpt(oa), sb = scoreOpt(ob);
+      if (sb !== sa) return sb - sa;
+      if (Math.abs(a.powerSum - b.powerSum) > 1e-6) return a.powerSum - b.powerSum;
+      return (ob.depth - oa.depth) || (ob.start - oa.start);
+    };
+
+    const keyOf = (ps) => ps.map((p) => p.mon.uid).sort().join('|');
+    const sum = (f) => (ps) => ps.reduce((s, p) => s + f(p), 0);
+    const avgFitOf = (p) => allowedThemes.length
+      ? allowedThemes.reduce((acc, th) => acc + (Number(p.fit?.[th]) || 1), 0) / allowedThemes.length
+      : 1;
+
+    const buildSeedTeams = (freeList, th, cfg, isFuture) => {
+      // 未来虚拟趟次因为真实主题未抽，按「泛用平均克制 × 战力」选候选；当前可见栏位按真实主题克制选候选
+      const scoreMon = isFuture ? ((p) => p.power * avgFitOf(p)) : ((p) => p.power * p.fit[th]);
+      const powerMon = (p) => p.power;
+      const top = (list, f, n = cfg.cands) => [...list].sort((a, b) => f(b) - f(a) || (b.mon.lent ? 1 : 0) - (a.mon.lent ? 1 : 0) || (b.mon.shiny ? 1 : 0) - (a.mon.shiny ? 1 : 0)).slice(0, n);
+      // v4.4：候选里好友借出的精灵单独限量（每队最多 1 只），不能把候选位全占满——否则组不出多支队伍，
+      // 后面的趟次就没有队伍可排了。自己的精灵按原规则选，借出的只取最靠前的几只。
+      const ownList = freeList.filter((p) => !p.mon.lent), lentList = freeList.filter((p) => p.mon.lent);
+      const floor = UG_FLOOR * Math.max(0, ...(ownList.length ? ownList : freeList).map(powerMon));
+      const cands = ugField([...new Set([
+        ...top(ownList, powerMon), ...top(ownList.filter((p) => p.power >= floor), scoreMon),
+        ...top(lentList, powerMon, 2), ...top(lentList, scoreMon, 2),
+      ])]);
+      if (cands.length < 3) return { swapOrder: [], seedTeams: [] };
+      const swapByFit = [...cands].sort((a, b) => scoreMon(b) - scoreMon(a));
+      const swapByPower = [...cands].sort((a, b) => powerMon(b) - powerMon(a));
+      const swapByLow = [...cands].sort((a, b) => powerMon(a) - powerMon(b));
+      const baseOrder = [...new Set(swapByFit.flatMap((p, i) => [p, swapByPower[i], swapByLow[i]]))].filter(Boolean);
+      // 好友借出的精灵放在替换顺序最前面，保证每轮换人都会尝试把它换进队伍
+      const lentFirst = baseOrder.filter((p) => p.mon.lent);
+      const swapOrder = [...lentFirst, ...baseOrder.filter((p) => !p.mon.lent)];
+      const all = ugThrees(cands).filter(ugCanGo);
+      const byScore = [...all].sort((a, b) => sum(scoreMon)(b) - sum(scoreMon)(a));
+      const byPower = [...all].sort((a, b) => sum(powerMon)(b) - sum(powerMon)(a));
+      const midStart = Math.floor(byScore.length * 0.35);
+      const seedTeams = [];
+      const seenKeys = new Set();
+      // 先把含好友借出精灵的强队放进种子（按克制/战力各取前几），避免被纯自己的队伍挤掉评估机会
+      const lentSeeds = [...new Set([...byScore.filter((ps) => ps.some((p) => p.mon.lent)), ...byPower.filter((ps) => ps.some((p) => p.mon.lent))])];
+      for (const ps of lentSeeds) {
+        if (seedTeams.length >= Math.min(6, cfg.seeds)) break;
+        const k = keyOf(ps);
+        if (!seenKeys.has(k)) { seenKeys.add(k); seedTeams.push(ps); }
+      }
+      for (let i = 0; seedTeams.length < cfg.seeds && i < all.length; i++) {
+        for (const ps of [byScore[i], byPower[i], byScore[midStart + i]]) {
+          if (!ps || seedTeams.length >= cfg.seeds) continue;
+          const k = keyOf(ps);
+          if (!seenKeys.has(k)) { seenKeys.add(k); seedTeams.push(ps); }
+        }
+      }
+      return { swapOrder, seedTeams };
+    };
+
+    // 高效精准参数：结合透视剪枝 + 多核并发，单栏仅需极少场次即可达到无损精度
+    const LVis = { cands: 12, seeds: 16, rounds: 2, swaps: 8 };
+    const LFut = { cands: 10, seeds: 8, rounds: 1, swaps: 5 };
+    job.exactMemo = new Map();
+    if (pool.length >= 3) await ugPrepareSandbox(job);
+    if (ten && pool.length >= 3 && !job.useSandbox) throw new Error('sandbox unavailable');
+
+    // 0-A. 远古/幽暗「自动判断」：若存在普通洞可替代，探测远古/幽暗栏位能否吃下该趟的至尊（或半数以上传说）；
+    // 打不穿至尊或收益远低于普通洞时自动跳过该远古/幽暗栏位，留给普通洞吃满收益！
+    const autoSkippedDeep = [];
+    if (deepMode === 'auto') {
+      const nonDeepCount = visibleBays.filter((b) => !isDeepTheme(b.next)).length;
+      if (nonDeepCount > 0) {
+        const deepChecks = [];
+        for (let i = 0; i < visibleBays.length; i++) {
+          const b = visibleBays[i];
+          if (!isDeepTheme(b.next)) continue;
+          const { seedTeams } = buildSeedTeams(pool, b.next, { cands: 10, seeds: 2 }, false);
+          if (!seedTeams.length) continue;
+          const t = xray.trips[i];
+          const runN = baseRunN + i;
+          const probeStarts = searchStartsOf(i);
+          for (const ps of seedTeams) {
+            const mons = [...ps].sort((a, b) => b.power - a.power).map((p) => p.mon);
+            for (const s of probeStarts) deepChecks.push({ bayIdx: i, bay: b, mons, th: b.next, start: s, runN, targetSup: t?.supreme || 0, targetLeg: t?.legend || 0 });
+          }
+        }
+        if (deepChecks.length) {
+          job.total = deepChecks.length + visibleBays.length * 60;
+          const resList = await ugRunPool(deepChecks, (c) => ugSimExact(c.mons, c.th, c.start, c.runN, job), job);
+          const bestByBay = new Map();
+          for (let i = 0; i < deepChecks.length; i++) {
+            const c = deepChecks[i], r = resList[i];
+            if (!r) continue;
+            const prev = bestByBay.get(c.bay.bay);
+            if (!prev || scoreOpt(r) > scoreOpt(prev.r)) bestByBay.set(c.bay.bay, { r, c });
+          }
+          const dropBays = new Set();
+          for (const [bayId, { r, c }] of bestByBay.entries()) {
+            if (c.targetSup > 0 && r.supreme < c.targetSup) {
+              dropBays.add(bayId);
+              autoSkippedDeep.push({ bay: bayId, theme: labelTheme(c.th), reason: `未能打穿本趟至尊（仅到 ${r.depth} 层）` });
+            } else if (c.targetSup === 0 && c.targetLeg >= 3 && r.legend < Math.ceil(c.targetLeg * 0.5)) {
+              dropBays.add(bayId);
+              autoSkippedDeep.push({ bay: bayId, theme: labelTheme(c.th), reason: `收益偏低（传说 ×${r.legend}/${c.targetLeg}）` });
+            }
+          }
+          if (dropBays.size && visibleBays.length - dropBays.size > 0) {
+            visibleBays = visibleBays.filter((b) => !dropBays.has(b.bay));
+          }
+        }
+      }
+    }
+
+    // 0-B. 多空闲栏位自动择优排序：同时有多个空闲洞时，快速探测每个空闲洞打第 1..F 趟的收益，
+    // 穷举 F! 种出发顺位（F <= 4 最多 24 种），把最容易吃满至尊/传说的空闲洞自动排到最前面先出发！
+    const freeCount = visibleBays.filter((b) => outEnd(b) === 0).length;
+    if (freeCount >= 2) {
+      const freeSlice = visibleBays.slice(0, freeCount);
+      const distinctThemes = new Set(freeSlice.map((b) => b.next));
+      if (distinctThemes.size >= 2) {
+        const probeTasks = [];
+        const probeBest = Array.from({ length: freeCount }, () => new Array(freeCount).fill(0));
+        for (let bi = 0; bi < freeCount; bi++) {
+          const th = freeSlice[bi].next;
+          const { seedTeams } = buildSeedTeams(pool, th, { cands: 10, seeds: 1 }, false);
+          if (!seedTeams.length) continue;
+          const mons = [...seedTeams[0]].sort((a, b) => b.power - a.power).map((p) => p.mon);
+          for (let slot = 0; slot < freeCount; slot++) {
+            const runN = baseRunN + slot;
+            for (const s of searchStartsOf(slot)) {
+              probeTasks.push({ bi, slot, mons, th, start: s, runN });
+            }
+          }
+        }
+        if (probeTasks.length) {
+          job.total = probeTasks.length + visibleBays.length * 60;
+          const probeRes = await ugRunPool(probeTasks, (t) => ugSimExact(t.mons, t.th, t.start, t.runN, job), job);
+          for (let i = 0; i < probeTasks.length; i++) {
+            const t = probeTasks[i], r = probeRes[i];
+            if (!r) continue;
+            const sc = scoreOpt(r);
+            if (sc > probeBest[t.bi][t.slot]) probeBest[t.bi][t.slot] = sc;
+          }
+          let bestPerm = null, bestTotal = -1;
+          const usedIdx = new Array(freeCount).fill(false);
+          const curPerm = [];
+          const dfsPerm = (slot, acc) => {
+            if (slot === freeCount) {
+              if (acc > bestTotal) { bestTotal = acc; bestPerm = [...curPerm]; }
+              return;
+            }
+            for (let bi = 0; bi < freeCount; bi++) {
+              if (usedIdx[bi]) continue;
+              usedIdx[bi] = true;
+              curPerm.push(bi);
+              dfsPerm(slot + 1, acc + probeBest[bi][slot]);
+              curPerm.pop();
+              usedIdx[bi] = false;
+            }
+          };
+          dfsPerm(0, 0);
+          if (bestPerm) {
+            for (let slot = 0; slot < freeCount; slot++) visibleBays[slot] = freeSlice[bestPerm[slot]];
+          }
+        }
+      }
+    }
+
+    // 1. 构建「全日趟次表」：已择优排序的可见栏位 + 今日剩余的未来虚拟趟次（仅对含至尊的未来趟次做实体强队预留）
+    const visThemes = new Set(visibleBays.map((b) => b.next));
+    const futureThemePool = [...allowedThemes.filter((k) => !visThemes.has(k)), ...allowedThemes];
+    const dayTrips = [];
+    for (let i = 0; i < visibleBays.length; i++) {
+      const t = xray.trips[i];
+      dayTrips.push({
+        stepIdx: i,
+        bay: visibleBays[i].bay,
+        th: visibleBays[i].next,
+        runN: baseRunN + i,
+        future: false,
+        maxSup: t?.supreme || 0,
+        maxSupFloor: t?.supremeFloors?.length ? Math.max(...t.supremeFloors) : 0,
+        maxLeg: t?.legend || 0,
+      });
+    }
+    for (let i = visibleBays.length; i < maxToday; i++) {
+      const t = xray.trips[i];
+      if (!t) continue;
+      const th = futureThemePool.length ? futureThemePool[(i - visibleBays.length) % futureThemePool.length] : allowedThemes[0];
+      if (!th) continue;
+      dayTrips.push({
+        stepIdx: i,
+        bay: null,
+        th,
+        runN: baseRunN + i,
+        future: true,
+        maxSup: t.supreme,
+        maxSupFloor: t.supremeFloors?.length ? Math.max(...t.supremeFloors) : 0,
+        maxLeg: t.legend || 0,
+      });
+    }
+
+    const estVis = (LVis.seeds + LVis.rounds * 3 * LVis.swaps) * 2 + starts.length;
+    const estFut = (LFut.seeds + LFut.rounds * 3 * LFut.swaps) * 2;
+    job.total = job.done + dayTrips.reduce((acc, tr) => acc + (tr.future ? estFut : estVis), 0) + dayTrips.length * 4;
+
+    // 2. 分层优先级排序：
+    //    Tier 0: 当前可见的含至尊栏位（马上要出发的至尊洞绝不被未知主题的未来虚拟趟次抢走主力）
+    //    Tier 1: 未来虚拟含至尊趟次（用剩余主力为后续至尊趟次做预留）
+    //    Tier 2: 当前可见的无至尊栏位（用剩余二队/三队打，不浪费主力）
+    const allocTier = (tr) => tr.future ? 1 : 0;
+    const allocOrder = [...dayTrips].sort((a, b) =>
+      (allocTier(a) - allocTier(b))
+      || (a.stepIdx - b.stepIdx)
+    );
+
+    const taken = new Set();
+    const assigned = new Map();
+    const jointCandidates = new Map();
+
+    for (const trip of allocOrder) {
+      if (job.stop) throw new Error('stopped');
+      const free = pool.filter((p) => !taken.has(p.mon.uid));
+      if (free.length < 3) continue;
+      const cfg = trip.future ? LFut : LVis;
+      const searchStarts = searchStartsOf(trip.stepIdx);
+      const { swapOrder, seedTeams } = buildSeedTeams(free, trip.th, cfg, trip.future);
+      if (!seedTeams.length) continue;
+
+      const evaluated = new Map();
+      const evalTeams = async (teamList) => {
+        const fresh = [];
+        for (const ps of teamList) {
+          const k = keyOf(ps);
+          if (!evaluated.has(k)) {
+            const entry = {
+              key: k,
+              ps,
+              mons: [...ps].sort((a, b) => b.power - a.power).map((p) => p.mon),
+              powerSum: ps.reduce((s, p) => s + p.power, 0),
+              startOptions: [],
+              bestOpt: null,
+              bestScore: -1,
+            };
+            evaluated.set(k, entry);
+            fresh.push(entry);
+          }
+        }
+        if (fresh.length) {
+          const tasks = [];
+          for (const entry of fresh) for (const s of searchStarts) tasks.push({ entry, start: s });
+          const results = await ugRunPool(tasks, ({ entry, start }) => ugSimExact(entry.mons, trip.th, start, trip.runN, job), job);
+          for (let i = 0; i < tasks.length; i++) tasks[i].entry.startOptions.push(results[i]);
+          for (const entry of fresh) {
+            entry.startOptions.sort((a, b) => a.start - b.start);
+            let bestOpt = entry.startOptions[0], bestScore = -1;
+            for (const opt of entry.startOptions) {
+              const sc = scoreOpt(opt);
+              if (sc > bestScore) { bestScore = sc; bestOpt = opt; }
+            }
+            entry.bestOpt = bestOpt;
+            entry.bestScore = bestScore;
+          }
+        }
+        return teamList.map((ps) => evaluated.get(keyOf(ps))).filter(Boolean);
+      };
+
+      const initRes = await evalTeams(seedTeams);
+      initRes.sort(compareEntry);
+      let cur = initRes[0] || null;
+
+      for (let r = 0; cur && r < cfg.rounds; r++) {
+        const neighbors = [];
+        const nSeen = new Set([cur.key]);
+        for (let slot = 0; slot < 3; slot++) {
+          let tried = 0;
+          for (const p of swapOrder) {
+            if (cur.ps.includes(p)) continue;
+            const ps = cur.ps.map((q, j) => (j === slot ? p : q));
+            if (!ugCanGo(ps)) continue;
+            const k = keyOf(ps);
+            if (nSeen.has(k)) continue;
+            nSeen.add(k);
+            neighbors.push(ps);
+            if (++tried >= cfg.swaps) break;
+          }
+        }
+        if (!neighbors.length) break;
+        const nRes = await evalTeams(neighbors);
+        nRes.sort(compareEntry);
+        const won = nRes[0];
+        if (!won || compareEntry(won, cur) >= 0) break;
+        cur = won;
+      }
+
+      if (ten) {
+        const viable = [...evaluated.values()].filter(entry => entry.bestOpt?.passed);
+        const byPower = [...viable].sort((a,b)=>a.powerSum-b.powerSum);
+        const byReward = viable.sort(compareEntry);
+        const different = byReward.find(entry => cur && entry.mons.every(mon => !cur.mons.some(m => m.uid === mon.uid)));
+        jointCandidates.set(trip.runN, [cur, byPower[0], different, ...byReward.slice(0,3)].filter(Boolean));
+      }
+      if (cur && cur.bestOpt) {
+        for (const m of cur.mons) taken.add(m.uid);
+        assigned.set(trip, { ...cur, searchStarts });
+      }
+    }
+
+    // 3. 全日重排（DayPass 精英对调优化）：把所有「可见栏位 ↔ 其他可见/未来预留强队」两两对调，
+    // 在单次并发批次里核验对调后全天总至尊/传说收益是否更高，若更优则直接互换！
+    const assignedTrips = dayTrips.filter((tr) => assigned.has(tr));
+    if (!ten && assignedTrips.length >= 2) {
+      const swapPairs = [];
+      const swapTasks = [];
+      for (let i = 0; i < assignedTrips.length; i++) {
+        for (let j = i + 1; j < assignedTrips.length; j++) {
+          const A = assignedTrips[i], B = assignedTrips[j];
+          if (A.future && B.future) continue;
+          const teamA = assigned.get(A), teamB = assigned.get(B);
+          const pair = { A, B, optsAWithB: [], optsBWithA: [] };
+          swapPairs.push(pair);
+          for (const s of teamA.searchStarts) swapTasks.push({ pair, side: 'A', mons: teamB.mons, th: A.th, start: s, runN: A.runN });
+          for (const s of teamB.searchStarts) swapTasks.push({ pair, side: 'B', mons: teamA.mons, th: B.th, start: s, runN: B.runN });
+        }
+      }
+      if (swapTasks.length) {
+        job.total = Math.max(job.total, job.done + swapTasks.length + visibleBays.length * starts.length);
+        const swapRes = await ugRunPool(swapTasks, (t) => ugSimExact(t.mons, t.th, t.start, t.runN, job), job);
+        for (let i = 0; i < swapTasks.length; i++) {
+          const t = swapTasks[i];
+          if (t.side === 'A') t.pair.optsAWithB.push(swapRes[i]);
+          else t.pair.optsBWithA.push(swapRes[i]);
+        }
+        const bestOf = (opts) => opts.reduce((best, o) => (!best || scoreOpt(o) > scoreOpt(best) ? o : best), null);
+        // 贪心采纳带来最高全日总收益提升的互换
+        let bestGain = 0, winPair = null, winBestA = null, winBestB = null;
+        for (const p of swapPairs) {
+          const curA = assigned.get(p.A), curB = assigned.get(p.B);
+          const newBestA = bestOf(p.optsAWithB), newBestB = bestOf(p.optsBWithA);
+          if (!newBestA || !newBestB) continue;
+          const beforeSum = scoreOpt(curA.bestOpt) + scoreOpt(curB.bestOpt);
+          const afterSum = scoreOpt(newBestA) + scoreOpt(newBestB);
+          const gain = afterSum - beforeSum;
+          if (gain > bestGain) { bestGain = gain; winPair = p; winBestA = newBestA; winBestB = newBestB; }
+        }
+        if (winPair) {
+          const oldA = assigned.get(winPair.A), oldB = assigned.get(winPair.B);
+          assigned.set(winPair.A, {
+            ...oldB,
+            startOptions: winPair.optsAWithB.sort((a, b) => a.start - b.start),
+            bestOpt: winBestA,
+            bestScore: scoreOpt(winBestA),
+            searchStarts: oldA.searchStarts,
+          });
+          assigned.set(winPair.B, {
+            ...oldA,
+            startOptions: winPair.optsBWithA.sort((a, b) => a.start - b.start),
+            bestOpt: winBestB,
+            bestScore: scoreOpt(winBestB),
+            searchStarts: oldB.searchStarts,
+          });
+        }
+      }
+    }
+
+    // 4. 为所有可见栏位补齐全部 6 个起步层的精确模拟结果，并按原始出发顺位输出（与顺序锁严格一致）
+    const fillTasks = [];
+    const visTrips = dayTrips.filter((tr) => !tr.future && assigned.has(tr));
+    for (const tr of visTrips) {
+      const cur = assigned.get(tr);
+      const missing = starts.filter((s) => !cur.startOptions.some((o) => o.start === s));
+      for (const s of missing) fillTasks.push({ tr, cur, start: s });
+    }
+    if (!ten && fillTasks.length) {
+      job.total = Math.max(job.total, job.done + fillTasks.length);
+      const extra = await ugRunPool(fillTasks, ({ tr, cur, start }) => ugSimExact(cur.mons, tr.th, start, tr.runN, job), job);
+      for (let i = 0; i < fillTasks.length; i++) fillTasks[i].cur.startOptions.push(extra[i]);
+      for (const tr of visTrips) {
+        const cur = assigned.get(tr);
+        cur.startOptions.sort((a, b) => a.start - b.start);
+        let bestOpt = cur.startOptions[0], bestScore = -1;
+        for (const opt of cur.startOptions) {
+          const sc = scoreOpt(opt);
+          if (sc > bestScore) { bestScore = sc; bestOpt = opt; }
+        }
+        cur.bestOpt = bestOpt;
+        cur.bestScore = bestScore;
+      }
+    }
+
+    const steps = visTrips.map((tr) => {
+      const cur = assigned.get(tr);
+      return {
+        bay: tr.bay,
+        th: tr.th,
+        runN: tr.runN,
+        k: 0,
+        mons: cur.mons,
+        start: cur.bestOpt.start,
+        floors: cur.bestOpt.depth,
+        at: [cur.bestOpt.depth],
+        startOptions: cur.startOptions,
+      };
+    });
+
+    if (ten) {
+      const visibleSteps = new Map(steps.map(step => [step.bay, step]));
+      const shared = [...assigned.values()].sort((a,b)=>a.powerSum-b.powerSum);
+      const sharedTeams = [shared[0], shared[1], shared.at(-1), shared.at(-2)].filter(Boolean);
+      out.candidates = new Map(dayTrips.map(tr => {
+        const entries = [assigned.get(tr), ...(jointCandidates.get(tr.runN)||[]), ...sharedTeams].filter(Boolean);
+        const unique = new Map(entries.map(entry => [keyOf(entry.ps), entry]));
+        return [tr.runN,[...unique].slice(0,8).map(([key,entry])=>({key,mons:entry.mons,power:entry.powerSum}))];
+      }));
+      out.plan = { ten: true, autoSkippedDeep, steps: dayTrips.map(tr => {
+        const cur = assigned.get(tr);
+        const known = !tr.future && visibleSteps.get(tr.bay);
+        return {
+          bay: tr.bay, th: tr.th, runN: tr.runN, tripNum: st.sent + tr.stepIdx + 1,
+          verified: !!known, mons: cur?.mons || null,
+          start: cur?.bestOpt.start || starts[0], floors: cur?.bestOpt.depth || 0,
+          at: cur ? [cur.bestOpt.depth] : [], startOptions: cur?.startOptions || [],
+        };
+      }) };
+      return out;
+    }
+
+    const reservedTrips = dayTrips
+      .filter((tr) => tr.future && assigned.has(tr))
+      .sort((a, b) => a.stepIdx - b.stepIdx)
+      .map((tr) => {
+        const cur = assigned.get(tr);
+        return {
+          tripNum: tr.stepIdx + 1,
+          mons: safeTeam(cur.mons),
+          supreme: cur.bestOpt?.supreme || 0,
+          legend: cur.bestOpt?.legend || 0,
+        };
+      });
+
+    const laterTrips = dayTrips.filter((tr) => tr.future && assigned.has(tr)).map((tr) => {
+      const cur = assigned.get(tr);
+      return {
+        seed: tr.runN,
+        round: 1,
+        bay: tr.bay,
+        odds: [[tr.th, 1]],
+        mons: cur.mons,
+        start: cur.bestOpt.start,
+        floors: cur.bestOpt.depth,
+      };
+    });
+    out.plan = {
+      steps,
+      later: laterTrips,
+      autoSkippedDeep,
+      reserveInfo: reservedTrips.length
+        ? {
+            futureTrips: reservedTrips.map((r) => r.tripNum),
+            reservedCount: reservedTrips.reduce((acc, r) => acc + r.mons.length, 0),
+            mons: reservedTrips.flatMap((r) => r.mons),
+            trips: reservedTrips,
+          }
+        : null,
+    };
+    return out;
+  }
+  async function ugFindTeams(st, job, show = () => {}) {
+    if (job.mode === 'plan') return ugPlanLocal(st, job);
+    const planning = job.mode === 'plan';
+    const {scope}=job;
+    const P = ugPresetOf(scope.fastMode);
+    job.preset = P;
+    const bays = planning ? ugBays(st).filter(b => b.next && ugAllowedTheme(b.next, scope.excludeDeep)) : [];
+    const themes = st.C.THEMES.map(x => x.key).filter(key => ugAllowedTheme(key, scope.excludeDeep)
+      && (!planning || bays.some(b => b.next === key)));
+    const pool = ugPool(st), starts = scope.start150 ? [UG_FIXED_START] : ugStarts(st);
+    const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope };
+    if (pool.length < 3) return out;
+    const one = ugOne(starts, P), per = 2 * one, seeds = ugSeeds(st.day, P.sure);
+    job.total = themes.length * per + bays.length * one;
+    job.memo = ugMemoOf(st.day);
+    await ugPrepareSandbox(job);
+    const searches = new Map();
+    for (const th of themes) {
+      const from = job.done, { teams, pick, team } = await ugTunnel(th, pool, starts, seeds, job);
+      out.rows.push({ th, teams });
+      job.done = Math.max(job.done, from + per);
+      if (planning) searches.set(th, { pick, team });
+      else show(out);
+    }
+    if (planning) out.plan = await ugPlanBays(st, out.rows, searches, starts, job);
+    return out;
+  }
+  // ---- What to send: a team for each bay's known tunnel ----
+  // No expedition is known before it leaves (the server draws its seed then), so no run is worth more than another and
+  // no bay waits: each bay free now sends now, each bay out sends once back, and the runs after go as bays come back,
+  // to tunnels drawn as they leave. Each bay whose next tunnel is known sends that tunnel's first or second team, from
+  // its start floor, or (free now, so it goes either way) the best three the others leave. A run the plan leaves still
+  // goes later today from a bay come back with a team like most, so a team counts for what it brings on average beyond
+  // what most of these teams bring (ugValue). The plan is the choice counting the most in all (of two alike, the one
+  // bringing more) with no Pokémon going twice, every free bay going and at most UG_HOLD bays, and no more than the
+  // runs left today.
+  const UG_HOLD = 6;
+  async function ugPlanBays(st, rows, searches, starts, job) {
+    const K = Math.min(st.left, UG_HOLD), teamsOf = (th) => rows.find((r) => r.th === th)?.teams || [];
+    const out = (b) => (b.slot && !b.prog?.done ? +b.slot.end || 0 : 0);
+    const bays = ugBays(st).filter(b => searches.has(b.next)).sort((a, b) => out(a) - out(b) || a.bay - b.bay)
+      .map((b) => ({ bay: b.bay, th: b.next, free: !out(b), teams: teamsOf(b.next) }));
+    if (!K || !bays.length) return null;
+    // What a team like most of these brings: the lower middle of what they bring
+    const vs = bays.flatMap((b) => b.teams.map((t) => t.value)).sort((a, b) => a - b), usual = vs.length ? vs[(vs.length - 1) >> 1] : 0;
+    const taken = new Set(), picks = [];
+    let best = null;
+    const keep = (score, sum) => { if (!best || score > best.score + 0.5 || (score > best.score - 0.5 && sum > best.sum)) best = { score, sum, picks: [...picks] }; };
+    // In turn: the bays free now (each goes), then the bays out (each may wait)
+    const walk = (i, score, sum) => {
+      if (i === bays.length) return keep(score, sum);
+      const b = bays[i], full = picks.length >= K;
+      if (!b.free || full) walk(i + 1, score, sum);
+      if (full) return;
+      if (b.free) { picks.push({ i, k: null, value: 0 }); walk(i + 1, score, sum); picks.pop(); }
+      for (const [k, team] of b.teams.entries()) {
+        const uids = team.mons.map((m) => m.uid);
+        if (uids.some((u) => taken.has(u))) continue;
+        uids.forEach((u) => taken.add(u)); picks.push({ i, k, value: team.value, start: team.start, floors: team.floors, at: team.at, startOptions: team.startOptions || [] });
+        walk(i + 1, score + team.value - usual, sum + team.value);
+        picks.pop(); uids.forEach((u) => taken.delete(u));
+      }
+    };
+    walk(0, 0, 0);
+    // Then each pick but a tunnel's first team (which stays: it is the deepest three of all, and no other pick takes its
+    // Pokémon) sends the three going deepest in its tunnel of the Pokémon the other picks leave, from the start floor
+    // bringing the most, when they bring more than the team picked (a free bay picked with none, always). They choose in
+    // turn. Compare the bay order and its reverse to give both ends first choice, then keep the better plan.
+    // The same tunnel and set of unavailable Pokémon are searched only once.
+    const chosen = best?.picks || [], one = ugOne(starts, job.preset), redo = chosen.filter((x) => x.k !== 0);
+    const key = (ms) => ms.map((m) => m.uid).sort().join('|'), found = new Map();
+    const find = (th, taken) => {
+      const id = `${th}|${[...taken].sort().join(',')}`;
+      if (!found.has(id)) found.set(id, (async () => { const s = searches.get(th), got = await s?.pick(taken); return got ? s.team(got) : null; })());
+      return found.get(id);
+    };
+    const turns = job.preset.twoWayRedo && redo.length > 1 ? [redo, [...redo].reverse()] : redo.length ? [redo] : [];
+    let sent = null;
+    for (const [n, turn] of turns.entries()) {
+      const alt = new Map(chosen.map((x) => [x, { ...x }]));
+      const uidsOf = (x) => { const y = alt.get(x); return (y.k == null ? y.rest || [] : bays[y.i].teams[y.k].mons).map((m) => m.uid); };
+      for (const [j, x] of turn.entries()) {
+        job.total = job.done + ((turns.length - n) * turn.length - j) * one;
+        const y = alt.get(x), b = bays[x.i], top = await find(b.th, new Set(chosen.filter((z) => z !== x).flatMap(uidsOf)));
+        if (!top || (y.k != null && y.value >= top.value)) continue;
+        // Those three may be a team of its tunnel after all, named so
+        const k = b.teams.findIndex((t) => key(t.mons) === key(top.mons));
+        Object.assign(y, { value: top.value, start: top.start, floors: top.floors, at: top.at, startOptions: top.startOptions || [] }, k >= 0 ? { k, rest: null } : { k: null, rest: top.mons });
+      }
+      const sum = redo.reduce((s, x) => s + alt.get(x).value, 0);
+      if (!sent || sum > sent.sum) sent = { sum, alt };
+    }
+    if (sent) for (const x of chosen) Object.assign(x, sent.alt.get(x));
+    // Free bays first, then those out in the order they come back
+    const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
+    const allUnlockedStarts = ugStarts(st);
+    const steps = chosen.map((x) => {
+      const b = bays[x.i];
+      const mons = x.k == null ? x.rest || null : b.teams[x.k].mons;
+      const startOptions = x.startOptions || (x.k != null ? b.teams[x.k]?.startOptions || [] : []);
+      return { bay: b.bay, th: b.th, k: x.k, mons, start: x.start || starts[0], floors: x.floors || 0, at: x.at || [], startOptions };
+    });
+    if (!job.scope.start150 && steps.length) {
+      const tasks = [];
+      for (const [stepIdx, step] of steps.entries()) {
+        if (!step.mons || step.mons.length !== 3) continue;
+        const runN = String(baseRunN + stepIdx);
+        for (const s of allUnlockedStarts) tasks.push({ step, start: s, runN });
+      }
+      const simOneLocal = async ({ step, start: s, runN }) => {
+        if (job.useSandbox) {
+          const res = await ugSbCall('pc-ch:m', { uids: step.mons.map((m) => m.uid), themeKey: step.th, start: s, seed: runN, withLoot: true }, 60000);
+          if (res?.ok && Number.isFinite(res.floors)) {
+            const depth = Math.max(0, Math.floor(res.floors));
+            return { start: s, depth, passed: depth >= s, supreme: Math.max(0, Math.floor(+res.supreme || 0)), legend: Math.max(0, Math.floor(+res.legend || 0)) };
+          }
+        }
+        if (typeof NS.Underground?.simulate === 'function') {
+          try {
+            const sim = await NS.Underground.simulate(step.mons, ugTheme(step.th), s, runN);
+            const depth = Math.max(0, Math.floor(Number(sim?.floors) || 0));
+            const tally = ugTally(sim?.loot || [], depth);
+            return { start: s, depth, passed: depth >= s, supreme: Math.max(0, Math.floor(Number(tally.geodes?.[4]) || 0)), legend: Math.max(0, Math.floor(Number(tally.geodes?.[3]) || 0)) };
+          } catch {}
+        }
+        return null;
+      };
+      const results = await ugRunPool(tasks, simOneLocal, job);
+      const byStep = new Map();
+      for (let i = 0; i < tasks.length; i++) {
+        const r = results[i];
+        if (!r) continue;
+        const list = byStep.get(tasks[i].step) || [];
+        list.push(r);
+        byStep.set(tasks[i].step, list);
+      }
+      for (const [step, list] of byStep.entries()) {
+        list.sort((a, b) => a.start - b.start);
+        step.startOptions = list;
+      }
+    }
+    return { steps };
+  }
+  // The plan's bays still to send, at most as many as the runs left today. A bay leaves the plan once it has gone since
+  // the plan was worked out (it holds an expedition it did not hold then, or its next tunnel is not the one planned);
+  // since says an expedition has left since, and so a bay has drawn a tunnel the plan does not know.
+  function ugLive(st, best = ugResults.plan) {
+    const out = { steps: [], by: new Map(), more: 0, since: false }, plan = best?.plan;
+    if (!plan || best.day !== st.day) return out;
+    if (plan.ten) {
+      const runN = Number.isInteger(st.U.n) ? st.U.n : 0;
+      out.steps = plan.steps.filter(step => step.runN >= runN).slice(0, st.left);
+      const current = out.steps[0];
+      if (current?.runN === runN && current.verified) out.by.set(current.bay, current);
+      out.more = Math.max(0, st.left - out.steps.length);
+      return out;
+    }
+    const had = new Set(best.ids || []), next = new Map(ugBays(st).map((b) => [b.bay, b.next]));
+    out.since = st.slots.some((s) => !had.has(ugSlotId(s)));
+    const gone = (x) => next.get(x.bay) !== x.th || st.slots.some((s) => s.bay === x.bay && !had.has(ugSlotId(s)));
+    for (const x of plan.steps) {
+      if (out.steps.length >= st.left || gone(x)) continue;
+      out.steps.push(x);
+      out.by.set(x.bay, x);
+    }
+    out.more = Math.max(0, st.left - out.steps.length);
+    return out;
+  }
+  // The plan's bays still to send, by bay
+  // Whether a bay's three can still go together: in the PC, not gone today or on a Candy Factory run, allowed in
+  // Sinnoh, kept apart by nothing (any three the plan leaves always can)
+  function ugStepOk(st, x) {
+    if (!x.mons) return true;
+    const G = NS.Game, candy = ugCandy(), lp = ugLentPool();
+    const mons = x.mons.map((m) => { let r = null; try { r = G.getMon(m.uid); } catch {} return r || lp.find((z) => String(z.uid) === String(m.uid)) || null; });
+    const allowed = (m) => { if (m?.lent) return true; try { return G.can(m, 'region', 'sinnoh') == null; } catch { return false; } };
+    return !mons.some((m) => !m || st.used[m.uid] || candy.has(m.uid) || !allowed(m)) && ugCanGo(mons.map((mon) => ({ mon })));
+  }
+  // The plan's bays that send now: each free now (or back) whose three can still go, whatever the others do
+  const ugGoNow = (st, bays, live) => live.steps.filter((x) => {
+    const b = bays.find((y) => y.bay === x.bay);
+    if (Number.isInteger(x.runN)) return !!b && !b.slot && b.next === x.th && live.by.get(x.bay) === x && !!x.mons && ugStepOk(st, x);
+    return !!b && !(b.slot && !b.prog?.done) && ugStepOk(st, x);
+  });
+  // ---- Apply: a bay's planned team put in it, as the Underground screen's team picker does; never sent ----
+  // A bay's team lives in the save (S.eventTeams['under:<bay>']), a Pokémon in one bay's team at most. Only Apply goes
+  // through Game.eventTeam, which makes the team in the save when missing; anything shown reads S.eventTeams. Its start
+  // floor lives in that screen, which reads pc-ug-from as the game loads and keeps it in hand: so it is picked through
+  // the screen's own start-floor picker, at once while the screen is on the page, else once it is (ugFromSync).
+  const ugTeamKey = (bay) => `under:${bay}`;
+  // A bay's team as the save holds it, read only
+  const ugTeamOf = (bay) => { const team = NS.Game.S.eventTeams?.[ugTeamKey(bay)]; return Array.isArray(team) ? team : []; };
+  // The start floor the game sends a bay from: the screen's pick for it, as saved, while still open to you
+  function ugFromOf(st, bay) {
+    let from = 1;
+    try { from = +JSON.parse(localStorage.getItem('pc-ug-from'))?.[bay] || 1; } catch {}
+    return ugStarts(st).includes(from) ? from : 1;
+  }
+  // Whether a bay's team is a step's three, in any order
+  function ugHolds(x) {
+    const team = ugTeamOf(x.bay);
+    return team.length === x.mons.length && x.mons.every((m) => team.includes(m.uid));
+  }
+  // Start floors Apply could not pick yet, by bay (the Underground screen was not on the page): each is picked once, as
+  // the screen shows, so a floor picked there after stays
+  const ugFromWant = new Map();
+  // Picks a bay's start floor through the screen's own picker, which saves it and draws the screen again (a floor it
+  // does not offer is left); false while the screen is not on the page
+  function ugPickFrom(st, bay, start) {
+    const pick = document.querySelector(`#ug-root select[data-ug-from="${bay}"]`);
+    if (ugFromOf(st, bay) === start) return true;
+    if (!pick || ![...pick.options].some(o => +o.value === start)) return false;
+    pick.value = String(start);
+    pick.dispatchEvent(new Event('change', { bubbles: true }));
+    return ugFromOf(st, bay) === start;
+  }
+  // Puts a bay's planned team in it when the bay is free or back and its three can still go together
+  function ugApply(bay, scope, customStart, expectedRunN) {
+    const saved = scope.ten ? ugResults.ten : ugResults.plan;
+    const best = ugMatches(saved,scope) ? saved : null;
+    const G = NS.Game, st = ugState(), live = st && ugLive(st,best), x = live?.by.get(bay);
+    const b = x?.mons && ugBays(st).find((y) => y.bay === x.bay);
+    if (best?.plan?.ten && x?.runN !== expectedRunN) return false;
+    const allowedStarts = st ? ugStarts(st) : [];
+    const targetStart = Number.isInteger(customStart) && allowedStarts.includes(customStart) ? customStart : x?.start;
+    if (!b || !allowedStarts.includes(targetStart) || !ugGoNow(st, [b], {steps:[x],by:live.by}).includes(x)) return false;
+    x.start = targetStart;
+    const uids = x.mons.map((m) => m.uid);
+    for (const y of ugBays(st)) {
+      const team = y.bay === x.bay ? null : G.S.eventTeams?.[ugTeamKey(y.bay)];
+      if (Array.isArray(team)) for (let i = team.length - 1; i >= 0; i--) if (uids.includes(team[i])) team.splice(i, 1);
+    }
+    const team = G.eventTeam(ugTeamKey(x.bay));
+    team.splice(0, team.length, ...uids);
+    G.save();
+    if (best?.plan?.ten) ugSavePlan(owner,best);
+    // Its start floor: now on the Underground screen, else once that is on the page
+    ugFromWant.delete(x.bay);
+    if (!ugPickFrom(st, x.bay, targetStart) && ugFromOf(st, x.bay) !== targetStart) ugFromWant.set(x.bay, targetStart);
+    try { NS.App.refresh(); } catch {}
+    return true;
+  }
+  // Each start floor Apply left to pick, as the Underground screen shows (on each look); dropped once its bay is out,
+  // holds another team or is planned from another floor
+  function ugFromSync() {
+    if (!ugFromWant.size) return;
+    const st = ugState(), live = st && ugLive(st), ten = st && ugLive(st,ugResults.ten);
+    for (const [bay, start] of [...ugFromWant]) {
+      const tenStep = ten?.by.get(bay);
+      const x = tenStep && ugHolds(tenStep) ? tenStep : live?.by.get(bay), b = x?.mons && ugBays(st).find((y) => y.bay === bay);
+      if (!b || (Number.isInteger(x.runN) ? b.slot || b.next !== x.th : b.slot && !b.prog?.done) ||
+          x.start !== start || !ugHolds(x) || ugPickFrom(st, bay, start)) ugFromWant.delete(bay);
+    }
+  }
+  // ---- Mining record: every expedition by the game day it left on, and each team's deepest ----
+  // An expedition counts once it is over (back, or recalled), by its id, with the floors the game credits it as it is
+  // collected (ugSettled). It is kept as a run under the game day it left on (Underground.dayKey: days turn at midnight
+  // Paris time, as the day's expeditions do) with its Pokémon, floors, tunnel, start floor and time, the last
+  // UG_LOG_RUNS of them; and its Pokémon as a team (by their uids, in any order, for this trainer) keep that team's
+  // deepest floor, with the tunnel, start floor and day of that run, and how many times the team went. Collecting takes
+  // it out of its bay, so it is read on each look and once more just before the game's Collect button acts. A record
+  // from before runs were kept starts them from each team's deepest run.
+  const UG_LOG_TEAMS = 40, UG_LOG_SEEN = 50, UG_LOG_RUNS = 300;
+  // The game day of a time, '' while the game cannot tell
+  const ugDayOf = (ms) => { try { const d = NS.Underground.dayKey(ms); return typeof d === 'string' ? d : ''; } catch { return ''; } };
+  function ugLogOf(v) {
+    const ok = !!v && typeof v === 'object' && Array.isArray(v.teams) && Array.isArray(v.seen), int = (x, min) => Number.isInteger(x) && x >= min;
+    const str = (x) => (typeof x === 'string' ? x : ''), monsOk = (ms) => Array.isArray(ms) && ms.length > 0 && ms.every((m) => m && int(m.id, 1));
+    const mons = (ms) => ms.slice(0, 3).map((m) => ({ id: m.id, s: m.s === true })), from = (x) => (int(x, 1) ? x : 1), at = (x) => (Number.isFinite(x) ? x : 0);
+    // The geodes a run brought, by tier as UG_GEODES counts them; none kept for a run recorded before they were
+    const geodes = (g) => (Array.isArray(g) && g.length === UG_GEODES.length && g.every((n) => int(n, 0)) ? [...g] : null);
+    const teams = ok ? v.teams.filter((e) => e && typeof e.k === 'string' && monsOk(e.mons) && int(e.best, 0) && int(e.runs, 1)) : [];
+    const out = {
+      teams: teams.slice(0, UG_LOG_TEAMS).map((e) => ({ k: e.k, who: str(e.who), mons: mons(e.mons), best: e.best, runs: e.runs, th: str(e.th), from: from(e.from), at: at(e.at) })),
+      seen: ok ? v.seen.filter((x) => typeof x === 'string').slice(-UG_LOG_SEEN) : [],
+    };
+    // A run read before the game is up may have no day yet: ugLogDays asks again
+    const runs = !ok ? [] : Array.isArray(v.runs) ? v.runs.filter((r) => r && typeof r.k === 'string' && monsOk(r.mons) && int(r.floors, 0))
+      : out.teams.filter((e) => e.at > 0).sort((a, b) => a.at - b.at).map((e) => ({ d: ugDayOf(e.at), who: e.who, k: e.k, mons: e.mons, floors: e.best, th: e.th, from: e.from, at: e.at }));
+    out.runs = runs.slice(-UG_LOG_RUNS).map((r) => ({ d: str(r.d), who: str(r.who), k: r.k, mons: mons(r.mons), floors: r.floors, th: str(r.th), from: from(r.from), at: at(r.at), g: geodes(r.g) }));
+    return out;
+  }
+  let ugLog = ugLogOf(store.get('ugLog', null));
+  // A trainer's runs by the game day they left on, the latest day first, each day's deepest first
+  function ugLogDays(who) {
+    const by = new Map();
+    for (const r of ugLog.runs) {
+      const d = r.who === who && (r.d || ugDayOf(r.at));
+      if (d) by.set(d, [...(by.get(d) || []), r]);
+    }
+    return [...by].sort((a, b) => (a[0] < b[0] ? 1 : -1)).map(([d, runs]) => ({ d, runs: runs.sort((a, b) => b.floors - a.floors || a.at - b.at) }));
+  }
+  const ugSlotId = (s) => (s && (typeof s.id === 'string' || typeof s.id === 'number') ? String(s.id) : null);
+  // How deep an expedition's result goes as Underground.collect checks it: its floors, within FLOORS and the floors it
+  // has times for, cut at the first floor from its start one reached sooner after the one before than a wall allows
+  function ugTop(s) {
+    const C = UGC(), r = s.res, at = Array.isArray(r.at) ? r.at : [], from = Math.max(1, s.from || 1);
+    const gap = Math.floor(C.FLOOR_EXTRA + (NS.Underground.wallMs(0, from) / C.WALL_SLOW[0]) * Math.min(...C.WALL_SLOW) / C.STEP_MS);
+    let top = Math.max(0, Math.min(Math.floor(+r.floors || 0), C.FLOORS, at.length));
+    for (let f = from; f <= top; f++) if (!(at[f - 1] - (f > from ? at[f - 2] : 0) >= gap)) { top = f - 1; break; }
+    return top;
+  }
+  // The floors the game credits an expedition with as it is collected: those reached by the time it was back or
+  // recalled (Underground.progress), within its checked result (ugTop). null while it is under way, for a void result
+  // (the game hands the day's expedition back) and when one of its Pokémon is in the PC already (collecting gives
+  // nothing then).
+  function ugSettled(s) {
+    const r = s?.res;
+    if (!r || !Array.isArray(s.mons) || (!r.floors && r.steps > 2e5)) return null;
+    const p = NS.Underground.progress(s);
+    if (!p?.done || s.mons.some((m) => NS.Game.getMon(m?.uid))) return null;
+    const floors = Math.min(p.floor, ugTop(s));
+    return Number.isInteger(floors) && floors >= 0 ? floors : null;
+  }
+  // The fossils' next shiny. An expedition's fossils are revived as it is collected, in the order of its floors, each
+  // taking the next number of the save's fossil count (Game.nextFossil, which counts as it reads: S.fossilN from 0).
+  // fixedRoll('fossil', n) under the shiny rate of the fossil's region (Game.shinyRate: doubled once that region's
+  // Pokédex is complete; no berry counts) makes it shiny, so which revival from now is the next shiny is known: for
+  // each rate among the regions whose fossils can come (the loot pool's and those of the expeditions out), the highest
+  // first. What the expeditions out bring back comes first, in the order they are collected: all the floors they get
+  // to, those the game credits once back (none when collecting gives nothing: ugSettled).
+  const FOSSIL_SCAN = 50000, fossilCache = new Map();
+  function fossilShiny(st) {
+    const G = NS.Game;
+    if (typeof G.fixedRoll !== 'function') return null;
+    const out = st.slots.flatMap((s) => {
+      if (!s.res || !Array.isArray(s.res.loot)) return [];
+      let floors = 0;
+      try { floors = NS.Underground.progress(s)?.done ? ugSettled(s) ?? 0 : ugTop(s); } catch {}
+      return s.res.loot.slice(0, floors).flat().filter((x) => x?.k === 'fossil');
+    });
+    let pool = [];
+    try { pool = ugLootPool().items.filter((x) => x.kind === 'fossil').flatMap((x) => x.of); } catch {}
+    const byRate = new Map();
+    for (const reg of new Set([...pool, ...out].map((x) => x.reg))) { const r = shinyBase(reg); if (r > 0) byRate.set(r, [...(byRate.get(r) || []), reg]); }
+    const n = Number.isFinite(G.S.fossilN) ? G.S.fossilN : 0, who = trainerKey();
+    const groups = [...byRate].sort((a, b) => b[0] - a[0]).map(([rate, regs]) => {
+      const key = `${who}|${n}|${rate}`;
+      if (!fossilCache.has(key)) {
+        let k = null;
+        try { for (let i = 0; i < FOSSIL_SCAN; i++) if (G.fixedRoll('fossil', n + i) < rate) { k = i + 1; break; } } catch {}
+        if (fossilCache.size > 30) fossilCache.clear();
+        fossilCache.set(key, k);
+      }
+      return { rate, regs, k: fossilCache.get(key) };
+    }).filter((x) => x.k);
+    return groups.length ? { n, out: out.length, groups } : null;
+  }
+  // The geodes an expedition pays out as collecting it does (Underground.collect): those of the floors it is credited
+  // with, and each plate of a kind you have already as a geode of its tier; Mega ones only while Mega Evolution is open
+  function ugGeodesOf(s, floors) {
+    const G = NS.Game, U = G.S.under || {}, sum = ugTally(Array.isArray(s.res?.loot) ? s.res.loot : [], floors), g = [...sum.geodes];
+    for (const p of sum.plates) if (U.plates?.[p.type] || G.owns(NS.FORMS?.plateForm(p.type))) g[p.t]++;
+    if (!ugMegaOpen()) g[4] = 0;
+    return g;
+  }
+  function ugRecord() {
+    const slots = NS?.Game?.S?.under?.slots;
+    if (!Array.isArray(slots)) return;
+    const over = [];
+    for (const s of slots) {
+      const id = ugSlotId(s);
+      if (!id || ugLog.seen.includes(id)) continue;
+      let floors = null;
+      try { floors = ugSettled(s); } catch {}
+      if (floors != null) over.push({ s, id, floors });
+    }
+    if (!over.length) return;
+    ugLog = ugLogOf(store.get('ugLog', null));   // another tab may have written it since
+    const who = trainerKey();
+    let changed = false;
+    for (const { s, id, floors } of over) {
+      const mons = s.mons.filter((m) => m && m.uid != null && Number.isInteger(m.id) && m.id > 0).slice(0, 3);
+      if (ugLog.seen.includes(id) || !mons.length) continue;
+      const k = mons.map((m) => String(m.uid)).sort().join('|');
+      let e = ugLog.teams.find((x) => x.k === k && x.who === who);
+      if (!e) ugLog.teams.push((e = { k, who, mons: [], best: -1, runs: 0, th: '', from: 1, at: 0 }));
+      e.mons = mons.map((m) => ({ id: m.id, s: !!m.shiny }));
+      e.runs++;
+      const run = { th: typeof s.theme === 'string' ? s.theme : '', from: Math.max(1, Math.floor(+s.from || 1)), at: Number.isFinite(+s.start) && +s.start > 0 ? +s.start : 0 };
+      if (floors > e.best) Object.assign(e, { best: floors, ...run });
+      let g = null;
+      try { g = ugGeodesOf(s, floors); } catch {}
+      ugLog.runs.push({ d: ugDayOf(run.at || undefined), who, k, mons: e.mons, floors, ...run, g });
+      ugLog.seen.push(id);
+      changed = true;
+    }
+    if (!changed) return;
+    ugLog.teams.sort((a, b) => b.best - a.best);
+    ugLog = { teams: ugLog.teams.slice(0, UG_LOG_TEAMS), seen: ugLog.seen.slice(-UG_LOG_SEEN), runs: ugLog.runs.slice(-UG_LOG_RUNS) };
+    store.set('ugLog', ugLog);
+  }
+
+  const themeLabels={flooded:'水淹洞窟',volcanic:'火山洞窟',crystal:'晶石洞窟',dark:'幽暗洞窟',ancient:'古代洞窟',galleries:'矿坑通道'};
+  const labelTheme=key=>{
+    if(!key)return '待抽取';
+    const name=ugTheme(key)?.name;
+    const translated=name&&NS._t?.(name);
+    return translated&&translated!==name?translated:themeLabels[key]||name||key;
+  };
+  const monInfo=mon=>({uid:mon?.uid,id:mon?.id,name:NS.Game.DEX?.[mon.id]?.name||'#'+mon.id,shiny:!!(mon.shiny??mon.s),level:mon.level,rank:mon.rank||0});
+  const itemInfo=id=>NS._t?.(NS.ITEM_NAMES?.[id]||id)||id;
+  const nativeReady=()=>!!NS?.Game?.S?.trainer;
+  const safeTeam=team=>(team||[]).map(monInfo);
+  let owner='',notice='';
+  const UG_SAVED_PLAN_KEY='spiderUgSavedPlanV1';
+  const UG_SAVED_TEN_KEY='spiderUgSavedTenV1';
+  function clearSavedSchedule(ten){
+    const key=ten?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY;
+    const stored=JSON.parse(localStorage.getItem(key)||'null');
+    if(stored?.who===owner)localStorage.removeItem(key);
+    ugResults[ten?'ten':'plan']=null;
+    if(ugCompleted && !!ugCompleted.scope?.ten===ten)ugCompleted=null;
+  }
+  function ugSavePlan(who,res){
+    if(!who||!res?.plan?.steps?.length)return;
+    try{
+      const payload={
+        who,
+        day:res.day,
+        savedAt:Date.now(),
+        ids:Array.isArray(res.ids)?res.ids:[],
+        pool:res.pool||0,
+        scope:res.scope||{},
+        plan:{
+          ten:res.plan.ten===true,schedules:res.plan.schedules,
+          steps:res.plan.steps.map(s=>({
+            bay:s.bay,th:s.th,k:s.k||0,runN:s.runN,tripNum:s.tripNum,verified:s.verified,
+            uids:(s.mons||[]).map(m=>m.uid),
+            start:s.start,floors:s.floors,at:s.at||[],
+            startOptions:s.startOptions||[]
+          })),
+          autoSkippedDeep:res.plan.autoSkippedDeep||[],
+          reserveInfo:res.plan.reserveInfo||null
+        }
+      };
+      localStorage.setItem(res.plan.ten?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY,JSON.stringify(payload));
+    }catch{}
+  }
+  function ugLoadSavedPlan(who,ten=false){
+    if(!who||!nativeReady())return null;
+    try{
+      const raw=JSON.parse(localStorage.getItem(ten?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY)||'null');
+      if(!raw||raw.who!==who||!Array.isArray(raw.plan?.steps)||!raw.plan.steps.length)return null;
+      const st=ugState();
+      if(!st||raw.day!==st.day)return null;
+      const G=NS.Game;
+      const steps=raw.plan.steps.map(s=>{
+        const mons=(s.uids||[]).map(u=>G.getMon(u)).filter(Boolean);
+        if(mons.length!==3&&!raw.plan.ten)return null;
+        return {bay:s.bay,th:s.th,k:s.k||0,runN:s.runN,tripNum:s.tripNum,verified:s.verified,
+          mons:mons.length===3?mons:null,start:s.start,floors:s.floors,at:s.at||[],startOptions:s.startOptions||[]};
+      }).filter(Boolean);
+      if(!steps.length)return null;
+      return {day:raw.day,savedAt:Number(raw.savedAt)||0,restored:true,ids:raw.ids||[],pool:raw.pool||0,rows:[],scope:raw.scope||{},plan:{steps,ten:raw.plan.ten===true,schedules:raw.plan.schedules,autoSkippedDeep:raw.plan.autoSkippedDeep||[],reserveInfo:raw.plan.reserveInfo||null}};
+    }catch{return null;}
+  }
+  function selectOwner(){
+    const current=trainerKey();
+    if(current===owner)return;
+    if(ugJob){ugJob.stop=true;ugJob=null;rememberMine('mine',null);}
+    owner=current;ugResults.plan=ugResults.ten=ugResults.recommend=ugCompleted=null;notice='';ugFromWant.clear();
+    ugMemo={day:null,map:new Map()};
+    ugCache={stamp:'',map:new Map()};
+    ugLog=ugLogOf(store.get('ugLog',null));
+    ugResults.plan=ugLoadSavedPlan(owner);
+    ugResults.ten=ugLoadSavedPlan(owner,true);
+  }
+  function monitor(){
+    if(!nativeReady())return;
+    selectOwner();
+    ugRecord();
+    if(calculationActive)ugFromSync();
+  }
+  let mineMonitoringActive = false;
+  let calculationActive = false;
+  setInterval(()=>{if(mineMonitoringActive){try{monitor();}catch{}}
+    try{legacyMine?.monitor();}catch{}
+  },5000);
+  document.addEventListener('click',event=>{
+    if(mineMonitoringActive&&event.target instanceof Element&&event.target.closest('#ug-root [data-ug-take]')){
+      try{monitor();}catch{}
+    }
+  },true);
+  // v4.3：方案之间也按掉落实际价值比较（不再按至尊→传说的字典序）
+  const compareScheduleLoot = (a,b) => ugLootValue(b) - ugLootValue(a);
+  function scheduleThemePool(themes,groups){
+    for(let size=groups.length;size>=0;size--){
+      const blocked=new Set(groups.slice(0,size).flat());
+      const allowed=themes.filter(theme=>!blocked.has(theme));
+      if(allowed.length)return allowed;
+    }
+    return themes;
+  }
+  async function buildMineSchedules({steps,bays,themes,options,now,deadline},job){
+    const branchLimit=96;
+    const compare=(a,b)=>b.sent-a.sent||b.worth-a.worth||b.coverage-a.coverage||
+      a.power-b.power||a.at-b.at;
+    const initial={sent:0,at:now,bays,actions:[],rewards:new Array(10).fill(0),used:0n,power:0,coverage:0,worth:0};
+    const upper=new Map(steps.map(step=>{
+      const entries=[...(options.get(step.runN)?.values()||[])].flat();
+      const teams=new Map();
+      for(const result of entries){
+        const best=teams.get(result.mask);
+        const worth=ugRunScore(result.result);
+        if(!best||worth>best.worth)teams.set(result.mask,{mask:result.mask,worth,coverage:result.coverage});
+      }
+      return [step.runN,[...teams.values()]];
+    }));
+    const bounds=new Map();
+    const remaining=(sent,used)=>{
+      const key=sent+':'+used;
+      if(bounds.has(key))return bounds.get(key);
+      let count=sent,coverage=0,worth=0;
+      for(const step of steps.slice(sent)){
+        const available=upper.get(step.runN).filter(team=>!(team.mask&used));
+        if(!available.length)break;
+        count++;
+        coverage+=Math.max(...available.map(team=>team.coverage));
+        worth+=Math.max(...available.map(team=>team.worth));
+      }
+      const bound={count,coverage,worth};
+      bounds.set(key,bound);
+      return bound;
+    };
+    const prioritize=(a,b)=>{
+      const x=remaining(a.sent,a.used),y=remaining(b.sent,b.used);
+      return y.count-x.count||(b.worth+y.worth)-(a.worth+x.worth)||
+        (b.coverage+y.coverage)-(a.coverage+x.coverage)||compare(a,b);
+    };
+    let paths=[initial], explored=0, trimmed=false;
+    const finished=new Map();
+    for(let turn=0;paths.length&&turn<steps.length*2+bays.length+1;turn++){
+      if(job.stop)throw new Error('stopped');
+      const next=[];
+      for(const state of paths){
+        const {sent,at,bays,actions,rewards,used,power,coverage,worth}=state;
+        const current=steps[sent];
+        const busy=bays.filter(bay=>bay.end!=null);
+        const nextEnd=busy.length?Math.max(at,Math.min(...busy.map(bay=>bay.end))):null;
+        if(nextEnd!=null){
+          for(const bay of busy.filter(b=>b.end<=nextEnd)){
+            next.push({...state,at:nextEnd,bays:bays.map(b=>b===bay?{...b,end:null,theme:null,tripNum:null,team:null}:b),
+              actions:[...actions,{kind:'collect',bay:bay.bay,tripNum:bay.tripNum,th:bay.theme,team:bay.team,at:nextEnd}]});
+          }
+        }
+        let dispatched=false;
+        if(current&&at<deadline){
+          for(const bay of bays.filter(b=>b.end==null)){
+            const siblings=bays.filter(b=>b!==bay);
+            const shown=siblings.map(b=>b.theme||b.next).filter(Boolean);
+            const upcoming=siblings.map(b=>b.next).filter(Boolean);
+            const conflict=siblings.some(b=>(b.theme||b.next)===bay.next&&(b.end!=null||b.bay<bay.bay));
+            const choices=bay.next&&!conflict?[bay.next]:scheduleThemePool(themes,[shown,upcoming]);
+            for(const th of choices){
+              for(const option of options.get(current.runN)?.get(th)||[]){
+                if(option.mask&used)continue;
+                const {mask,teamKey,coverage:teamCoverage,power:teamPower,result}=option;
+                dispatched=true;
+                const runWorth=ugRunScore(result);
+                const draws=scheduleThemePool(themes,[[th],shown,upcoming]);
+                const branches=sent+1<steps.length?draws:[draws[0]];
+                for(const draw of branches){
+                  const end=at+result.duration;
+                  const action={kind:'send',bay:bay.bay,tripNum:current.tripNum,runN:current.runN,th,teamKey,
+                    at,end,result,draws,next:branches.length>1?draw:null};
+                  const knownNow=sent===0&&at===now&&bays.some(b=>b===bay&&b.next===th)&&!conflict;
+                  const value=knownNow?runWorth:teamCoverage;
+                  next.push({sent:sent+1,at,used:used|mask,power:power+teamPower,coverage:coverage+value,
+                    worth:worth+runWorth,
+                    bays:bays.map(b=>b===bay?{...b,next:draw,theme:th,end,tripNum:current.tripNum,team:null}:b),
+                    actions:[...actions,action],rewards:rewards.map((v,i)=>v+(result.rewards[i]||0))});
+                }
+              }
+            }
+          }
+        }
+        if(nextEnd==null&&!dispatched){
+          const key=JSON.stringify(actions.map(a=>[a.kind,a.bay,a.runN,a.th,a.teamKey,a.result?.start]));
+          if(!finished.has(key))finished.set(key,state);
+        }
+      }
+      explored+=next.length;
+      next.sort(prioritize);
+      if(next.length>branchLimit)trimmed=true;
+      paths=next.slice(0,branchLimit);
+      bounds.clear();
+      await ugBreathe();
+    }
+    const ranked=[...finished.values()].sort(compare);
+    return {explored,trimmed,scenarios:ranked.map(({sent,at,actions,rewards,power,coverage,worth})=>({sent,at,actions,rewards,power,coverage,worth}))};
+  }
+
+  async function ugSchedulePlan(st,result,job){
+    const {steps}=result.plan;
+    const starts=ugStarts(st);
+    const themes=st.C.THEMES.map(t=>t.key);
+    const allowed=themes.filter(th=>ugAllowedTheme(th,job.scope.excludeDeep));
+    const xray=ugXray10(st,job.scope.scanDepth);
+    const options=new Map(steps.map(step=>[step.runN,new Map()]));
+    const candidateTeams=new Map();
+    const uidBits=new Map();
+    const tasks=steps.flatMap((step,index)=>{
+      const preferred=[...(xray.trips[index]?.byStart||[])].sort((a,b)=>ugXrayWorth(b)-ugXrayWorth(a)||b.start-a.start);
+      const shortlist=[...new Set([step.start,preferred[0]?.start,preferred[1]?.start,starts.at(-1)].filter(start=>starts.includes(start)))];
+      return (result.candidates?.get(step.runN)||[]).flatMap(team=>{
+        const mask=team.mons.reduce((bits,mon)=>{
+          if(!uidBits.has(mon.uid))uidBits.set(mon.uid,1n<<BigInt(uidBits.size));
+          return bits|uidBits.get(mon.uid);
+        },0n);
+        candidateTeams.set(team.key,team.mons);
+        return allowed.flatMap(th=>shortlist.map(start=>({step,th,start,team,mask})));
+      });
+    });
+    job.total=Math.max(job.total,job.done+tasks.length);
+    const outcomes=await ugRunPool(tasks,({step,th,start,team})=>ugSimExact(team.mons,th,start,step.runN,job),job);
+    const coverageByTrip=new Map();
+    for(const [i,{step,th,team,mask}] of tasks.entries()){
+      const outcome=outcomes[i], byTheme=options.get(step.runN);
+      if(!outcome?.passed||!(outcome.duration>0)||!Array.isArray(outcome.rewards))continue;
+      if(!byTheme.has(th))byTheme.set(th,[]);
+      const detail={...outcome,itemMap:outcome.items||{},fossils:outcome.fossils||[],items:Object.entries(outcome.items||{}).map(([id,count])=>({name:itemInfo(id),count}))};
+      byTheme.get(th).push({mask,teamKey:team.key,power:team.power,result:detail});
+      if(!coverageByTrip.has(step.runN))coverageByTrip.set(step.runN,new Map());
+      const byTeam=coverageByTrip.get(step.runN);
+      if(!byTeam.has(team.key))byTeam.set(team.key,new Map());
+      const byTeamTheme=byTeam.get(team.key);
+      byTeamTheme.set(th,Math.max(byTeamTheme.get(th)||0,ugRunScore(outcome)));
+    }
+    for(const [runN,byTheme] of options)for(const [th,list] of byTheme){
+      const bestByTeam=new Map();
+      list.sort((a,b)=>a.result.duration-b.result.duration||compareScheduleLoot(a.result.rewards,b.result.rewards));
+      byTheme.set(th,list.filter(option=>{
+        const best=bestByTeam.get(option.teamKey);
+        if(best&&ugLootValue(best)>=ugLootValue(option.result.rewards))return false;
+        bestByTeam.set(option.teamKey,option.result.rewards);
+        const byTeamTheme=coverageByTrip.get(runN).get(option.teamKey);
+        option.coverage=Math.min(...allowed.map(theme=>byTeamTheme.get(theme)||0));
+        return true;
+      }));
+    }
+    const now=NS.Game.time();
+    // v4.4 修复：这里必须用 ugBays 处理过重抽（redraw）的 next，不能直接拿原始 st.U.next；
+    // 否则与 ugBays 判定不一致，会在槽位实际可派时仍按旧主题/冲突池抽到别的主题，核验后也一直显示错的主题
+    const bays=ugBays(st).map(b=>({bay:b.bay,next:b.next,
+      theme:b.slot?.theme||null,end:b.slot?(b.prog?.done?now:Math.max(now,b.slot.end||now)):null,
+      tripNum:null,team:b.slot?safeTeam(b.slot.mons):null}));
+    const agenda=await buildMineSchedules({
+      steps,bays,themes,options,now,
+      deadline:NS.Underground.dayEnds?.(now)||Infinity,
+    },job);
+    const teamLabels={};
+    for(const scenario of agenda.scenarios)for(const action of scenario.actions){
+      if(action.kind==='send'&&!teamLabels[action.teamKey])teamLabels[action.teamKey]=safeTeam(candidateTeams.get(action.teamKey));
+    }
+    result.plan.schedules={...agenda,teams:teamLabels};
+    const sends=agenda.scenarios[0]?.actions.filter(action=>action.kind==='send')||[];
+    for(const step of steps){
+      step.verified=false;
+      step.mons=null;
+      step.startOptions=[];
+      step.at=[];
+      step.floors=0;
+    }
+    for(const [index,action] of sends.entries()){
+      const step=steps.find(item=>item.runN===action.runN);
+      const known=index===0&&bays.some(b=>b.bay===action.bay&&b.end==null&&b.next===action.th);
+      Object.assign(step,{bay:action.bay,th:action.th,verified:known,mons:candidateTeams.get(action.teamKey),
+        start:action.result.start,floors:action.result.depth,at:[action.result.depth],startOptions:known?[action.result]:[]});
+    }
+    delete result.candidates;
+  }
+  async function verifyTenTrip(scope){
+    const st=ugState(), best=ugResults.ten;
+    if(ugJob||legacyMine?.busy())return;
+    if(!st||!best?.plan?.ten||best.day!==st.day||!ugMatches(best,scope)){
+      notice='当前没有可核验的排班，请重新计算十趟。';
+      return;
+    }
+    if(!ugBays(st).some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep))){
+      notice='还没有符合条件的空闲矿位。请先领取归来的队伍，再核验本趟。';
+      return;
+    }
+    return startSearch('plan',scope,true,true);
+  }
+  // v4.4：由一次主页面游戏的模拟结果（loot 数组）整理成与沙盒 detail 相同口径的结果
+  function ugDetailFromSim(sim, start, runN) {
+    const depth = Math.max(0, Math.floor(+sim?.floors || 0));
+    const tally = ugTally(Array.isArray(sim?.loot) ? sim.loot : [], depth);
+    const G = NS.Game, U = G.S?.under || {};
+    const g = [...tally.geodes];
+    for (const p of tally.plates) if (U.plates?.[p.type] || (NS.FORMS?.plateForm && G.owns?.(NS.FORMS.plateForm(p.type)))) g[p.t]++;
+    if (!ugMegaOpen()) g[4] = 0;
+    const items = {};
+    for (const [k, n] of Object.entries(tally.items || {})) if (k !== 'rare-candy' && n > 0) items[k] = n;
+    const rewards = [Math.max(0, g[4] || 0), Math.max(0, g[3] || 0), Math.max(0, g[2] || 0), Math.max(0, g[1] || 0), Math.max(0, g[0] || 0),
+      tally.items?.['rare-candy'] || 0, tally.fossils.length, tally.shards || 0, Object.values(items).reduce((a, b) => a + b, 0), tally.money || 0];
+    const steps = Math.max(+sim?.end || 0, Array.isArray(sim?.at) ? +sim.at[sim.at.length - 1] || 0 : 0, +sim?.steps || 0);
+    const duration = (steps + 1) * (Number(NS.CONFIG?.UNDERGROUND?.STEP_MS) || 1000);
+    return { start, depth, passed: depth >= start, supreme: rewards[0], legend: rewards[1], duration, supremeFloors: [], rewards, items, fossils: tally.fossils.slice(), itemMap: items };
+  }
+  let ugLiveSwapQueue = Promise.resolve();
+  async function ugSwapSim(team, themeKey, startFloor, runN, job) {
+    // 先走多核沙盒；沙盒不可用/失败时用主页面游戏自己的模拟（和工具箱手工换人同一路径）
+    try {
+      const o = await ugSimExact(team, themeKey, startFloor, runN, job);
+      if (o && o.passed && Array.isArray(o.rewards) && Number(o.depth) >= startFloor) return o;
+    } catch {}
+    const run = async () => {
+      try {
+        const sim = await NS.Underground.simulate(team, NS.Underground.themeOf(themeKey), startFloor, runN);
+        if (!sim || sim.floors == null) return null;
+        const det = ugDetailFromSim(sim, startFloor, runN);
+        return det.passed ? det : null;
+      } catch { return null; }
+    };
+    const p = ugLiveSwapQueue.then(run, run);
+    ugLiveSwapQueue = p.catch(() => {});
+    return p;
+  }
+  // v4.4：十次排班算完后，逐趟遍历好友借出的宝可梦：把该趟三只中的一只换成借出的精灵（队里已有借出的只能替换那一只），
+  // 按该趟的出发编号/矿道/起始层模拟，只有「多出来的掉落价值 > 0」才采用，取增值最多的一只作为最终推荐结果。
+  async function ugTryLentSwaps(st, result, job) {
+    const plan = result.plan, sc = plan.schedules?.scenarios?.[0];
+    if (!plan || !sc) return;
+    let lentAll = [];
+    try { lentAll = ugLentPool().filter((m) => m && m.uid != null); } catch {}
+    const summary = { lent: lentAll.length, tried: 0, applied: 0, failed: 0 };
+    plan.lentSwaps = summary;
+    if (!lentAll.length) return;
+    const steps = plan.steps || [];
+    const usedLent = new Set();
+    for (const s of steps) for (const m of s.mons || []) if (m && m.lent) usedLent.add(String(m.uid));
+    for (const action of sc.actions || []) {
+      if (action.kind !== 'send' || !action.result || !Number.isInteger(action.runN)) continue;
+      if (job.stop) throw new Error('stopped');
+      try {
+        const step = steps.find((x) => x.runN === action.runN);
+        if (!step || !Array.isArray(step.mons) || step.mons.length !== 3) continue;
+        const team = step.mons.slice();
+        const baseGainV = ugLootValue(action.result.rewards), baseSc = ugRunScore(action.result);
+        const theme = action.th || step.th, startFloor = Math.max(1, Math.floor(+action.result.start || step.start || 1));
+        const lentHere = team.some((m) => m && m.lent);
+        const tasks = [], seen = new Set();
+        for (const L of lentAll) {
+          if (usedLent.has(String(L.uid))) continue;
+          if (team.some((m) => String(m.uid) === String(L.uid))) continue;
+          for (let slot = 0; slot < 3; slot++) {
+            if (lentHere && !(team[slot] && team[slot].lent)) continue;
+            const t2 = team.slice(); t2[slot] = L;
+            if (!ugCanGo(t2.map((m) => ({ mon: m })))) continue;
+            const key = t2.map((m) => String(m.uid)).join('|');
+            if (seen.has(key)) continue;
+            seen.add(key);
+            tasks.push({ team2: t2, slot, lent: L });
+          }
+        }
+        if (!tasks.length) continue;
+        summary.tried += tasks.length;
+        job.total = Math.max(job.total, job.done + tasks.length);
+        const outcomes = await ugRunPool(tasks, async (tk) => { try { return await ugSwapSim(tk.team2, theme, startFloor, action.runN, job); } catch { return null; } }, job);
+        let best = null;
+        for (let i = 0; i < tasks.length; i++) {
+          const o = outcomes[i];
+          if (!o || !o.passed || !Array.isArray(o.rewards)) { summary.failed++; continue; }
+          const gain = ugLootValue(o.rewards) - baseGainV;
+          if (gain <= 0) continue;                       // 少了/没多就不采用
+          const sco = ugRunScore(o);
+          if (!best || gain > best.gain || (gain === best.gain && sco > best.sc)) best = { i, o, gain, sc: sco };
+        }
+        if (!best) continue;
+        const tk = tasks[best.i], o = best.o;
+        const detail = { ...o, itemMap: o.items || {}, fossils: o.fossils || [], items: Object.entries(o.items || {}).map(([id, count]) => ({ name: itemInfo(id), count })) };
+        const newKey = tk.team2.map((m) => String(m.uid)).join('|');
+        plan.schedules.teams = plan.schedules.teams || {};
+        plan.schedules.teams[newKey] = safeTeam(tk.team2);
+        action.teamKey = newKey;
+        action.result = detail;
+        action.lentSwap = { slot: tk.slot, from: monInfo(team[tk.slot]), to: Object.assign(monInfo(tk.lent), { uid: tk.lent.uid }), gain: Math.round(best.gain * 10) / 10 };
+        step.mons = tk.team2; step.start = o.start; step.floors = o.depth; step.at = [o.depth]; step.startOptions = [detail];
+        if (team[tk.slot] && team[tk.slot].lent) usedLent.delete(String(team[tk.slot].uid));
+        usedLent.add(String(tk.lent.uid));
+        summary.applied++;
+      } catch (e) {
+        if (e && e.message === 'stopped') throw e;
+        summary.failed++;
+      }
+    }
+  }
+  async function startSearch(mode,scope,ten=false,recheck=false){
+    const st=ugState();
+    if(ugJob||legacyMine?.busy()||!st||(mode==='plan'&&!st.left))return;
+    if(scope.start150&&!ugStarts(st).includes(UG_FIXED_START))return;
+    const runN=Number.isInteger(st.U.n)?st.U.n:0;
+    const previous=ten?ugResults.ten:null;
+    const job={done:0,total:1,stop:false,mode,ten,scope,startedAt:Date.now()};
+    ugJob=job;if(mode!=='plan')ugResults[mode]=null;ugCompleted=null;notice='';
+    rememberMine('mine',{mode,scope,ten,recheck});
+    try{
+      const result=await ugFindTeams(st,job,partial=>{
+        if(ugJob===job)ugResults[mode]={...partial,rows:[...partial.rows],partial:true};
+      });
+      if(ugJob===job){
+        if(ten&&result.plan)await ugSchedulePlan(st,result,job);
+        // v4.4：不再在排班计算流程里逐趟遍历好友借出精灵（大量替换模拟会把进度卡在 99%）；
+        // 借出位遍历改由工具箱每趟手工栏的「借出位 → 重新计算」执行。
+        if(job.stop||ugJob!==job)return;
+        const current=ten?ugState():null;
+        if(ten&&(!current||current.day!==st.day||(current.U.n||0)!==runN)){
+          notice='计算期间出发序号已变化，请按当前进度重新排班。';
+          return;
+        }
+        if(recheck&&result.plan&&previous?.day===st.day){
+          const used=(previous.plan?.steps||[]).filter(step=>step.runN<runN);
+          result.plan.steps=[...used,...result.plan.steps];
+        }
+        ugResults[ten?"ten":mode]=result;
+        if(mode==='plan')ugSavePlan(owner,result);
+        ugCompleted={scope,elapsedMs:Math.max(0,Date.now()-job.startedAt)};
+        if(result.pool<3)notice='目前凑不出三只可出发的宝可梦。';
+        else if(recheck)notice='已按实际矿道重新安排剩余趟次。';
+      }
+    }catch{
+      if(ugJob===job)notice=job.stop?'已停止计算。':'模拟未完成，请重新计算。';
+    }finally{if(ugJob===job){ugJob=null;rememberMine('mine',null);}}
+  }
+  function expectedGeodes(team){
+    return (ugExpect(team.start).tiers[team.floors-1]||[]).map(n=>Math.round(n*100)/100);
+  }
+  function mineReports(bays,day){
+    const active=bays.filter(b=>b.slot?.res).map(({bay,slot,prog})=>{
+      const depth=ugTop(slot);
+      const current=Math.min(prog?.floor??0,depth);
+      const loot=(slot.res.loot||[]).slice(0,depth);
+      const outstanding=prog?.done?loot.slice(0,current):loot.slice(current);
+      const sum=ugTally(outstanding,outstanding.length);
+      const valuable=[];
+      if(!prog?.done)for(let i=current;i<loot.length;i++){
+        for(const reward of loot[i])if((reward.k==='geode'||reward.k==='plate')&&reward.t>=3)valuable.push({floor:i+1,tier:reward.t});
+      }
+      // 按此队下一支领取计算。已经打过的楼层也占用化石复活序号。
+      const game=NS.Game;
+      let fossilN=Number.isFinite(game.S.fossilN)?game.S.fossilN:0;
+      let shinyFossils=0;
+      if(typeof game.fixedRoll==='function'&&typeof game.shinyRate==='function'){
+        const end=prog?.done?current:loot.length;
+        for(let i=0;i<end;i++)for(const reward of loot[i]){
+          if(reward.k!=='fossil')continue;
+          const index=fossilN++;
+          if((prog?.done||i>=current)&&game.fixedRoll('fossil',index)<shinyBase(reward.reg))shinyFossils++;
+        }
+      }
+      return {bay,theme:labelTheme(slot.theme),team:safeTeam(slot.mons),current,depth,back:!!prog?.done,valuable,
+        loot:{geodes:sum.geodes,rareCandy:sum.items['rare-candy']||0,shinyFossils,money:sum.money}};
+    });
+    const days=ugLogDays(owner),selected=days.find(x=>x.d===day)||days[0];
+    const log={days:days.map(x=>x.d),day:selected?.d||'',runs:(selected?.runs||[]).map(x=>({
+      theme:labelTheme(x.th),from:x.from,at:x.at,depth:x.floors,team:safeTeam(x.mons),geodes:x.g
+    }))};
+    return {active,log};
+  }
+  function mineAvailableMons(st){
+    const availPool=ugPool(st).map(({mon})=>({
+      uid:mon.uid,id:mon.id,name:NS.Game.DEX?.[mon.id]?.name||'#'+mon.id,
+      shiny:!!mon.shiny,level:Number(mon.level)||1,rank:Number(NS.Game.rankOf?.(mon)??mon.rank)||0
+    })).sort((a,b)=>(b.rank-a.rank)||(b.level-a.level)||(b.shiny-a.shiny)||(a.id-b.id));
+    return availPool;
+  }
+  function readMineReports(day){
+    if(!ugOpen())return {error:'地下通道尚未开放。'};
+    const st=ugState();
+    if(!st)return {error:'请先打开一次游戏内的地下通道页面。'};
+    return {...mineReports(ugBays(st),day),availableMons:mineAvailableMons(st)};
+  }
+  function snapshot(day,scope){
+    if(!ugOpen())return {error:'地下通道尚未开放，需要先取得'+(UGC()?.OPEN_BADGE||'对应')+'徽章。'};
+    const st=ugState();
+    if(!st)return {error:'请先打开一次游戏内的地下通道页面。'};
+    const start150Locked=scope.start150&&!ugStarts(st).includes(UG_FIXED_START);
+    const saved=scope.ten?ugResults.ten:ugResults.plan;
+    const best=!start150Locked&&ugMatches(saved,scope)?saved:null;
+    const job=ugJob && !!ugJob.ten===scope.ten ? ugJob : null;
+    const otherPlanRunning=!!ugJob&&!job;
+    const recommendations=!start150Locked&&ugMatches(ugResults.recommend,scope)?ugResults.recommend:null;
+    const bays=ugBays(st),live=ugLive(st,best),go=ugGoNow(st,bays,live),now=NS.Game.time();
+    const summaries=bays.map(({bay,slot,prog,next})=>({
+      bay,theme:labelTheme(slot?.theme||next),themeKey:slot?.theme||next||'',next:slot?labelTheme(next):null,nextKey:next||'',
+      free:!slot||!!prog?.done,
+      status:!slot?'空闲':prog?.done?'已归来':'探险中',
+      floor:slot?prog?.floor??0:null,endFloor:slot?.res?.floors??null,mins:slot&&!prog?.done?Math.max(0,Math.ceil((slot.end-now)/60000)):null
+    }));
+    const planTen=best?.day===st.day&&best?.plan?.ten===true;
+    const planSteps=planTen?best.plan.steps:live.steps;
+    const plans=planSteps.map(step=>{
+      const bay=bays.find(b=>b.bay===step.bay),occupied=!!bay?.slot&&(best?.plan?.ten||!bay.prog?.done);
+      const held=!!step.mons&&Number.isInteger(step.bay)&&ugHolds(step);
+      const current=Number.isInteger(step.runN)&&step.runN===(st.U.n||0);
+      const verify=current&&planTen&&bays.some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep));
+      return {bay:step.bay,theme:labelTheme(step.th),themeKey:step.th,ready:go.includes(step),occupied,start:step.start,depth:step.floors,
+        runN:step.runN,tripNum:step.tripNum,verified:step.verified,current,verify,spent:planTen&&step.runN<(st.U.n||0),
+        team:safeTeam(step.mons),samples:step.at,geodes:step.mons?expectedGeodes(step):[],
+        startOptions:step.startOptions||[],
+        applied:held&&ugFromOf(st,step.bay)===step.start,floorPending:ugFromWant.has(step.bay)};
+    });
+    const teams=(recommendations?.rows||[]).map(row=>({theme:labelTheme(row.th),types:ugTheme(row.th)?.types||[],
+      assigned:bays.filter(b=>b.next===row.th).map(b=>b.bay),groups:row.teams.map(team=>({start:team.start,depth:team.floors,
+        samples:team.at,team:safeTeam(team.mons),geodes:expectedGeodes(team)}))}));
+    const fossils=fossilShiny(st);
+    if(fossils)fossils.groups=fossils.groups.map(g=>({...g,regs:g.regs.map(r=>({kanto:'关都',johto:'城都',hoenn:'丰缘',sinnoh:'神奥',unova:'合众',kalos:'卡洛斯'})[r]||r)}));
+    const {active,log}=mineReports(bays,day);
+    const availPool=mineAvailableMons(st);
+    const usedUids=Object.keys(st.used||{}).filter(u=>st.used[u]);
+    const xray=ugXray10(st,scope.scanDepth);
+    const reserveInfo=best?.plan?.reserveInfo||null;
+    const autoSkippedDeep=best?.plan?.autoSkippedDeep||[];
+    const laterPlans=(best&&best.day===st.day&&Array.isArray(best.plan?.later)?best.plan.later:[]).map(h=>({
+      seed:h.seed,round:h.round,bay:h.bay,odds:h.odds,start:h.start,floors:h.floors,team:safeTeam(h.mons||[]),themeKey:h.odds?.[0]?.[0]||''
+    }));
+    return {day:st.day,left:st.left,perDay:st.perDay,best:st.best,bays:summaries,plans,laterPlans,currentRunN:st.U.n||0,unplanned:live.more,teams,active,fossils,log,notice,
+      xray,reserveInfo,autoSkippedDeep,planTen,schedules:planTen?best.plan.schedules:null,savedPlanAt:best?.restored&&best?.savedAt?best.savedAt:null,
+      starts:ugStarts(st),availableMons:availPool,usedUids,
+      partial:!!recommendations?.partial,stale:!!best&&(best.day!==st.day||live.since)||!!recommendations&&recommendations.day!==st.day,
+      planCalculated:!!best,start150Locked,elapsedMs:!start150Locked&&!!ugCompleted?.scope?.ten===scope.ten&&ugMatches(ugCompleted,scope)?ugCompleted.elapsedMs:null,
+      otherPlanRunning,startedAt:job?.startedAt??null,workers:job?.workers??0,runningFast:job?!!job.scope?.fastMode:null,
+      progress:job?Math.max(0,Math.min(99,Math.round(100*job.done/Math.max(1,job.total)))):null};
+  }
+  const manualFromWant = new Map();
+  let ugEtaEnabled = false;
+  let ugEtaTimer = 0;
+
+  function ugDuration(ms) {
+    const seconds = Math.max(0, Math.ceil(ms / 1000));
+    const hours = Math.floor(seconds / 3600);
+    const minutes = Math.floor(seconds / 60) % 60;
+    const pad = value => String(value).padStart(2, '0');
+    return (hours ? hours + ':' + pad(minutes) : pad(minutes)) + ':' + pad(seconds % 60);
+  }
+
+  function ugNativeReturnTimes() {
+    if (!ugEtaEnabled && !manualFromWant.size) return;
+    const root = document.getElementById('ug-root');
+    const st = root && ugState();
+    if (!st) return;
+    const bays = ugBays(st);
+    const activeButtons = new Set();
+    const runN = Number.isInteger(st.U.n) ? st.U.n : 0;
+    const now = NS.Game.time();
+    for (const { bay, slot, next } of bays) {
+      const pending = manualFromWant.get(bay);
+      const currentIds = ugTeamOf(bay);
+      const sameTeam = entry => entry.uids.length === currentIds.length &&
+        entry.uids.every((uid, index) => uid === currentIds[index]);
+      if (pending) {
+        if (slot || !sameTeam(pending) || pending.trainer !== trainerKey() ||
+            pending.runN !== runN || next !== pending.theme || ugPickFrom(st, bay, pending.start)) manualFromWant.delete(bay);
+      }
+      if (!ugEtaEnabled || !Number.isFinite(slot?.end)) continue;
+      const anchor = root.querySelector('[data-ug-stop="' + bay + '"]')?.closest('.ug-btn');
+      if (!anchor) continue;
+      activeButtons.add(anchor);
+      const remaining = ugDuration(slot.end - now);
+      let badge = anchor.previousElementSibling;
+      if (!badge?.hasAttribute('data-spider-ug-return')) {
+        badge = document.createElement('span');
+        badge.setAttribute('data-spider-ug-return', '');
+        badge.style.cssText = 'box-sizing:border-box;display:inline-flex;align-items:center;justify-content:space-between;flex:0 1 auto;gap:6px;width:clamp(104px,16vw,164px);min-width:max-content;min-height:clamp(36px,4.4vw,48px);margin-inline:4px;padding:4px clamp(6px,1vw,12px);border:1px solid #6e91a0;border-radius:9px;background:linear-gradient(150deg,#245869,#173746);box-shadow:inset 0 1px #ffffff30,0 2px 4px #16374535;color:#edfafa;line-height:1.1;white-space:nowrap;pointer-events:none';
+        const label = document.createElement('span');
+        label.textContent = '归来';
+        label.style.cssText = 'font:700 clamp(11px,1.22vw,17px)/1 sans-serif;color:#d4eeee';
+        const time = document.createElement('time');
+        time.style.cssText = 'font:800 clamp(16px,1.8vw,26px)/1 sans-serif;font-variant-numeric:tabular-nums;letter-spacing:.015em';
+        badge.append(label, time);
+        anchor.before(badge);
+      }
+      const time = badge.lastElementChild;
+      if (time.textContent !== remaining) time.textContent = remaining;
+    }
+    for (const badge of root.querySelectorAll('[data-spider-ug-return]')) {
+      if (!activeButtons.has(badge.nextElementSibling)) badge.remove();
+    }
+  }
+
+  function setUgReturnTime(enabled) {
+    ugEtaEnabled = enabled;
+    if (enabled) {
+      if (!ugEtaTimer) ugEtaTimer = setInterval(() => { try { ugNativeReturnTimes(); } catch {} }, 1000);
+      ugNativeReturnTimes();
+    } else {
+      clearInterval(ugEtaTimer);
+      ugEtaTimer = 0;
+      document.querySelectorAll('[data-spider-ug-return]').forEach(badge => badge.remove());
+    }
+  }
+
+  setInterval(() => {
+    if (!ugEtaEnabled && manualFromWant.size) {
+      try { ugNativeReturnTimes(); } catch {}
+    }
+  }, 1500);
+
+  function todayRaidShinies(){
+    const raids=NS.Raids;
+    if(!raids?.ready())return {error:'等待读取游戏的每日团体战名单'};
+    const day=raids.dateKey();
+    const mons=raids.REGIONS().flatMap(({key})=>{
+      const boss=raids.bossOn(key,day);
+      if(!boss)return [];
+      const name=monInfo({id:raids.formOf(boss,key,day)}).name;
+      return [{key,name}];
+    });
+    return {day,mons};
+  }
+  const MINE_RESUME_PREFIX='spider-mine-resume:';
+  function rememberMine(kind,plan){
+    try{
+      const key=MINE_RESUME_PREFIX+kind;
+      if(plan)sessionStorage.setItem(key,JSON.stringify({plan,account:trainerKey(),savedAt:Date.now()}));
+      else sessionStorage.removeItem(key);
+      return true;
+    }catch{return false;}
+  }
+  function readMineResume(kind){
+    try{return JSON.parse(sessionStorage.getItem(MINE_RESUME_PREFIX+kind));}
+    catch{return null;}
+  }
+  let mineResumeTimer=null;
+  function restoreMineTasks(enabled){
+    clearTimeout(mineResumeTimer);
+    const definitions=[
+      ['blocks',()=>!!colorFeedJob,plan=>feedColorToMax(plan)],
+      ['candy',()=>candyFeedBusy,plan=>candyFeed(plan,true)],
+      ['mine',()=>!!ugJob,plan=>startSearch(plan.mode,plan.scope,plan.ten,plan.recheck)]
+    ];
+    if(!enabled)return;
+    const pending=definitions.filter(([kind])=>readMineResume(kind));
+    if(!pending.length)return;
+    if(!nativeReady()||NS.TabLock?.mine?.()===false||NS.CatchUp?.held){
+      mineResumeTimer=setTimeout(()=>restoreMineTasks(true),1200);
+      return;
+    }
+    for(const [kind,busy,start] of pending){
+      const record=readMineResume(kind);
+      if(!record||busy())continue;
+      rememberMine(kind,null);
+      if(record.account===trainerKey())void start(record.plan).catch(()=>{});
+    }
+  }
+  let colorFeedJob=null;
+
+  function colorFeedState({uid,stat}) {
+    const game=NS.Game,model=pokeblockModel;
+    const mon=typeof uid==='string'&&uid ? game.getMon?.(uid) : null;
+    if(!mon)return {error:'所选宝可梦当前不可用。'};
+    if(!model.ORDER.includes(stat))return {error:'请选择要提升的属性。'};
+    const plan=model.planFeed(mon.taste,stat);
+    const {block,item}=model.META[stat];
+    const stock=Math.max(0,Number(game.itemCount?.(item))||0);
+    const warnings={'none':'这只宝可梦尚未开启口味。','hate':'这只宝可梦讨厌这个口味。'};
+    const changesOther=model.ORDER.some(key=>key!==stat&&Number(mon.taste?.up?.[key])>0);
+    const error=warnings[plan.no]||(game.tastesOpen?.()===false?'当前还没解锁宝可方块喂养。':'');
+    return {plan:{
+      block,stock,steps:plan.steps,pct:plan.startPct,changesOther,error
+    }};
+  }
+
+  async function feedColorToMax({uid,stat}={}) {
+    const game=NS.Game,model=pokeblockModel;
+    const result={used:0};
+    if(colorFeedJob)return {...result,error:'已有一项方块喂养正在进行。'};
+    if(!model.ORDER.includes(stat))return {...result,error:'请选择要提升的属性。'};
+    if(typeof game.feedTaste!=='function'||typeof game.itemCount!=='function'){
+      return {...result,error:'游戏喂养接口暂不可用，请刷新游戏。'};
+    }
+    if(typeof uid!=='string'||!uid||!game.getMon?.(uid)){
+      return {...result,error:'所选宝可梦当前不可用，请重新选择。'};
+    }
+    const {item}=model.META[stat];
+    if(NS.TASTES?.ITEM?.[stat]!==item){
+      return {...result,error:'游戏的彩色方块规则已变化，请更新插件。'};
+    }
+    const job=colorFeedJob={cancelled:false};
+    rememberMine('blocks',{uid,stat});
+    try {
+      for(let step=0;step<=80;step++){
+        if(job.cancelled){result.reason='stopped';break;}
+        if(NS.TabLock?.mine?.()===false)throw new Error('请在负责存档的游戏标签页喂养。');
+        if(NS.CatchUp?.held)throw new Error('游戏正在补算离线进度。');
+        const live=game.getMon(uid);
+        if(!live)throw new Error('宝可梦当前不可用。');
+        const taste=live.taste;
+        if(!taste?.h)throw new Error('这只宝可梦尚未开启口味。');
+        if(taste.h===stat)throw new Error('这只宝可梦讨厌这个口味。');
+        const level=Number(taste.up?.[stat])||0;
+        result.pct=Math.round(model.eff(level)*10000)/100;
+        if(level>=model.CFG.MAX-1e-9){result.reason='full';break;}
+        if(step===80)throw new Error('已达到本次喂养上限。');
+        const before=game.itemCount(item);
+        if(before<=0){result.reason='stock';break;}
+        const outcome=game.feedTaste(uid,stat);
+        const spent=before-game.itemCount(item);
+        if(spent>0)result.used+=spent;
+        if(!outcome?.t||spent!==1)throw new Error('游戏没有确认这次喂养。');
+        result.pct=Math.round(model.eff(outcome.t.up?.[stat])*10000)/100;
+        await new Promise(resolve=>setTimeout(resolve,80));
+      }
+    } catch(error) {
+      result.error=String(error?.message||error);
+    } finally {
+      colorFeedJob=null;
+      rememberMine('blocks',null);
+      if(result.used)try{NS.App?.refresh?.();}catch{}
+    }
+    return result;
+  }
+
+  function pokeblockRead(options){
+    if(options?.op==='feed-state')return colorFeedState(options);
+    if(options?.op==='feed-stop'){
+      if(colorFeedJob)colorFeedJob.cancelled=true;
+      rememberMine('blocks',null);
+      return {stopped:!!colorFeedJob};
+    }
+    const model=pokeblockModel,game=NS.Game,save=game.S;
+    const owned=[...(save.mons||[]),...(save.pension?.mons||[]).map(entry=>entry.mon),
+      ...(save.under?.slots||[]).flatMap(entry=>entry?.mons||[])].filter(mon=>typeof mon?.uid==='string');
+    const monName=mon=>({...monInfo(mon),uid:mon.uid,id:mon.id});
+    const input={trainer:save.trainer,items:save.items,tower:save.tower,roll:(...args)=>game.fixedRoll(...args)};
+    if(options?.op==='roster'){
+      const card=openOwnedMonCard();
+      const openMonUid=openOwnedMonUid(card,owned);
+      return {
+        mons:owned.map(mon=>({...monName(mon),tasteRevision:JSON.stringify([mon.td,mon.taste])})),inventory:model.inventory(input),stats:model.ORDER.map(key=>model.META[key]),
+        openMonUid,openMonUncertain:!!card&&!openMonUid
+      };
+    }
+    const like=model.ORDER.includes(options?.like)?options.like:'';
+    const hates=Array.isArray(options.hates)?options.hates.filter(key=>model.ORDER.includes(key)&&(!like||key!==like)):[];
+    const rule={like,hates,mode:options.mode==='exact'?'exact':'hate'};
+    const prediction=row=>({step:row.step,taste:model.formatTaste(row.taste)});
+    if(options.op==='scan'){
+      const found=model.scanRoster(input,owned,{...rule,maxSteps:options.count,onlyUnopened:options.onlyUnopened===true});
+      return {total:found.length,hits:found.slice(0,50).map(({mon,hit})=>({...monName(mon),...prediction(hit)}))};
+    }
+    if(options.followOpen&&openOwnedMonUid(openOwnedMonCard(),owned)!==options.uid){
+      return {detailChanged:true,error:'游戏中的宝可梦详情已切换，请稍候重新识别。'};
+    }
+    const mon=owned.find(item=>item.uid===options.uid);
+    if(!mon)return {error:'请先选择宝可梦。'};
+    const limit=Math.max(1,Math.min(500,Math.floor(Number(options.count)||50)));
+    const {rows,hits}=model.findMatches(input,mon,rule,limit,20);
+    const plan=item=>item&&({rainbow:item.rainbow,color:item.color,bp:item.totalBp,milestones:item.milestones});
+    const plans=like?(()=>{
+      const {direct,bestBp,bestExact,bestFewRainbow}=model.comparePlans(input,mon,like,hates,limit);
+      return [plan(direct),plan(bestBp),plan(bestExact),plan(bestFewRainbow)];
+    })():[];
+    return {current:model.formatTaste(mon.taste),used:Math.max(0,Math.floor(Number(mon.td)||0)),
+      inventory:model.inventory(input),rows:rows.map(prediction),hits:hits.map(prediction),
+      plans};
+  }
+  let eliteRoster=null;
+  const ELITE_TEMP_BANS_KEY='spiderEliteTempBans';
+  let eliteTempBanTimer=0;
+  function readEliteTempBans(){
+    try{
+      const raw=localStorage.getItem(ELITE_TEMP_BANS_KEY);
+      if(!raw)return null;
+      const obj=JSON.parse(raw);
+      return obj&&Array.isArray(obj.entries)?obj:null;
+    }catch{return null;}
+  }
+  function writeEliteTempBans(snap){
+    try{
+      if(snap)localStorage.setItem(ELITE_TEMP_BANS_KEY,JSON.stringify(snap));
+      else localStorage.removeItem(ELITE_TEMP_BANS_KEY);
+    }catch{}
+  }
+  function restoreEliteTempBans(){
+    clearInterval(eliteTempBanTimer);
+    eliteTempBanTimer=0;
+    const snap=readEliteTempBans();
+    if(!snap)return {restored:0};
+    const game=NS?.Game,save=game?.S;
+    if(!game||!Array.isArray(save?.mons))return {restored:0};
+    const byUid=new Map();
+    for(const m of allOwnedMons(save))if(m?.uid)byUid.set(m.uid,m);
+    let restored=0;
+    for(const item of snap.entries){
+      const mon=item?.uid?byUid.get(item.uid):null;
+      if(!mon)continue;
+      if(Array.isArray(item.prevBan)&&item.prevBan.length)mon.ban=[...item.prevBan];
+      else delete mon.ban;
+      restored++;
+    }
+    writeEliteTempBans(null);
+    if(restored){
+      try{game.save();}catch{}
+      try{NS.App?.refresh?.();}catch{}
+    }
+    return {restored};
+  }
+  function watchEliteTempBans(){
+    clearInterval(eliteTempBanTimer);
+    eliteTempBanTimer=setInterval(()=>{
+      const snap=readEliteTempBans();
+      if(!snap||snap.manualRestore){clearInterval(eliteTempBanTimer);eliteTempBanTimer=0;return;}
+      const adv=NS?.Game?.S?.adv;
+      if(!adv)return;
+      const inTarget=snap.mode==='league_elite'
+        ?!!(adv.league&&(!snap.region||adv.league.reg===snap.region))
+        :!!(adv.zone&&(!snap.zoneId||Number(adv.zone.id)===Number(snap.zoneId)));
+      if(inTarget){
+        if(!snap.started){snap.started=true;writeEliteTempBans(snap);}
+        return;
+      }
+      if(snap.started){
+        restoreEliteTempBans();
+        return;
+      }
+      const inOtherFight=!!(adv.zone||adv.league||adv.event||adv.tower||adv.battle);
+      if(inOtherFight){
+        restoreEliteTempBans();
+      }
+    },1200);
+  }
+  setTimeout(()=>{
+    const snap=readEliteTempBans();
+    const adv=NS?.Game?.S?.adv;
+    if(snap&&adv&&!adv.zone&&!adv.league&&!adv.battle&&!adv.pending)restoreEliteTempBans();
+  },2500);
+  function sweepUnavailable(game,target){
+    const {mode,zoneId,region}=target;
+    const inMining=new Set((game.S.under?.slots||[]).flatMap(slot=>(slot?.mons||[]).map(mon=>mon?.uid)));
+    const inCandy=ugCandy();
+    return mon=>{
+      if(!mon.uid||inMining.has(mon.uid)||inCandy.has(mon.uid))return true;
+      if(mode==='roam_team')return !!game.can(mon);
+      if(mode==='league_elite')return !!game.can(mon,'region',region);
+      return !!game.can(mon,'zone',zoneId);
+    };
+  }
+  function eliteBox(options){
+    const game=NS?.Game,save=game?.S;
+    if(!Array.isArray(save?.mons)||!game.DEX)return {error:'等待游戏载入仓库。'};
+    const regions=['kanto','johto','hoenn','sinnoh','unova','kalos'];
+    const bonus=Object.fromEntries(regions.map(region=>[region,Number(game.shinyDex?.(region)?.bonus)||0]));
+    const sweepTarget=options?.sweepTarget;
+    if(sweepTarget){
+      const {mode,zoneId,region}=sweepTarget;
+      const valid=mode==='roam_team'||(mode==='league_elite'&&typeof region==='string'&&region)||
+        (mode==='legend_elite'&&Number.isSafeInteger(zoneId)&&zoneId>0);
+      if(!valid)return {error:'无法确认扫荡目标的上阵条件。'};
+    }
+    const unavailable=sweepTarget?sweepUnavailable(game,sweepTarget):null;
+    const includeMining=!sweepTarget&&!!options?.includeMining;
+    const seenUids=new Set();
+    const pool=[];
+    for(const mon of save.mons){
+      if(!mon||!Number.isInteger(mon.id)||!game.DEX[mon.id]||unavailable?.(mon))continue;
+      if(mon.uid)seenUids.add(mon.uid);
+      pool.push({mon,mining:false});
+    }
+    if(includeMining){
+      for(const slot of save.under?.slots||[]){
+        for(const mon of slot?.mons||[]){
+          if(!mon||!Number.isInteger(mon.id)||!game.DEX[mon.id])continue;
+          if(mon.uid&&seenUids.has(mon.uid))continue;
+          if(mon.uid)seenUids.add(mon.uid);
+          pool.push({mon,mining:true});
+        }
+      }
+    }
+    const roster=pool.map(({mon,mining})=>({mon,id:mon.id,mining}));
+    const mons=roster.map(({mon,id,mining})=>({
+      id,level:mon.level,rank:Number(game.rankOf?.(mon)??mon.rank)||0,shiny:!!mon.shiny,mining,
+      taste:mon.taste?{h:mon.taste.h,up:mon.taste.up,n:mon.taste.n}:null
+    }));
+    const rosterId=crypto.randomUUID();
+    eliteRoster={rosterId,trainer:trainerKey(),sweepTarget,entries:roster.map(({mon,id,mining})=>({uid:mon.uid,from:mon.id,id,mining,name:game.DEX[id]?.name||'#'+id}))};
+    const choices=roster.map(({mon,id,mining})=>({key:mon.uid,name:game.DEX[id].name||'#'+id,mining}));
+    let candy=null, bloc=null;
+    try{
+      const c=NS.CandyRun?.today?.();
+      if(c?.type)candy={day:c.day||'',type:c.type};
+      else void NS.CandyRun?.loadDay?.();
+    }catch{}
+    try{
+      const b=NS.BlocBoss?.today?.();
+      if(b?.boss&&b?.taste)bloc={day:b.day||'',boss:Number(b.boss),taste:String(b.taste),name:game.DEX?.[b.boss]?.name||''};
+      else void NS.BlocBoss?.loadDay?.();
+    }catch{}
+    const clearedElite={};
+    const shinyCaught={};
+    const shinyFoes={};
+    const openElite={};
+    const openChroma={};
+    const chromaStage={};
+    const normalState={};
+    const isRoam={};
+    const openLeague={};
+    for(const [zid,rec] of Object.entries(save.elite||{})){
+      const idNum=Number(zid);
+      const best=Number(NS.LegendZones?.eliteBest?.(idNum)??rec?.t)||0;
+      if(best>0)clearedElite[String(zid)]=best;
+    }
+    try{
+      const ownedShiny=new Set();
+      for(const m of allOwnedMons(save)){
+        if(!m?.shiny)continue;
+        ownedShiny.add(Number(m.id));
+      }
+      for(const id of ownedShiny)shinyFoes[id]=true;
+      for(const [id,entry] of Object.entries(save.dex||{}))if(entry?.shiny)shinyFoes[id]=true;
+      const allZones=[...(NS.LegendZones?.ZONES||[]),...(NS.LegendZones?.ROAM_ZONES||[]),...(NS.LegendZones?.MEGA_ZONES||[])];
+      for(const z of allZones){
+        const zid=Number(z?.id);
+        if(!zid)continue;
+        const foe=Number(NS.LegendZones?.eliteFoe?.(z)||z.foe||zid);
+        const stage=Number(NS.LegendZones?.chromaStage?.(zid))||0;
+        if(stage>=3&&!(Array.isArray(z.forms)&&z.forms.length>1))shinyFoes[foe]=true;
+        const hasShiny=!!shinyFoes[foe];
+        if(hasShiny)shinyCaught[String(zid)]=true;
+        chromaStage[String(zid)]=stage;
+        const zState=String(NS.LegendZones?.state?.(z)||'locked');
+        if(z.roam){
+          isRoam[String(zid)]=true;
+          if(zState==='done')normalState[String(zid)]='done';
+          else if(NS.Roaming?.free?.(zid))normalState[String(zid)]='roam_open';
+          else normalState[String(zid)]='locked';
+        }else{
+          normalState[String(zid)]=zState;
+        }
+        const isOpen=z.chromaOf?(stage===2&&!hasShiny):(NS.LegendZones?.eliteOpen?!!NS.LegendZones.eliteOpen(z):true);
+        if(isOpen)openElite[String(zid)]=foe;
+        if(isOpen&&(stage===1||stage===2)&&!hasShiny)openChroma[String(zid)]=true;
+      }
+    }catch{}
+    const clearedLeague={};
+    for(const [reg,rec] of Object.entries(save.eliteLeague||{})){
+      const best=Number(rec?.t)||0;
+      if(best>0)clearedLeague[reg]=best;
+    }
+    try{
+      const regs=(NS.CONFIG?.REGIONS||[]).map(r=>r.key);
+      for(const reg of regs){
+        if(NS.LegendZones?.leagueOpen?!!NS.LegendZones.leagueOpen(reg):true)openLeague[reg]=true;
+      }
+    }catch{}
+    return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,shinyFoes,openElite,openChroma,chromaStage,normalState,isRoam,openLeague}};
+  }
+  async function applyEliteTeam(options){
+    const game=NS.Game, save=game.S;
+    if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页应用队伍。'};
+    const {rosterId,slots,mode='legend_elite',zoneId,region,silent=false,autoBan=false,manualRestore=false}=options||{};
+    let target=null, maxSize=6, checkZone=null, zone=null, label='专属队伍', checkElite=false;
+    if(mode==='legend_elite'||mode==='mega_raid'||mode==='world_boss'){
+      const zid=mode==='world_boss'?493:zoneId;
+      zone=Number.isSafeInteger(zid)&&zid>0?NS.LegendZones?.get?.(zid):null;
+      if(!zone)return {error:'游戏进度中找不到所选首领。'};
+      target=game.zoneTeam(zid);
+      checkZone=zid;
+      label=mode==='world_boss'?'世界首领（阿尔宙斯）队伍':mode==='mega_raid'?'传说团体战专属队伍':'首领专属队伍';
+    }else if(mode==='league_elite'){
+      if(typeof region!=='string'||!region)return {error:'缺少精英联盟地区信息，请重新模拟。'};
+      target=game.eventTeam('league:'+region);
+      checkElite=true;
+      label='精英联盟专属队伍';
+    }else if(mode==='candy'){
+      const teamKey=NS.CandyRun?.TEAM_KEY;
+      if(!teamKey)return {error:'当前游戏版本无法读取糖果工厂队伍。'};
+      target=game.eventTeam(teamKey);
+      maxSize=Number(NS.CONFIG?.CANDY_RUN?.TEAM)||6;
+      label='糖果工厂专属队伍';
+    }else if(mode==='bloc'){
+      const teamKey=NS.BlocBoss?.TEAM_KEY;
+      if(!teamKey)return {error:'当前游戏版本无法读取宝可方块首领队伍。'};
+      target=game.eventTeam(teamKey);
+      maxSize=Number(NS.CONFIG?.BLOC_BOSS?.TEAM)||10;
+      label='宝可方块首领专属队伍';
+    }else if(mode==='roam_team'){
+      const sets=save.teamSets??={list:[[...(save.team||[])]],on:0};
+      while(sets.list.length<5)sets.list.push(null);
+      if(sets.on!=null&&sets.on>=0&&sets.on<sets.list.length){
+        sets.list[sets.on]=[...(save.team||[])];
+      }
+      if(!Array.isArray(sets.list[4]))sets.list[4]=[];
+      target=sets.list[4];
+      label='5号位预设队伍（游走捕捉）';
+    }else{
+      return {error:'当前模式暂不支持一键应用。'};
+    }
+    if(!Array.isArray(target))return {error:'未能定位游戏内对应队伍槽位。'};
+    if(!eliteRoster||rosterId!==eliteRoster.rosterId||eliteRoster.trainer!==trainerKey()||
+      !Array.isArray(slots)||!slots.length||slots.length>maxSize){
+      return {error:'仓库快照已失效，请重新模拟。'};
+    }
+    const sweepTarget=eliteRoster.sweepTarget;
+    if(sweepTarget&&(sweepTarget.mode!==mode||(checkZone&&sweepTarget.zoneId!==checkZone)||
+        (checkElite&&sweepTarget.region!==region)))return {error:'扫荡目标已变化，请重新模拟。'};
+    const unavailable=sweepTarget?sweepUnavailable(game,sweepTarget):null;
+    const miningNames=[];
+    for(const slot of slots){
+      const entry=Number.isInteger(slot?.index)?eliteRoster.entries[slot.index]:null;
+      if(entry?.mining)miningNames.push((slot.shiny?'异色 ':'')+(entry.name||'#'+slot.id));
+    }
+    if(miningNames.length){
+      return {error:'推荐阵容包含正在挖矿的宝可梦（'+miningNames.join('、')+'），请先从矿洞领回后再一键应用。'};
+    }
+    const team=[];
+    for(const slot of slots){
+      const entry=Number.isInteger(slot?.index)?eliteRoster.entries[slot.index]:null;
+      const uid=entry?.uid;
+      const mon=uid&&save.mons.find(item=>item.uid===uid);
+      if(!mon||entry.id!==slot.id||mon.id!==entry.from||!!mon.shiny!==slot.shiny||team.includes(uid)){
+        return {error:'推荐的宝可梦已发生变动，请重新模拟。'};
+      }
+      if(unavailable?.(mon))return {error:'推荐的宝可梦当前无法上阵，请重新模拟。'};
+      if(checkZone){
+        const why=game.can(mon,'zone',checkZone);
+        if(why)return {error:'推荐阵容中有宝可梦无法加入该区域队伍：'+String(why)};
+      }else if(mode==='roam_team'){
+        const why=game.can(mon);
+        if(why)return {error:'推荐阵容中有宝可梦无法加入 5 号位主队：'+String(why)};
+      }
+      if(game.holdsOne(team,mon)){
+        return {error:'推荐阵容中存在重复个体或同队互斥（如多只 Mega）宝可梦，请重新模拟。'};
+      }
+      team.push(uid);
+    }
+    if(checkElite&&typeof game.eliteTeam==='function'&&game.eliteTeam(team).length!==team.length){
+      return {error:'推荐阵容不符合精英联盟上阵规则，请重新模拟。'};
+    }
+    const previous=[...target];
+    target.splice(0,target.length,...team);
+    if(mode==='roam_team'){
+      save.teamSets.on=4;
+      save.team=[...team];
+      save.road=[...team];
+      try{game.healTeam?.();}catch{}
+    }
+    let autoBanCount=0;
+    if(autoBan&&(mode==='legend_elite'||mode==='league_elite'||mode==='roam_team')){
+      restoreEliteTempBans();
+      const entries=[];
+      const dex=game.DEX||NS.DEX||{};
+      for(let i=0;i<slots.length;i++){
+        const uid=team[i];
+        const mon=save.mons.find(item=>item.uid===uid);
+        if(!mon)continue;
+        const desired=Array.isArray(slots[i]?.banKeys)?[...new Set(slots[i].banKeys.map(String).filter(Boolean))]:[];
+        const curBan=Array.isArray(mon.ban)?mon.ban.map(String):[];
+        const same=desired.length===curBan.length&&desired.every((k,idx)=>k===curBan[idx]);
+        if(same)continue;
+        const baseId=NS.FORMS?.baseOf?.(mon.id);
+        const sp=dex[mon.id]||(baseId?dex[baseId]:null);
+        const rawLearn=typeof game.learnAllOf==='function'?game.learnAllOf(mon):null;
+        const learn=Array.isArray(rawLearn)&&rawLearn.length?rawLearn:(Array.isArray(sp?.learnAll)?sp.learnAll:(Array.isArray(sp?.learn)?sp.learn:[]));
+        const lv=Number(mon.level)||1;
+        const learned=learn.filter(e=>Array.isArray(e)&&Number(e[0])<=lv&&e[1]);
+        const validBan=learned.length?desired.filter(k=>learned.some(e=>e[1]===k)):desired;
+        if(learned.length&&validBan.length&&!learned.some(e=>!validBan.includes(e[1])))continue;
+        entries.push({uid:mon.uid,prevBan:curBan.length?[...curBan]:null});
+        if(validBan.length)mon.ban=validBan;
+        else delete mon.ban;
+        autoBanCount++;
+      }
+      if(entries.length){
+        writeEliteTempBans({mode,zoneId:checkZone||0,region:region||'',manualRestore:!!manualRestore,started:false,entries});
+        if(!manualRestore)watchEliteTempBans();
+      }
+    }
+    try{game.save();}
+    catch(error){target.splice(0,target.length,...previous);throw error;}
+    try{NS.App?.refresh?.();}catch{}
+    const clickVisible=sel=>{
+      const btn=document.querySelector(sel);
+      if(btn&&!btn.disabled&&btn.getClientRects().length){btn.click();return true;}
+      return false;
+    };
+    let opened=false;
+    if(silent)return {applied:true,count:team.length,opened:false,label,autoBanCount};
+    if(mode==='legend_elite'&&zone){
+      try{
+        NS.Screens?.map?.open?.(zone.region,'Z'+checkZone);
+        const sel='#screen-map.active .mp-det [data-lz-team="'+checkZone+'"]';
+        if(!document.querySelector(sel)?.getClientRects().length){
+          document.querySelector('#screen-map.active .mp-row[data-ch="Z'+checkZone+'"]')?.click();
+        }
+        if(!document.querySelector(sel)?.getClientRects().length){
+          document.querySelector('#screen-map.active .mp-det [data-lz-view="zone"]')?.click();
+        }
+        opened=clickVisible(sel);
+      }catch{}
+    }else if(mode==='league_elite'&&region){
+      try{
+        NS.Screens?.map?.open?.(region,'L');
+        const sel='#screen-map.active .mp-det [data-lg-team="'+region+'"]';
+        if(!document.querySelector(sel)?.getClientRects().length){
+          document.querySelector('#screen-map.active .mp-row[data-ch="L"]')?.click();
+        }
+        if(!document.querySelector(sel)?.getClientRects().length){
+          document.querySelector('#screen-map.active .mp-det [data-lg-view="elite"]')?.click();
+        }
+        opened=clickVisible(sel);
+      }catch{}
+    }else if(mode==='mega_raid'&&checkZone){
+      try{
+        NS.Screens?.raid?.open?.('mega');
+        opened=clickVisible('[data-mr-team="'+checkZone+'"]');
+      }catch{}
+    }else if(mode==='world_boss'){
+      try{
+        NS.Screens?.raid?.open?.('wb');
+        opened=clickVisible('[data-wbz-team]');
+      }catch{}
+    }else if(mode==='candy'){
+      try{
+        NS.Screens?.raid?.open?.('candy');
+        opened=clickVisible('[data-cr-team]');
+      }catch{}
+    }else if(mode==='bloc'){
+      try{
+        NS.Screens?.raid?.open?.('bloc');
+        opened=clickVisible('[data-bb-team]');
+      }catch{}
+    }
+    return {applied:true,count:team.length,opened,label,autoBanCount};
+  }
+  function spikyPichu(){
+    const game=NS.Game,save=game.S,config=NS.CONFIG?.PENSION?.SPIKY_PICHU;
+    if(!config||typeof game.pensionLayers!=='function'||typeof game.pensionHasDitto!=='function'){
+      return {error:'当前游戏版本无法读取刺刺耳皮丘规则。'};
+    }
+    const pension=save.pension;
+    const eggs=Array.isArray(pension?.eggs)?pension.eggs:[];
+    const matches=eggs.flatMap((egg,index)=>egg.id===config.form?[{position:index+1,hatchAt:egg.hatchAt}]:[]);
+    const result={matches,total:eggs.length,owned:!!game.owns?.(config.form)};
+    if(!pension||!game.pensionHasDitto())return {...result,reason:'将百变怪和皮卡丘放入后开始预测'};
+    if(pension.wait?.length)return {...result,reason:'培育屋有排队待入栏的蛋，入栏后再预测后续产蛋。'};
+    const parents=game.pensionLayers();
+    if(!parents.some(({mon})=>config.parents.includes(mon.id)))return {...result,reason:'当前可产蛋成员中没有皮卡丘或雷丘。'};
+    const seed=Number.isFinite(pension.laid)?pension.laid:(Number(save.stats?.hatched)||0)+eggs.length;
+    if(!Number.isSafeInteger(seed)||seed<0||typeof game.fixedRoll!=='function')return {...result,reason:'暂未读到可靠的累计产蛋序号。'};
+    const limit=10000;
+    for(let offset=0;offset<limit;offset++){
+      const number=seed+offset;
+      const {mon}=parents[Math.floor(game.fixedRoll('egg',number,1)*parents.length)];
+      if(config.parents.includes(mon.id)&&(NS.FORMS?.eggOf?.(mon.id)??config.egg)===config.egg&&
+        game.fixedRoll('egg',number,2)<config.rate){
+        return {...result,next:offset+1,pikachuOnly:parents.every(({mon:parent})=>parent.id===25)};
+      }
+    }
+    return {...result,reason:'未来 '+limit+' 颗未找到刺刺耳皮丘蛋。'};
+  }
+  let coyoteRaid, coyoteRoam, coyoteSession=0;
+  let wildLog, wildObserver, wildSequence=0;
+  const wildFailures=[];
+  const wildMessage="Oh non ! <b>{mon}</b> s'est libéré et s'enfuit !";
+  function watchWildCaptures(){
+    if(typeof MutationObserver!=='function')return;
+    const log=document.querySelector('#battle-log');
+    if(!log||log===wildLog)return;
+    wildObserver?.disconnect();
+    wildLog=log;
+    const seen=new WeakSet();
+    wildObserver=new MutationObserver(()=>{
+      const adv=ADV();
+      if(!adv||document.hidden||NS.TabLock?.mine?.()===false||adv.zone||adv.event||adv.tower||adv.league)return;
+      const mon=log.querySelector('b');
+      if(!mon||seen.has(mon))return;
+      const template=NS.I18n?.t?.(wildMessage,{mon:'{mon}'})||wildMessage;
+      const text=log.cloneNode(true);
+      text.querySelectorAll('small').forEach(node=>node.remove());
+      const expected=template.replace(/<\/?b>/g,'').replace('{mon}',()=>mon.textContent);
+      if(!template.includes('{mon}')||text.textContent.trim()!==expected.trim())return;
+      seen.add(mon);
+      wildFailures.push({id:++wildSequence,name:mon.textContent});
+      if(wildFailures.length>20)wildFailures.shift();
+    });
+    wildObserver.observe(log,{childList:true,subtree:true});
+  }
+  const coyoteCount=value=>Number.isSafeInteger(value)&&value>=0?value:0;
+  function coyoteMegaStatus(save,zone,battle){
+    const key=zone.mch, foe=zone.foe;
+    if(!NS.MegaChapters?.RAIDS?.some(raid=>raid.key===key)||typeof NS.Mega?.found!=='function'){
+      coyoteRaid=null;
+      return {active:false};
+    }
+    const wins=coyoteCount(save.mega?.r?.[key]), round=coyoteCount(zone.tries)||1;
+    const normal=!!NS.Mega.found(key,false), shiny=!!NS.Mega.found(key,true), complete=normal&&shiny;
+    const fighting=battle?.megaRaid===key;
+    if(coyoteRaid?.zone!==zone||wins<coyoteRaid.wins||round<coyoteRaid.round){
+      coyoteRaid={zone,wins,round,fighting,complete,session:++coyoteSession,pendingWins:0,failures:0};
+    }else{
+      const newWins=wins-coyoteRaid.wins, advanced=round-coyoteRaid.round;
+      const winsToMatch=coyoteRaid.pendingWins+newWins;
+      const losses=coyoteRaid.fighting?Math.max(0,advanced-winsToMatch):0;
+      const lastStone=complete&&!coyoteRaid.complete&&newWins>0?1:0;
+      if(!coyoteRaid.complete&&(!complete||lastStone)){
+        coyoteRaid.failures+=newWins+losses-lastStone;
+      }
+      Object.assign(coyoteRaid,{wins,round,complete,pendingWins:Math.max(0,winsToMatch-advanced),
+        fighting:fighting||(!advanced&&coyoteRaid.fighting)});
+    }
+    return {active:true,zone:zone.id,foe,mode:'mega',session:coyoteRaid.session,
+      name:NS.Game.DEX?.[foe]?.name||key,failures:coyoteRaid.failures,normal,shiny,complete};
+  }
+  function coyoteStatus(){
+    const save=NS.Game.S, zone=save.adv?.zone, battle=save.adv?.battle;
+    if(document.hidden||NS.TabLock?.mine?.()===false){
+      coyoteRoam=coyoteRaid=null;
+      return {active:false,available:false};
+    }
+    if(zone?.mch){
+      coyoteRoam=null;
+      return coyoteMegaStatus(save,zone,battle);
+    }
+    coyoteRaid=null;
+    if(!zone){
+      const enemy=battle?.roam&&battle.enemies?.[0], species=NS.Game.DEX?.[enemy?.id];
+      if(species?.legendary||species?.mythical){
+        coyoteRoam={active:true,zone:0,foe:enemy.id,mode:enemy.shiny?'roam-shiny':'roam',
+          name:species.name,failures:coyoteCount(save.legTries?.[enemy.id])};
+        return coyoteRoam;
+      }
+      const previous=coyoteRoam;
+      coyoteRoam=null;
+      if(previous){
+        const failures=coyoteCount(save.legTries?.[previous.foe]);
+        if(failures>previous.failures)return {...previous,failures};
+      }
+      return {active:false,idle:true};
+    }
+    coyoteRoam=null;
+    const foe=zone.foe, species=NS.Game.DEX?.[foe], target=NS.LegendZones?.get?.(zone.id);
+    if(!(species?.legendary||species?.mythical)||!target||zone.elite&&zone.chroma!==2)return {active:false};
+    const mode=zone.chroma===2?'elite-shiny':'legend';
+    const shinyProgress=save.elite?.[zone.id]?.cx;
+    const failures=mode==='elite-shiny'?(shinyProgress?.tries??0)-(shinyProgress?.caught?1:0):save.legTries?.[foe];
+    return {active:true,zone:zone.id,foe,mode,name:species.name,failures:coyoteCount(failures)};
+  }
+  let candyFeedBusy=false, candyFeedCancelled=false;
+  function candyState(){
+    const game=NS?.Game, save=game?.S, cfg=NS?.CONFIG;
+    if(!game||!save?.mons||typeof game.xpForNext!=='function'||typeof game.expCandyXp!=='function'){
+      return {error:'等待游戏载入糖果与经验规则。'};
+    }
+    const maxRank=Number(cfg?.UNDERGROUND?.RANK_MAX)||5;
+    const maxLv=Number(cfg?.MAX_LEVEL)||100;
+    const xp=[];
+    for(let rank=0;rank<=maxRank;rank++){
+      const row=[0];
+      for(let lv=1;lv<maxLv;lv++)row[lv]=game.xpForNext(lv,{rank});
+      xp.push(row);
+    }
+    const expKeys=['exp-candy-s','exp-candy-m','exp-candy-xl','exp-candy-big'];
+    const values={};
+    for(const k of expKeys)values[k]=game.expCandyXp(k);
+    const items={};
+    for(const k of [...expKeys,'rare-candy'])items[k]=Math.max(0,Math.floor(Number(game.itemCount?.(k)??save.items?.[k])||0));
+    const mons=(save.mons||[]).filter(m=>m&&typeof m.uid==='string'&&Number(m.level||0)<maxLv).map(m=>{
+      const dex=game.DEX?.[m.id];
+      return {
+        uid:m.uid,
+        id:m.id,
+        name:dex?.name||('#'+m.id),
+        shiny:!!m.shiny,
+        legendary:!!(dex?.legendary||dex?.mythical),
+        level:Math.max(1,Math.floor(Number(m.level)||1)),
+        xp:Math.max(0,Number(m.xp)||0),
+        rank:Math.max(0,Math.floor(Number(game.rankOf?.(m)??m.rank)||0))
+      };
+    });
+    return {xp,values,items,mons,busy:candyFeedBusy};
+  }
+  async function candyFeed(options,resuming=false){
+    const game=NS?.Game;
+    const result={used:{},level:null,error:null,cancelled:false};
+    if(candyFeedBusy)return {...result,error:'已有喂糖操作正在进行，请稍后重试。'};
+    if(NS.TabLock?.mine?.()===false)return {...result,error:'请在负责存档的游戏标签页执行喂糖。'};
+    candyFeedBusy=true;
+    candyFeedCancelled=false;
+    try{
+      if(!game||typeof game.useItem!=='function'||typeof game.itemCount!=='function'||typeof game.getMon!=='function'){
+        throw new Error('游戏喂糖入口尚未就绪，请刷新游戏。');
+      }
+      const keys=['exp-candy-big','exp-candy-xl','exp-candy-m','exp-candy-s','rare-candy'];
+      const counts={};
+      let total=0;
+      for(const key of keys){
+        const n=Number(options?.items?.[key]||0);
+        if(!Number.isSafeInteger(n)||n<0)throw new Error('糖果数量无效。');
+        counts[key]=n;
+        total+=n;
+      }
+      if(!total)throw new Error('没有可喂食的库存糖果。');
+      const uid=String(options?.uid||'');
+      const mon=game.getMon(uid);
+      if(!mon)throw new Error('宝可梦当前不可用。');
+      const snap=JSON.stringify([mon.id,Number(game.rankOf?.(mon)??mon.rank)||0]);
+      if(options?.snapshot&&snap!==options.snapshot)throw new Error('宝可梦形态或阶数已变化，请刷新后再喂。');
+      if(keys.some(k=>game.itemCount(k)<counts[k]))throw new Error('糖果库存已变化，请刷新后再喂。');
+      const bagBlock=game.bagOk?.(mon);
+      if(bagBlock)throw new Error(typeof bagBlock==='string'?bagBlock:'游戏当前限制对该宝可梦使用糖果。');
+
+      const requestedTarget=Number(options?.expTarget);
+      const expTarget=Number.isInteger(requestedTarget)&&requestedTarget>=(resuming?1:mon.level)&&requestedTarget<=100
+        ?requestedTarget:Math.max(mon.level,100-counts['rare-candy']);
+      const remaining={...counts};
+      const saveRemaining=()=>rememberMine('candy',{uid,items:remaining,snapshot:snap,expTarget});
+      let used=0;
+      saveRemaining();
+      for(const key of keys){
+        for(let n=0;n<counts[key];){
+          if(NS.CatchUp?.held)throw new Error('游戏正在补算离线进度，请稍后重试。');
+          const batchSave=NS.CatchUp?.held===false&&typeof game.holdSave==='function'&&typeof game.save==='function';
+          const end=Math.min(counts[key],n+(batchSave?10:1));
+          let attempted=false;
+          if(batchSave)game.holdSave(true);
+          try{
+            for(;n<end;n++){
+              if(candyFeedCancelled||used>=1000){result.cancelled=true;return result;}
+              const live=game.getMon(uid);
+              if(!live)throw new Error('宝可梦已不可用，喂食已停止。');
+              if(live.level>=100||(game.capped&&game.capped(live)))return result;
+              if(key!=='rare-candy'&&live.level>=expTarget){n=counts[key];remaining[key]=0;break;}
+              if(key==='rare-candy'&&live.level<expTarget)throw new Error('实际升级低于方案预期，神奇糖果暂不使用，请重新计算。');
+              const before=game.itemCount(key);
+              attempted=true;
+              const outcome=game.useItem(uid,key);
+              const after=game.itemCount(key);
+              if(after<before){result.used[key]=(result.used[key]||0)+(before-after);used+=before-after;remaining[key]=Math.max(0,remaining[key]-(before-after));}
+              if(!outcome||after!==before-1)throw new Error('游戏未确认正常喂食，已停止。');
+            }
+          }finally{
+            if(batchSave){
+              game.holdSave(false);
+              if(attempted)game.save();
+            }
+          }
+          if(attempted){saveRemaining();await new Promise(resolve=>setTimeout(resolve,0));}
+        }
+      }
+    }catch(error){
+      result.error=String(error?.message||error);
+    }finally{
+      try{result.level=game?.getMon?.(String(options?.uid||''))?.level??null;}catch{}
+      candyFeedBusy=false;
+      rememberMine('candy',null);
+      try{if(Object.keys(result.used).length)NS.App?.refresh?.();}catch{}
+    }
+    return result;
+  }
+  function moveLabel(key){
+    const mv=NS?.Game?.MOVES?.[key]||NS?.MOVES?.[key];
+    const raw=mv?.name||key;
+    try{const tr=NS?._t?.(raw);return tr&&tr!==raw?tr:raw;}catch{return raw;}
+  }
+  function banList(){
+    const game=NS?.Game,save=game?.S;
+    if(!game||!Array.isArray(save?.mons))return {error:'等待游戏载入仓库。'};
+    const seen=new Set();
+    const mons=[];
+    const push=(mon,where)=>{
+      if(!mon||!Array.isArray(mon.ban)||!mon.ban.length)return;
+      if(mon.uid){if(seen.has(mon.uid))return;seen.add(mon.uid);}
+      const dex=game.DEX?.[mon.id];
+      const rank=Number(game.rankOf?.(mon)??mon.rank)||0;
+      mons.push({
+        uid:mon.uid||'',
+        id:Number(mon.id)||0,
+        name:dex?.name||('#'+mon.id),
+        shiny:!!mon.shiny,
+        level:Number(mon.level)||1,
+        rank,
+        where,
+        bans:mon.ban.map(k=>({key:String(k),name:moveLabel(String(k))}))
+      });
+    };
+    for(const m of save.mons)push(m,'box');
+    for(const p of save.pension?.mons||[])push(p?.mon,'pension');
+    for(const s of save.under?.slots||[])for(const m of s?.mons||[])push(m,'mining');
+    mons.sort((a,b)=>(b.shiny-a.shiny)||(b.rank-a.rank)||(b.level-a.level)||(a.id-b.id));
+    return {total:mons.length,mons};
+  }
+  function banOpen(options){
+    const uid=String(options?.uid||'');
+    if(!uid)return {error:'缺少宝可梦标识。'};
+    const game=NS?.Game;
+    if(!game?.getMon?.(uid))return {error:'该宝可梦目前不在仓库（可能在培育屋或挖矿中），请先领回后再查看。'};
+    if(typeof NS?.UI?.monDetail!=='function')return {error:'当前游戏界面暂不支持直接打开详情页。'};
+    try{
+      NS.UI.monDetail(uid,[uid]);
+      return {opened:true};
+    }catch(e){
+      return {error:'打开精灵详情失败：'+String(e?.message||e)};
+    }
+  }
+  function allOwnedMons(save){
+    const seen=new Set(), list=[];
+    const push=m=>{if(!m||!m.uid||seen.has(m.uid))return;seen.add(m.uid);list.push(m);};
+    for(const m of save?.mons||[])push(m);
+    for(const p of save?.pension?.mons||[])push(p?.mon);
+    for(const s of save?.under?.slots||[])for(const m of s?.mons||[])push(m);
+    return list;
+  }
+  function banClearAll(){
+    const game=NS?.Game,save=game?.S;
+    if(!game||!Array.isArray(save?.mons))return {error:'等待游戏载入仓库。'};
+    if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页操作。'};
+    let clearedMons=0,clearedMoves=0;
+    for(const m of allOwnedMons(save)){
+      if(Array.isArray(m.ban)&&m.ban.length){
+        clearedMons++;
+        clearedMoves+=m.ban.length;
+        delete m.ban;
+      }
+    }
+    if(clearedMons){
+      try{game.save();}catch{}
+      try{NS.App?.refresh?.();}catch{}
+    }
+    return {clearedMons,clearedMoves};
+  }
+  function banMoveAll(moveKey){
+    const key=String(moveKey||'stun-spore');
+    const game=NS?.Game,save=game?.S;
+    if(!game||!Array.isArray(save?.mons))return {error:'等待游戏载入仓库。'};
+    if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页操作。'};
+    let affected=0,already=0,skippedOnly=0;
+    const dex=game.DEX||NS.DEX||{};
+    for(const m of allOwnedMons(save)){
+      const baseId=NS.FORMS?.baseOf?.(m.id);
+      const sp=dex[m.id]||(baseId?dex[baseId]:null);
+      const rawLearn=typeof game.learnAllOf==='function'?game.learnAllOf(m):null;
+      const learn=Array.isArray(rawLearn)&&rawLearn.length?rawLearn:(Array.isArray(sp?.learnAll)?sp.learnAll:(Array.isArray(sp?.learn)?sp.learn:[]));
+      const lv=Number(m.level)||1;
+      const learned=learn.filter(entry=>Array.isArray(entry)&&Number(entry[0])<=lv&&entry[1]);
+      const knows=learned.some(entry=>entry[1]===key);
+      if(!knows)continue;
+      const curBan=Array.isArray(m.ban)?m.ban:[];
+      if(curBan.includes(key)){already++;continue;}
+      const nextBan=[...curBan,key];
+      const hasOther=learned.some(entry=>!nextBan.includes(entry[1]));
+      if(!hasOther){skippedOnly++;continue;}
+      m.ban=nextBan;
+      affected++;
+    }
+    if(affected){
+      try{game.save();}catch{}
+      try{NS.App?.refresh?.();}catch{}
+    }
+    return {affected,already,skippedOnly};
+  }
+  function banStatusMovesAll(statusType){
+    const fallback={
+      paralysis:['stun-spore','thunder-wave','glare'],
+      poison:['poison-powder','poison-gas','toxic'],
+      confusion:['confuse-ray','supersonic','sweet-kiss']
+    };
+    const game=NS?.Game,save=game?.S;
+    if(!game||!Array.isArray(save?.mons))return {error:'等待游戏载入仓库。'};
+    if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页操作。'};
+    const movesDb=NS.MOVES||game.MOVES||{};
+    const statusDb=NS.Status?.MOVES||null;
+    const targetMoves=new Set();
+    if(statusDb&&typeof statusDb==='object'){
+      for(const [mKey,info] of Object.entries(statusDb)){
+        if(!Array.isArray(info)||info[0]!==statusType)continue;
+        const mv=movesDb[mKey];
+        if(mv&&(Number(mv.power)>0||(mv.cat&&mv.cat!=='status')))continue;
+        targetMoves.add(mKey);
+      }
+    }
+    if(!targetMoves.size){
+      for(const mKey of (fallback[statusType]||[]))targetMoves.add(mKey);
+    }
+    let affected=0,affectedMoves=0,already=0,skippedOnly=0;
+    const dex=game.DEX||NS.DEX||{};
+    for(const m of allOwnedMons(save)){
+      const baseId=NS.FORMS?.baseOf?.(m.id);
+      const sp=dex[m.id]||(baseId?dex[baseId]:null);
+      const rawLearn=typeof game.learnAllOf==='function'?game.learnAllOf(m):null;
+      const learn=Array.isArray(rawLearn)&&rawLearn.length?rawLearn:(Array.isArray(sp?.learnAll)?sp.learnAll:(Array.isArray(sp?.learn)?sp.learn:[]));
+      const lv=Number(m.level)||1;
+      const learned=learn.filter(entry=>Array.isArray(entry)&&Number(entry[0])<=lv&&entry[1]);
+      const matching=[...new Set(learned.map(entry=>entry[1]).filter(k=>targetMoves.has(k)))];
+      if(!matching.length)continue;
+      const curBan=Array.isArray(m.ban)?[...m.ban]:[];
+      let addedHere=0;
+      let blockedHere=false;
+      for(const k of matching){
+        if(curBan.includes(k)){already++;continue;}
+        const candidate=[...curBan,k];
+        if(!learned.some(entry=>!candidate.includes(entry[1]))){
+          blockedHere=true;
+          continue;
+        }
+        curBan.push(k);
+        addedHere++;
+      }
+      if(addedHere){
+        m.ban=curBan;
+        affected++;
+        affectedMoves+=addedHere;
+      }else if(blockedHere){
+        skippedOnly++;
+      }
+    }
+    if(affected){
+      try{game.save();}catch{}
+      try{NS.App?.refresh?.();}catch{}
+    }
+    return {affected,affectedMoves,already,skippedOnly};
+  }
+  function banStunSpore(options){
+    if(options?.statusType)return banStatusMovesAll(String(options.statusType));
+    return banMoveAll(options?.moveKey||'stun-spore');
+  }
+  function craftRankCheck(){
+    const game=NS?.Game,save=game?.S,ug=NS?.Underground;
+    if(!game||!Array.isArray(save?.mons)||!game.DEX)return {error:'等待游戏载入仓库。'};
+    const gems=save.under?.gems||{};
+    const seen=new Set();
+    const mons=[];
+    const maxRank=Number(NS.CONFIG?.UNDERGROUND?.RANK_MAX)||5;
+    const gemOf=(type,tier)=>Math.max(0,Math.floor(Number(gems[type+':'+tier])||0));
+    const effectiveOf=(type,tier)=>{
+      const g0=gemOf(type,0),g1=gemOf(type,1),g2=gemOf(type,2);
+      if(tier===0)return {direct:g0,total:g0,craftable:0,g0,g1,g2};
+      if(tier===1){const c=Math.floor(g0/3);return {direct:g1,total:g1+c,craftable:c,g0,g1,g2};}
+      if(tier===2){const t1=g1+Math.floor(g0/3);const c=Math.floor(t1/3);return {direct:g2,total:g2+c,craftable:c,g0,g1,g2};}
+      const gx=gemOf(type,tier);
+      return {direct:gx,total:gx,craftable:0,g0,g1,g2};
+    };
+    for(const m of allOwnedMons(save)){
+      if(!m||!Number.isInteger(m.id)||!game.DEX[m.id]||seen.has(m.uid))continue;
+      seen.add(m.uid);
+      const dex=game.DEX[m.id];
+      const rank=Math.max(0,Math.min(maxRank,Number(game.rankOf?.(m)??m.rank)||0));
+      let tier=0;
+      try{
+        const rk=ug?.rankOf?.(m);
+        const firstKey=rk?.kinds?.[0]?.key;
+        if(typeof firstKey==='string'&&firstKey.includes(':'))tier=Number(firstKey.split(':')[1])||0;
+        else if(typeof ug?.gemTier==='function'){
+          const tVal=ug.gemTier(m.id);
+          tier=typeof tVal==='number'?tVal:0;
+        }
+      }catch{}
+      const types=Array.isArray(dex.types)?dex.types:[];
+      let direct=0,total=0,craftable=0;
+      const byType=[];
+      for(const tp of types){
+        const e=effectiveOf(tp,tier);
+        direct+=e.direct;total+=e.total;craftable+=e.craftable;
+        byType.push({type:tp,direct:e.direct,craftable:e.craftable,total:e.total,g0:e.g0,g1:e.g1,g2:e.g2});
+      }
+      let legend=false;
+      try{legend=!!game.isLegend?.(m.id);}catch{}
+      mons.push({
+        uid:m.uid,id:m.id,name:dex.name||('#'+m.id),
+        shiny:!!m.shiny,fav:!!m.fav,legend,level:Number(m.level)||1,rank,tier,types,
+        direct,craftable,total,byType
+      });
+    }
+    mons.sort((a,b)=>(b.fav-a.fav)||(b.shiny-a.shiny)||(b.legend-a.legend)||(b.rank-a.rank)||(b.level-a.level)||(a.id-b.id));
+    return {mons,maxRank};
+  }
+  function zoneEnter(options){
+    const id=Number(options?.id), tier=Math.max(0,Math.floor(Number(options?.tier)||0));
+    if(!Number.isSafeInteger(id)||id<=0)return {error:'无效的区域编号'};
+    if(typeof NS?.Screens?.adventure?.goZone!=='function')return {error:'游戏区域入口尚未就绪'};
+    try{
+      const ok=!!NS.Screens.adventure.goZone(id,tier);
+      if(ok)try{NS.App?.show?.('adventure');}catch{}
+      return {entered:ok,error:ok?null:'目标神兽区域当前无法进入'};
+    }catch(e){
+      return {error:'返回原区域失败：'+String(e?.message||e)};
+    }
+  }
+  function ugApplyCalculationPreset(bay,uids,start){
+    const G=NS.Game, st=ugState();
+    if(!st||!Array.isArray(uids)||uids.length!==3)return false;
+    const b=ugBays(st).find(y=>y.bay===bay);
+    const candy=ugCandy();
+    const lp=ugLentPool();
+    const mons=uids.map(u=>{let m=null;try{m=G.getMon(u);}catch{}if(!m)m=lp.find(z=>String(z.uid)===String(u))||null;return m;});
+    // 好友借出的精灵若还不在存档副本里，写入 S.fl.copies 再进队伍，让游戏按 uid 找到它
+    try{for(const m of mons)if(m&&m.lent){const c=G.S.fl?.copies||{};if(!c[String(m.uid)]){G.S.fl=G.S.fl||{};G.S.fl.copies=c;c[String(m.uid)]=m;}}}catch{}
+    const effStart=ugStarts(st).includes(Number(start))?Number(start):1;
+    if(!b||(b.slot&&!b.prog?.done)||mons.some(m=>!m||st.used[m.uid]||candy.has(m.uid)))return false;
+    if(!ugCanGo(mons.map(mon=>({mon}))))return false;
+    for(const y of ugBays(st)){
+      const team=y.bay===bay?null:G.S.eventTeams?.[ugTeamKey(y.bay)];
+      if(Array.isArray(team))for(let i=team.length-1;i>=0;i--)if(uids.includes(team[i]))team.splice(i,1);
+    }
+    const team=G.eventTeam(ugTeamKey(bay));
+    team.splice(0,team.length,...uids);
+    G.save();
+    ugFromWant.delete(bay);
+    if(!ugPickFrom(st,bay,effStart)&&ugFromOf(st,bay)!==effStart) {
+      const runN = Number.isInteger(st.U.n) ? st.U.n : 0;
+      manualFromWant.set(bay,{trainer:trainerKey(),runN,theme:b.next,start:effStart,uids:uids.slice()});
+    }
+    try{NS.App.refresh();}catch{}
+    return true;
+  }
+  function ugApplyTenAction(bay,scope,selection){
+    const st=ugState(), result=ugResults.ten;
+    if(!st||st.left<=0||result?.day!==st.day||!ugMatches(result,scope))return false;
+    if(!Number.isSafeInteger(selection?.scenario)||!Number.isSafeInteger(selection?.action))return false;
+    const action=result.plan?.schedules?.scenarios?.[selection.scenario]?.actions?.[selection.action];
+    if(action?.kind!=='send'||action.bay!==bay||action.runN!==selection.runN||
+        action.th!==selection.theme||action.teamKey!==selection.teamKey||
+        action.result?.start!==selection.start||typeof action.teamKey!=='string')return false;
+    const uids=action.teamKey.split('|');
+    if(uids.length!==3||new Set(uids).size!==3)return false;
+    return ugApplyPreset(bay,uids,action.result.start,{runN:action.runN,theme:action.th});
+  }
+  function ugApplyPreset(bay,uids,start,expected){
+    const G=NS.Game, st=ugState();
+    if(!st||!Array.isArray(uids)||uids.length!==3||new Set(uids).size!==3)return false;
+    if(expected?.day!==undefined&&(st.day!==expected.day||st.left<=0||ugJob))return false;
+    const b=ugBays(st).find(y=>y.bay===bay);
+    if(!Number.isInteger(expected?.runN)||typeof expected.theme!=='string')return false;
+    {
+      const runN=Number.isInteger(st.U.n)&&st.U.n>=0?st.U.n:0;
+      if(runN!==expected.runN||b?.slot||b?.next!==expected.theme||!ugStarts(st).includes(Number(start)))return false;
+    }
+    const candy=ugCandy();
+    const mons=uids.map(u=>G.getMon(u));
+    const effStart=ugStarts(st).includes(Number(start))?Number(start):1;
+    if(mons.some(m=>!m||st.used[m.uid]||candy.has(m.uid)||(!m.lent&&G.can(m,'region','sinnoh'))))return false;
+    if(!ugCanGo(mons.map(mon=>({mon}))))return false;
+    for(const y of ugBays(st)){
+      const team=y.bay===bay?null:G.S.eventTeams?.[ugTeamKey(y.bay)];
+      if(Array.isArray(team))for(let i=team.length-1;i>=0;i--)if(uids.includes(team[i]))team.splice(i,1);
+    }
+    const team=G.eventTeam(ugTeamKey(bay));
+    team.splice(0,team.length,...uids);
+    G.save();
+    const applied = { trainer: trainerKey(), runN: expected.runN, theme: expected.theme,
+      start: effStart, uids: uids.slice() };
+    manualFromWant.delete(bay);
+    if(!ugPickFrom(st,bay,effStart)&&ugFromOf(st,bay)!==effStart)manualFromWant.set(bay,applied);
+    try{NS.App.refresh();}catch{}
+    return true;
+  }
+  function eatBerryForFam(options){
+    const game=NS?.Game, save=game?.S;
+    const fam=Array.isArray(options?.fam)?options.fam:[];
+    if(!game||!save||!fam.length)return {ate:false};
+    const tier=typeof game.tierIndex==='function'?game.tierIndex(fam[0]):0;
+    const berry=tier===0?'cheri-berry':tier===1?'bluk-berry':tier===2?'nanab-berry':'';
+    if(!berry)return {ate:false};
+    const have=Number(save.items?.[berry])||0;
+    if(have<=0)return {ate:false,reason:'库存不足'};
+    const cur=save.buffs?.rare;
+    const now=typeof game.time==='function'?game.time():Date.now();
+    const left=cur&&cur.key===berry?Math.max(0,Number(cur.until||0)-now):0;
+    if(left>=30*60*1000)return {ate:false,berry,left};
+    const btn=document.querySelector('.bag-cell.berry[data-k="'+berry+'"]');
+    if(btn&&!btn.disabled&&btn.getClientRects().length){
+      btn.click();
+      return {ate:true,berry};
+    }
+    return {ate:false,berry};
+  }
+  function ensureRoamBerry(){
+    const game=NS?.Game, save=game?.S;
+    if(!game||!save)return {ate:false};
+    const now=typeof game.time==='function'?game.time():Date.now();
+    const cur=typeof game.buff==='function'?game.buff('roam',now):save.buffs?.roam;
+    const left=cur?Math.max(0,Number(cur.until||0)-now):0;
+    if(left>=60*60*1000)return {ate:false,left};
+    const have=typeof game.itemCount==='function'?Number(game.itemCount('rowap-berry'))||0:(Number(save.items?.['rowap-berry'])||0);
+    if(have<=0)return {ate:false,left,reason:'库存不足'};
+    if(typeof game.useBuffBerry==='function'){
+      const res=game.useBuffBerry('rowap-berry');
+      if(res){
+        try{game.save?.();}catch{}
+        try{NS.App?.refresh?.();}catch{}
+        return {ate:true,left:Math.max(0,Number(res.until||0)-now)};
+      }
+    }
+    return {ate:false,left};
+  }
+  function eliteStartBattle(options){
+    const mode=String(options?.mode||'');
+    const adv=NS?.Screens?.adventure;
+    if(!adv)return {error:'游戏冒险界面尚未就绪'};
+    try{
+      if(mode==='legend_normal'){
+        const zid=Number(options?.zoneId);
+        const z=NS.LegendZones?.get?.(zid);
+        if(!z)return {error:'找不到目标传说神兽'};
+        const st=String(NS.LegendZones?.state?.(z)||'locked');
+        if(st==='done')return {caught:true};
+        if(st!=='open')return {error:st==='sealed'?'该神兽需先解谜开门':(st==='closed'||st==='wait')?'该神兽当前时段/天气未开放':'该神兽尚未解锁'};
+        adv.goZone(zid,0);
+        const zone=NS.Game.S.adv?.zone;
+        if(Number(zone?.id)!==zid||zone.elite||zone.chroma)return {error:'游戏未进入目标普通捕捉区域'};
+        return {started:true,zoneId:zid};
+      }
+      if(mode==='roam_normal'){
+        const zid=Number(options?.zoneId);
+        const z=NS.LegendZones?.get?.(zid);
+        if(!z||!z.roam)return {error:'找不到目标游走神兽'};
+        const st=String(NS.LegendZones?.state?.(z)||'locked');
+        if(st==='done')return {caught:true};
+        const berry=ensureRoamBerry();
+        const active=NS.Roaming?.update?.()||[];
+        const loc=active.find(x=>Number(x.id)===zid);
+        if(!loc){
+          if(String(NS.LegendZones?.state?.(z)||'')==='done')return {caught:true};
+          return {error:'该游走神兽暂未刷新或尚未解锁'};
+        }
+        const curAdv=NS?.Game?.S?.adv;
+        const needGo=!curAdv||Number(curAdv.chapter)!==Number(loc.ch)||!!curAdv.zone||!!curAdv.event||!!curAdv.league||!!curAdv.tower;
+        if(needGo){
+          adv.goChapter(loc.ch);
+          try{NS.App?.show?.('adventure');}catch{}
+        }
+        const chObj=NS.STORY?.CHAPTERS?.[loc.ch];
+        const chName=chObj?.name?String(chObj.name):('章节 #'+loc.ch);
+        return {started:true,chapter:loc.ch,chapterName:chName,until:loc.until,ateBerry:!!berry.ate,berryLeftMs:berry.left||0};
+      }
+      if(mode==='legend_elite'){
+        const zid=Number(options?.zoneId), tier=Math.max(1,Math.floor(Number(options?.tier)||1));
+        const z=NS.LegendZones?.get?.(zid);
+        if(!z)return {error:'找不到目标传说首领'};
+        if(Array.isArray(z.forms)&&z.forms.length>1&&Number.isInteger(options.foeId)&&
+            Number(NS.LegendZones?.eliteFoe?.(z))!==options.foeId){
+          return {error:'当前首领形态已变化，请重新模拟。'};
+        }
+        if(tier<=5&&NS.LegendZones?.eliteCan&&!NS.LegendZones.eliteCan(zid,tier))return {error:'该首领档位尚未开放'};
+        if(tier===6&&NS.LegendZones?.chromaStage){
+          const liveStage=Number(NS.LegendZones.chromaStage(zid))||0;
+          if(liveStage<1)return {error:'该首领异色挑战尚未开放'};
+          if(liveStage>=3)return {caught:true};
+          if(options?.allowCatch===false&&liveStage===2)return {raidReady:true};
+        }
+        adv.goZone(zid,tier);
+        const zone=NS.Game.S.adv?.zone;
+        const actualTier=zone?.chroma?6:Number(zone?.elite);
+        if(Number(zone?.id)!==zid||actualTier!==tier)return {error:'游戏未进入目标神兽战斗'};
+        return {started:true,zoneId:zid};
+      }
+      if(mode==='league_elite'){
+        const region=String(options?.region||''), tier=Math.max(1,Math.floor(Number(options?.tier)||1));
+        if(!region)return {error:'缺少联盟地区'};
+        if(NS.LegendZones?.leagueCan&&!NS.LegendZones.leagueCan(region,tier))return {error:'该联盟档位尚未开放'};
+        adv.goLeague(region,tier);
+        try{NS.App?.show?.('adventure');}catch{}
+        return {started:true};
+      }
+      return {error:'该模式不支持一键出发'};
+    }catch(e){
+      return {error:'启动挑战失败：'+String(e?.message||e)};
+    }
+  }
+  function eliteBattleState(){
+    const adv=NS?.Game?.S?.adv;
+    if(!adv)return {error:'游戏冒险界面尚未就绪'};
+    const zone=adv.zone;
+    const chroma=Number(zone?.chroma)||0;
+    const throws=chroma?Number(NS.LegendZones?.cxOf?.(zone.id,zone.foe)?.tries)||0:0;
+    return {inBattle:!!(zone||adv.league||adv.battle||adv.pending),zoneId:zone?.id||0,leagueReg:adv.league?.reg||'',chroma,throws};
+  }
+  function eliteLeaveChromaCatch(options){
+    const adv=NS?.Game?.S?.adv;
+    if(!adv?.zone||Number(adv.zone.chroma)!==2||Number(adv.zone.id)!==Number(options?.zoneId))return {left:false};
+    try{
+      if(typeof NS.Adventure?.leaveZone==='function'){
+        NS.Adventure.leaveZone();
+        try{NS.App?.refresh?.();}catch{}
+        return {left:true};
+      }
+    }catch{}
+    return {left:false};
+  }
+  let legacyMine;
+  const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
+  const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);
+  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','spiky-pichu','coyote-status','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  window.addEventListener('message',event=>{
+    if(event.source!==window||event.origin!==location.origin)return;
+    const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
+    if(type==='spider-mine-resume-settings'){restoreMineTasks(enabled===true);return;}
+    if(type==='pc-ch:eta-setting'){
+      try { setUgReturnTime(enabled === true); } catch {}
+      return;
+    }
+    const isCalculation=calculation===true&&calculationOperations.has(op);
+    const isLegacy = isCalculation && event.data.legacy === true;
+    if(type!=='pc-ch:r'||typeof id!=='string'||(!isCalculation&&!operations.has(op)))return;
+    const colorFeed=op==='pokeblock'&&options?.op==='feed';
+    if(op==='candy-feed'||op==='elite-apply'||colorFeed){
+      (async()=>{
+        let data;
+        try{
+          if(!nativeReady())data={error:'暂未读到游戏运行数据，请刷新游戏页。'};
+          else if(colorFeed)data=await feedColorToMax(options);
+          else data=op==='candy-feed'?await candyFeed(options):await applyEliteTeam(options);
+        }catch{
+          data={error:colorFeed?'喂养失败，请刷新重试。':op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':'喂糖失败，请刷新重试。'};
+        }
+        window.postMessage({type:'pc-ch:d',id,data},location.origin);
+      })();
+      return;
+    }
+    let data;
+    try{
+      if(op==='elite-box')data=eliteBox(options);
+      else if(op==='candy-stop'){candyFeedCancelled=true;rememberMine('candy',null);data={cancelled:true};}
+      else if(!nativeReady())data={error:isCalculation?'计算版尚未读到游戏数据，请刷新官网并打开游戏内的地下通道。':'暂未读到游戏运行数据，请刷新游戏页。'};
+      else if(op==='candy-state')data=candyState();
+      else if(op==='ban-list')data=banList();
+      else if(op==='ban-open')data=banOpen(options);
+      else if(op==='ban-clear-all')data=banClearAll();
+      else if(op==='ban-stun-spore')data=banStunSpore(options);
+      else if(op==='craft-rank-check')data=craftRankCheck();
+      else if(op==='eat-berry')data=eatBerryForFam(options);
+      else if(op==='elite-start-battle')data=eliteStartBattle(options);
+      else if(op==='elite-battle-state')data=eliteBattleState();
+      else if(op==='elite-restore-bans')data=restoreEliteTempBans();
+      else if(op==='elite-leave-catch')data=eliteLeaveChromaCatch(options);
+      else if(op==='zone-enter')data=zoneEnter(options);
+      else if(op==='spiky-pichu')data=spikyPichu();
+      else if(op==='coyote-status'){
+        watchWildCaptures();
+        data={...coyoteStatus(),wildFailures:[...wildFailures]};
+      }
+      else if(op==='raid-shinies')data=todayRaidShinies();
+      else if(op==='pokeblock')data=pokeblockRead(options);
+      else if(op==='reports'){
+        mineMonitoringActive=true;
+        monitor();
+        data=readMineReports(typeof day==='string'?day:'');
+      }
+      else if (isLegacy) {
+        if (!legacyOperations.has(op)) throw Error('旧版不支持此操作');
+        legacyMine ||= window.SpiderCreateLegacyMine(NS, { ADV, trainerKey, shinyBase, store, ugSbCall });
+        data = legacyMine.handle(event.data, !!ugJob);
+      }
+      else if(isCalculation){
+        mineMonitoringActive=true;
+        calculationActive=true;
+        monitor();
+        if(op==='stop' && (typeof event.data.ten!=='boolean' || (ugJob && !!ugJob.ten===event.data.ten))){
+          if(ugJob)ugJob.stop=true;
+          if(typeof event.data.ten!=='boolean')legacyMine?.stop();
+          rememberMine('mine',null);
+        }
+        const corePct=100;
+        const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
+        const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'exclude';
+        const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
+        const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:event.data.legendPriority!==false,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
+        let blocked='';
+        if(['plan','plan-ten','recommend','verify-ten'].includes(op)){
+          if(ugJob && !!ugJob.ten!==scope.ten)blocked='另一项排班正在计算，请等它结束后再开始。';
+          else if(legacyMine?.busy())blocked='旧版地下通道正在计算，请等它结束。';
+          else if(ugOpen()){
+            if(op==='verify-ten')void verifyTenTrip(scope);
+            else void startSearch(op==='plan-ten'?'plan':op,scope,op==='plan-ten');
+          }
+        }
+        const clearing=op==='clear-ten'||op==='clear-slots';
+        const clearBlocked=clearing&&ugJob&&!!ugJob.ten===(op==='clear-ten');
+        if(clearing&&!clearBlocked)clearSavedSchedule(op==='clear-ten');
+        if(op==='apply'||op==='apply-preset'||op==='apply-ten'){
+          const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
+          const start=Number(event.data.start);
+          const ok=allowed&&!ugJob&&(op==='apply'
+            ? ugApply(bay,scope,Number.isInteger(start)&&start>0?start:null,event.data.runN)
+            : op==='apply-ten'?ugApplyTenAction(bay,scope,options)
+            : ugApplyCalculationPreset(bay,options?.uids,options?.start));
+          notice=ok?(op==='apply-ten'?'已应用该趟队伍和起始层，出发仍由你确认。':'已应用队伍，出发仍由你确认。')
+            :'无法应用，请刷新计划并检查栏位与精灵状态。';
+        }
+        data=snapshot(typeof day==='string'?day:'',scope);
+        if(blocked)data.notice=blocked;
+        if(clearing)data.notice=clearBlocked?'请先停止当前排班计算，再清空保存方案。':'';
+      }
+      else if(op==='apply-preset'){
+        const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
+        const ok=allowed&&ugApplyPreset(bay,options?.uids,options?.start,options);
+        data={ok,notice:ok?'已应用队伍与起始层，出发仍由你确认。':'无法应用。请检查趟次、主题、起始层、栏位和精灵状态。'};
+      }
+    }catch{
+      const error=op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':
+        op==='raid-shinies'?'团体战名单暂不可用':op==='pokeblock'?'宝可方块数据暂不可用。':'地下通道数据暂时不可用，请打开游戏内地下通道后重试。';
+      data={error};
+    }
+    window.postMessage({type:'pc-ch:d',id,data},location.origin);
+  });
+
+  // ---- 培育屋「寄放中」满级经验时间显示（严格按游戏原版 pensionTick / feedFamily 规则推算） ----
+  let penEtaObserver=null, penEtaScreen=null, penEtaSnapshot=null;
+  function formatPenEta(ms){
+    if(!Number.isFinite(ms)||ms<=0)return '距满级 00:00';
+    const totalMin=Math.max(0,Math.ceil(ms/60000));
+    const h=Math.floor(totalMin/60);
+    const m=totalMin%60;
+    return '距满级 '+String(h).padStart(2,'0')+':'+String(m).padStart(2,'0');
+  }
+  function calcPenMonEta(slot,allSlots){
+    const G=NS?.Game, P=NS?.CONFIG?.PENSION;
+    const mon=slot?.mon;
+    if(!G||!P||!mon)return null;
+    if(typeof G.eggMaker==='function'&&G.eggMaker(mon))return null;
+    if(Number(mon.level)>=100)return {ms:0,max:true};
+    if(typeof G.candyXp!=='function'||typeof G.xpForNext!=='function')return null;
+    const famId=typeof G.candyFamily==='function'?G.candyFamily(mon.id):mon.id;
+    const col=typeof G.collection==='function'?G.collection(mon.reg):(G.S?.mons||[]);
+    const shinyMult=Number(P.SHINY_CANDY_MULT)||10;
+    const tickMs=(Number(P.CANDY_MIN)||5)*60000;
+    // 统计同家族同地区寄放在培育屋里的全部贡献者（闪光 ×10，普通 ×1）
+    let totalVo=0;
+    for(const s of allSlots){
+      const m=s?.mon;
+      if(!m||(typeof G.eggMaker==='function'&&G.eggMaker(m)))continue;
+      const fId=typeof G.candyFamily==='function'?G.candyFamily(m.id):m.id;
+      if(fId===famId&&m.reg===mon.reg)totalVo+=m.shiny?shinyMult:1;
+    }
+    if(totalVo<=0)totalVo=mon.shiny?shinyMult:1;
+
+    // 逐轮模拟（每 5 分钟一轮）：candyXp 随当前等级动态增长，且同家族其他成员先满级后剩余成员平分比例自动提升
+    const members=[];
+    let target=null;
+    for(const m of (Array.isArray(col)?col:[])){
+      if(!m||Number(m.level)>=100)continue;
+      const fId=typeof G.candyFamily==='function'?G.candyFamily(m.id):m.id;
+      if(fId!==famId)continue;
+      const rec={mon:m,lv:Math.max(1,Math.floor(Number(m.level)||1)),xp:Math.max(0,Number(m.xp)||0),isTarget:m.uid===mon.uid};
+      members.push(rec);
+      if(rec.isTarget)target=rec;
+    }
+    if(!target){
+      target={mon,lv:Math.max(1,Math.floor(Number(mon.level)||1)),xp:Math.max(0,Number(mon.xp)||0),isTarget:true};
+      members.push(target);
+    }
+
+    let ticks=0;
+    const MAX_TICKS=10000;
+    while(target.lv<100&&ticks<MAX_TICKS){
+      const active=members.filter(m=>m.lv<100);
+      if(!active.length)break;
+      ticks++;
+      const nActive=active.length;
+      for(const m of active){
+        const baseXp=Number(G.candyXp({...m.mon,level:m.lv}))||0;
+        const gain=Math.round(baseXp*totalVo/nActive);
+        if(gain<=0){
+          if(m.isTarget)return null;
+          continue;
+        }
+        m.xp+=gain;
+        while(m.lv<100){
+          const need=Number(G.xpForNext(m.lv,m.mon))||0;
+          if(need<=0||m.xp<need)break;
+          m.xp-=need;
+          m.lv++;
+        }
+      }
+    }
+    if(target.lv<100)return null;
+    const now=typeof G.time==='function'?G.time():Date.now();
+    const lastTick=Number(G.S?.pension?.tick)||now;
+    const liveDelta=Math.max(0,Math.min(tickMs,now-lastTick));
+    const carried=Math.max(0,Math.min(tickMs,(Number(slot.candy)||0)+liveDelta));
+    const totalMs=Math.max(0,ticks*tickMs-carried);
+    return {ms:totalMs,max:false};
+  }
+  function updatePenXpEta(){
+    const screen=document.getElementById('screen-pension');
+    if(screen!==penEtaScreen){
+      penEtaObserver?.disconnect();
+      penEtaScreen=screen;
+      penEtaSnapshot=null;
+      if(screen){
+        penEtaObserver=new MutationObserver(records=>{
+          if(records.some(record=>record.type==='childList'||record.target===screen))updatePenXpEta();
+        });
+        penEtaObserver.observe(screen,{attributes:true,attributeFilter:['class'],childList:true,subtree:true});
+      }else penEtaObserver=null;
+    }
+    if(!screen)return;
+    const enabled=document.documentElement.dataset.spiderPenXpEta==='1';
+    if(!enabled||!screen.classList.contains('active')){
+      penEtaSnapshot=null;
+      if(!enabled)screen.querySelectorAll('.spider-pen-eta').forEach(tag=>tag.remove());
+      penEtaObserver?.takeRecords();
+      return;
+    }
+    const res=screen.querySelector('#pen-res');
+    if(!res||!nativeReady())return;
+    const now=Date.now();
+    try{
+      if(!penEtaSnapshot){
+        if(NS.CatchUp?.held)return;
+        const slots=Array.isArray(NS.Game.S.pension?.mons)?NS.Game.S.pension.mons:[];
+        penEtaSnapshot=new Map();
+        for(const slot of slots){
+          const uid=slot?.mon?.uid;
+          const info=uid?calcPenMonEta(slot,slots):null;
+          if(info)penEtaSnapshot.set(String(uid),{end:now+info.ms,max:info.max});
+        }
+      }
+      for(const card of res.querySelectorAll('.pen-res[data-uid]')){
+        const name=card.querySelector('.meta > b');
+        if(!name)continue;
+        const info=penEtaSnapshot.get(card.dataset.uid);
+        let tag=name.querySelector('.spider-pen-eta');
+        if(!info){
+          tag?.remove();
+          continue;
+        }
+        const text=info.max?'已满级':formatPenEta(info.end-now);
+        const cls='spider-pen-eta'+(info.max?' is-max':'');
+        if(!tag){
+          tag=document.createElement('span');
+          tag.className=cls;
+          tag.textContent=text;
+          name.appendChild(tag);
+        }else if(tag.textContent!==text){
+          tag.textContent=text;
+        }
+      }
+    }catch{}finally{
+      penEtaObserver?.takeRecords();
+    }
+  }
+  window.addEventListener('spider-pen-eta-toggle',updatePenXpEta);
+  setInterval(updatePenXpEta,1000);
+})();
+
+

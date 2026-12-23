@@ -1,14 +1,123 @@
 {
   "manifest_version": 3,
-  "name": "PokeCatch 拆超级石",
-  "version": "1.1.0",
-  "description": "还原已 Mega 的宝可梦并返还超级石，附带存档备份/恢复。",
+  "name": "Misaka · PokeCatch助手 v4.0.1",
+  "version": "4.0.1",
+  "author": "misaka（整合 SeaL773 工具箱布局与蛛缝合版模块）",
+  "description": "Misaka 版 PokeCatch 助手：八栏布局（本章/图鉴/路闪/游戏城/地下/对战/培育/优化）。路闪采用工具箱预测与图鉴推荐；游戏城含预算连转；对战新增「扫荡」选项集成蛛的一键扫荡；培育含拆超级石、宝可方块、宝石与升阶自查、自动喂糖、刺刺耳、蛋闪预测；优化仅保留优化模块（含可升级五阶筛选）与禁用技能精灵；侧边竖牌浮动按钮采用 v3.3 风格（back1 的 Misaka 图，保留 Misaka 小字）；游戏「队伍/电脑」BOX 的宝可梦图标上默认标注性格加成（借出的宝可梦标「借」）；地下按蛛的十次排班与幽暗/远古自动判断多核计算（不给至尊/传说额外加权），每趟显示队伍与矿道图标并可一键应用。",
+  "minimum_chrome_version": "111",
+  "permissions": [
+    "storage"
+  ],
+  "sandbox": {
+    "pages": [
+      "sandbox/engine.html",
+      "ug-sandbox.html",
+      "sandbox/day-plan/index.html"
+    ]
+  },
+  "content_security_policy": {
+    "extension_pages": "script-src 'self' 'wasm-unsafe-eval'; object-src 'self'",
+    "sandbox": "sandbox allow-scripts; default-src 'none'; script-src 'self' 'unsafe-eval'; worker-src blob: 'self'"
+  },
+  "web_accessible_resources": [
+    {
+      "resources": [
+        "assets/*",
+        "*.html",
+        "*.js",
+        "*.css",
+        "*.png",
+        "*.jpg",
+        "*.json",
+        "*.txt",
+        "icons/*",
+        "portraits/*",
+        "pcc/*",
+        "elite-engine/*",
+        "sandbox/*",
+        "data/*",
+        "road-shiny/*"
+      ],
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ]
+    }
+  ],
   "content_scripts": [
     {
-      "matches": ["https://pokecatch-online.app/*"],
-      "js": ["content.js"],
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ],
+      "js": [
+        "pcg-ns-hook.js",
+        "pcg-pc-tags.js",
+        "tools-main.js"
+      ],
       "run_at": "document_start",
-      "world": "MAIN"
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ],
+      "js": [
+        "pokeblock-model.js",
+        "mine-legacy-engine.js",
+        "mine-engine.js"
+      ],
+      "run_at": "document_start",
+      "world": "MAIN",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ],
+      "js": [
+        "pcg-ext-vars.js"
+      ],
+      "run_at": "document_start",
+      "all_frames": false
+    },
+    {
+      "matches": [
+        "https://pokecatch-online.app/*",
+        "https://pokecatch-online.netlify.app/*",
+        "https://pokecatch-online.pages.dev/*"
+      ],
+      "js": [
+        "mega.js",
+        "source-data.js",
+        "acorn.js",
+        "mega-rules-data.js",
+        "static-mega.js",
+        "mega-guide.js",
+        "rules.js",
+        "model.js",
+        "casino-model.js",
+        "mine-bridge.js",
+        "species.js",
+        "pcc/data.js",
+        "trade-filter.js",
+        "egg-overlay.js",
+        "farm.js",
+        "pcg-relay.js"
+      ],
+      "css": [
+        "trade-filter.css",
+        "egg-overlay.css"
+      ],
+      "run_at": "document_idle",
+      "all_frames": false
     }
   ]
 }

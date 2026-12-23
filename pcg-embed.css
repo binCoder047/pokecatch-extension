@@ -1,0 +1,75 @@
+/* misaka版 v4.0：蛛模块嵌入时的暗金+back2 风格覆盖 */
+html:has(body.pcg-embed){background:transparent!important;color-scheme:dark}
+body.pcg-embed{width:100%!important;min-height:100vh;margin:0!important;padding:8px!important;box-sizing:border-box;color:#f5ead8!important;
+  background:linear-gradient(180deg,rgba(16,12,17,.80),rgba(12,10,14,.92)),url("assets/panel-back2.jpg") center/cover no-repeat fixed!important;
+  --glass-line:rgba(230,184,63,.18);--glass-rim:rgba(230,184,63,.30);--glass-inset:rgba(255,255,255,.06);
+  --glass-top:rgba(34,30,39,.92);--glass-bottom:rgba(22,19,27,.9);--glass-well:rgba(0,0,0,.24);
+  --glass-mid:rgba(52,44,38,.92);--muted:#cfc2ae;--accent:#f4d267;--ink:#f5ead8;--gold:#f4d267;font:13px/1.45 system-ui,"PingFang SC","Microsoft YaHei UI",sans-serif}
+body.pcg-embed ::selection{background:#d8a72f;color:#21170c}
+body.pcg-embed .raid-strip,body.pcg-embed #build-warning,body.pcg-embed #risk-warning,body.pcg-embed #release-notes,body.pcg-embed #update-reminder,body.pcg-embed #mine-guide,body.pcg-embed .update-shortcut,body.pcg-embed #toggle-update,body.pcg-embed #toggle-rail-edit{display:none!important}
+body.pcg-embed .module-workspace{grid-template-columns:40px minmax(0,1fr);gap:7px}
+body.pcg-single .module-workspace{grid-template-columns:minmax(0,1fr)}
+body.pcg-single .module-rail{display:none!important}
+body.pcg-embed .module-rail .module-shortcut{width:38px;height:38px;font-size:17px;border:1px solid #6f5944;border-radius:11px;background:rgba(40,35,31,.92);color:#f6e9d4;box-shadow:none}
+body.pcg-embed .module-rail .module-shortcut:hover{border-color:#e2b94d;background:#3a3024}
+body.pcg-embed .module-rail .module-shortcut[aria-expanded="true"]{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;border-color:#f4d267!important;color:#21170c!important}
+body.pcg-embed .module-header{background:linear-gradient(90deg,rgba(51,37,31,.9),rgba(32,27,27,.82));border:1px solid #51402c;border-radius:11px;padding:7px 9px;margin-bottom:6px}
+body.pcg-embed .module-header h2{color:#fff4d2!important;font-size:15px;margin:0;letter-spacing:.3px}
+body.pcg-embed .free-notice{color:#c9a978!important}
+body.pcg-embed h1,body.pcg-embed h2,body.pcg-embed h3,body.pcg-embed h4,body.pcg-embed strong,body.pcg-embed b{color:#fff4d2}
+body.pcg-embed p,body.pcg-embed small,body.pcg-embed label,body.pcg-embed li,body.pcg-embed span{color:inherit}
+body.pcg-embed a{color:#f4d267}
+body.pcg-embed button{background:linear-gradient(145deg,rgba(48,40,34,.95),rgba(30,25,28,.95))!important;color:#f6e9d4!important;border:1px solid #6f5944!important;box-shadow:none!important}
+body.pcg-embed button:hover:not(:disabled){border-color:#e2b94d!important;background:#3a3024!important}
+body.pcg-embed button:disabled{opacity:.55}
+body.pcg-embed button[aria-pressed="true"],body.pcg-embed button.farm,body.pcg-embed button.primary{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;border-color:#f4d267!important;font-weight:700}
+body.pcg-embed button.primary,body.pcg-embed button.farm{background:linear-gradient(180deg,#e2b545,#c69525)!important}
+body.pcg-embed input,body.pcg-embed select,body.pcg-embed textarea{color:#f5ead8!important;background:rgba(20,16,22,.62)!important;border:1px solid #51483d!important;border-radius:7px}
+body.pcg-embed input::placeholder{color:#9c8e7d}
+body.pcg-embed option{background:#1b1722;color:#f5ead8}
+body.pcg-embed :is(.casino-block,.task,.search,article,.batch,.completed-table,.reward-setting,.compact-card,.elite-card,.elite-result-card,.block-feeder,.block-row,.craft-rank-row,.ban-detail,.ban-tile,.slot-option,.help-section,.filter-scope-tabs,.elite-mode-tab,.elite-mining-toggle,.elite-daily-info,.elite-exclusions-wrap,.elite-apply-msg,.elite-exclusion-tools input,.elite-rate-btn,.elite-sweep-chip,.elite-sweep-reg-head,.loop-tab,.loop-status,.loop-quest-item,.loop-loot-chip,.craft-chip,.sell-qty,.section,.card){background:rgba(27,33,42,.82)!important;border-color:#51483d!important;color:#f5ead8!important;box-shadow:none!important}
+body.pcg-embed :is(.elite-mode-tab,.loop-tab,.elite-rate-btn,.elite-sweep-chip)[aria-pressed="true"]{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;border-color:#f4d267!important}
+body.pcg-embed .elite-grid select,body.pcg-embed .elite-grid input,body.pcg-embed .craft-inline-field select,body.pcg-embed .craft-count-field input,body.pcg-embed .craft-rank-target select,body.pcg-embed .craft-rank-tools input,body.pcg-embed .block-form .block-field,body.pcg-embed .block-form input,body.pcg-embed .filter-mega-field select,body.pcg-embed .elite-exclusion-tools input{background:rgba(20,16,22,.62)!important;color:#f5ead8!important;border-color:#51483d!important}
+body.pcg-embed :is(.block-row,.craft-rank-row,.ban-tile,.ban-detail,.elite-exclusions-wrap,.elite-apply-msg,.elite-daily-info,.elite-mining-toggle){background:rgba(27,33,42,.72)!important}
+body.pcg-embed :is(.completed-table thead,.elite-team-table thead,.casino-table th){background:rgba(51,37,31,.9)!important;color:#f4d267!important}
+body.pcg-embed :is(.completed-table td,.completed-table th,.elite-team-table td,.elite-team-table th,.casino-table td,.casino-table th){border-color:rgba(230,184,63,.14)!important}
+body.pcg-embed :is(.prediction,.hatch-progress,.card-variants){background:rgba(0,0,0,.25)!important;color:#f4d267!important;border-color:#51483d!important}
+body.pcg-embed .elite-autogo-btn,body.pcg-embed .elite-mode-tab.elite-mode-sweep{background:linear-gradient(145deg,#c94141,#a62424)!important;color:#fff!important;border-color:#8a1d1d!important}
+body.pcg-embed .elite-mode-tab.elite-mode-sweep[aria-pressed="true"]{background:linear-gradient(145deg,#b91c1c,#7f1d1d)!important;color:#fff!important}
+body.pcg-embed .elite-apply-msg[data-tone="ok"],body.pcg-embed .elite-sweep-hint.is-on,body.pcg-embed .elite-metric.is-accent{background:rgba(22,128,61,.22)!important;color:#b7f0c6!important}
+body.pcg-embed .elite-apply-msg[data-tone="err"],body.pcg-embed .elite-ban-alert,body.pcg-embed .elite-sweep-chip.is-checked{background:rgba(185,28,28,.18)!important;color:#ffb4b4!important}
+body.pcg-embed :is(.candy-tab,.mine-mode-seg button,.mine-tab,.egg-tab,.pb-tab,.craft-tab){border-color:#6f5944!important}
+body.pcg-embed .mine-mode-seg button[aria-pressed="true"]{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important}
+body.pcg-embed iframe{border:0;background:transparent}
+body.pcg-embed ::-webkit-scrollbar{width:8px;height:8px}
+body.pcg-embed ::-webkit-scrollbar-thumb{background:#6f5944;border-radius:8px}
+body.pcg-embed ::-webkit-scrollbar-track{background:transparent}
+
+body.pcg-embed summary{background:rgba(27,33,42,.78)!important;color:#f5ead8!important;border-color:#51483d!important}
+body.pcg-embed details{background:rgba(27,33,42,.78)!important;border-color:#51483d!important;color:#f5ead8!important}
+body.pcg-embed .shiny-section,body.pcg-embed .shiny-section-wrap,body.pcg-embed .egg-dock-option,body.pcg-embed .egg-option,body.pcg-embed .filter-sub-grid{background:transparent!important;color:#f5ead8!important;border-color:#51483d!important}
+body.pcg-embed .free-notice{display:none!important}
+body.pcg-embed input[type="checkbox"]{accent-color:#d8a72f}
+body.pcg-embed .filter-toggle{background:rgba(20,16,22,.6)!important;border-color:#6f5944!important}
+body.pcg-embed .filter-toggle:checked{background:#d8a72f!important}
+body.pcg-embed .egg-option-header{color:#f5ead8!important}
+/* v4.4：优化界面（筛选模块）原本白底的开关/标签在暗色下看不见字，统一改成深色底 + 浅色字（选中为金色） */
+body.pcg-embed .filter-sub-item{background:rgba(27,33,42,.72)!important;color:#f5ead8!important;border-color:#51483d!important}
+body.pcg-embed .filter-sub-item span{color:#f5ead8!important}
+body.pcg-embed .filter-sub-label{color:#cfc2ae!important}
+body.pcg-embed .filter-scope-tabs{background:rgba(0,0,0,.28)!important;border-color:#51483d!important}
+body.pcg-embed .filter-scope-tab{color:#f5ead8!important;background:transparent!important}
+body.pcg-embed .filter-scope-tab[aria-pressed="true"]{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;box-shadow:none!important}
+body.pcg-embed .ban-tile{color:#f5ead8!important}
+body.pcg-embed .ban-tile-name.is-shiny{color:#ffd27a!important}
+body.pcg-embed .ban-tile-count{background:rgba(255,123,123,.18)!important;color:#ffb4b4!important}
+body.pcg-embed .ban-tile.is-active{border-color:#e2b94d!important;background:rgba(216,167,47,.18)!important}
+body.pcg-embed .ban-recommend-note{background:rgba(120,80,10,.35)!important;color:#ffe0a3!important;border-color:#8a6a2a!important}
+body.pcg-embed .ban-detail-title,body.pcg-embed .ban-detail-head{color:#fff4d2!important}
+
+body.pcg-sub-slots .casino-tabs{display:none!important}
+body.pcg-embed .module-header{padding:5px 8px;margin-bottom:4px}
+body.pcg-embed .module-header h2{font-size:14px}
+
+body.pcg-sub-sweep .elite-mode-tabs, body.pcg-sub-sweep .elite-intro { display:none!important; }
+body.pcg-sub-sweep .elite-form { gap:6px; }

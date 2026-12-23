@@ -1,0 +1,1259 @@
+(() => {
+  'use strict';
+  const root = window;
+  const doc = document;
+  const PCC = root.PCC = root.PCC || {};
+  const { arr } = PCC.util;
+  const engine = PCC.engine, store = PCC.store, ui = PCC.ui;
+
+  let gameOrigin = 'https://pokecatch-online.app';
+  const spriteBase = () => gameOrigin.replace(/\/+$/, '') + '/assets/pokemon/';
+  ui.sprite = (id, shiny) => spriteBase() + (shiny ? 'shiny/' : '') + encodeURIComponent(String(id)) + '.png';
+  ui.itemSprite = (key) => gameOrigin.replace(/\/+$/, '') + '/assets/items/' + encodeURIComponent(key) + '.png';
+
+  PCC.caps = { auto: false, geode: true, underFolds: true };
+  PCC.AUTHOR = 'Chtholly';
+
+  const memo = { serial: -1, map: new Map() };
+  const app = PCC.app = {
+    save: null,
+    screen: 'under',
+    bundle: '',
+    version: '1.38.4.41',
+    dataState: 'ok',
+    dataNote: '',
+    check: null,
+    autoStatus: '',
+    berryStatus: '',
+    history: [],
+    memo(key, fn) {
+      if (memo.serial !== PCC.save.serial) { memo.serial = PCC.save.serial; memo.map.clear(); }
+      if (!memo.map.has(key)) memo.map.set(key, fn());
+      return memo.map.get(key);
+    },
+    simFrom: () => 1,
+  };
+
+  let renderQueued = false;
+  const redraw = () => {
+    if (renderQueued) return;
+    renderQueued = true;
+    root.setTimeout(() => { renderQueued = false; ui.render(true); }, 120);
+  };
+
+  function updateHistory(s, now) {
+    if (!s || !PCC.underground?.analyze) return;
+    const u = PCC.underground.analyze(s, now);
+    if (!u.ready) return;
+    let changed = false;
+    u.runs.forEach((run) => {
+      if (!run.ready) return;
+      const rec = {
+        id: run.id, theme: run.theme, from: run.from,
+        floors: run.recalled ? run.current : run.finalFloor,
+        lost: run.lost, start: run.start, end: run.end, recalled: run.recalled,
+        team: run.team.map((m) => ({ id: m.id, level: m.level, rank: m.rank, shiny: m.shiny })),
+      };
+      const slot = arr(s.under?.slots).find((v) => PCC.underground.slotId(v) === run.id);
+      const loot = run.recalled ? run.lootNow : run.lootFinal;
+      if (slot && loot) {
+        rec.geodes = loot.geodes.slice();
+        rec.high81 = arr(slot.res?.loot).slice(0, rec.floors).flatMap((xs, j) =>
+          arr(xs).filter((e) => e?.k === 'geode' && (e.t === 3 || e.t === 4)).map((e) => ({ t: e.t, floor: j + 1 }))
+        );
+      }
+      const i = app.history.findIndex((x) => x.id === rec.id);
+      if (i < 0) { app.history.push(rec); changed = true; }
+      else if (app.history[i].floors !== rec.floors || app.history[i].recalled !== rec.recalled || (!app.history[i].geodes && rec.geodes)) {
+        app.history[i] = rec; changed = true;
+      }
+    });
+    if (changed) {
+      app.history.sort((x, y) => y.start - x.start);
+      app.history = app.history.slice(0, 60);
+      store.set('history', app.history);
+    }
+  }
+
+  async function syncData() {
+    if (app.dataState === 'syncing') return;
+    app.dataState = 'syncing';
+    app.dataNote = '正在按游戏当前版本同步规则数据…';
+    redraw();
+    try {
+      await engine.ensure();
+      const data = await engine.call('data');
+      if (!data.seedsOk) throw new Error('游戏的固定随机算法变了，需要更新');
+      if (!PCC.setData(data)) throw new Error('取回的数据不完整');
+      store.set('data', data);
+      app.dataState = 'ok';
+      app.dataNote = '已按游戏当前版本（' + data.build.bundle + '）同步规则数据。';
+    } catch (e) {
+      app.dataState = 'failed';
+      app.dataNote = '同步失败：' + String(e.message || e);
+    }
+    ui.render(true);
+  }
+
+  function checkBundle() {
+    const bundle = engine.bundleName();
+    if (!bundle) return false;
+    app.bundle = bundle;
+    if (PCC.data.build.bundle === bundle) { app.dataState = 'ok'; return true; }
+    const cached = store.get('data');
+    if (cached && cached.v === PCC.data.v && cached.build && cached.build.bundle === bundle && PCC.setData(cached)) {
+      app.dataState = 'ok';
+      return true;
+    }
+    if (engine.supported) void syncData();
+    return true;
+  }
+
+  let predSearchGen = 0;
+  let applyingSearch;
+  const predSearches = new Map();
+  const customTargets = new Map();
+  const searchKey = (runN, theme, from, target) => JSON.stringify([runN, theme, from, Number(target) || 0]);
+  const searchScope = save => save && JSON.stringify([
+    save.trainer?.id, save.trainer?.since, PCC.underground.nextRunIndex(save), app.bundle,
+  ]);
+  app.underSearchResult = (runN, theme, from, target) => {
+    const key = searchKey(runN, theme, from, target);
+    return app.predSearch?.key === key ? app.predSearch : predSearches.get(key);
+  };
+  app.underTargetValue = (key, suggested) => customTargets.get(key) ?? suggested;
+  ui.onChange(event => {
+    const input = event.target;
+    if (!input.matches?.('[data-under-target]')) return;
+    customTargets.set(input.dataset.underTarget, input.value);
+    redraw();
+  });
+
+  const exclusionKey = 'mineManualExcludedUids';
+  const reservedTeamKey = 'mineManualReservedTeam';
+  const asReservedTeams = value => (Array.isArray(value) ? value : value ? [value] : [])
+    .filter(team => Array.isArray(team?.uids) && team.uids.length === 3)
+    .map(team => team.id ? team : {...team,id:'legacy'});
+  app.reservedUnderTeams = () => asReservedTeams(store.get(reservedTeamKey));
+  const readExcluded = () => new Set([
+    ...arr(store.get(exclusionKey)),
+    ...app.reservedUnderTeams().flatMap(team => team.uids),
+  ].filter(uid => typeof uid === 'string'));
+  app.excludedUnderCount = () => readExcluded().size;
+
+  app.emptyUnderBays = (s, now) => {
+    const busy = new Set(arr(s.under?.slots).map(slot => +slot.bay || 0));
+    const themes = arr(PCC.data.under?.themes);
+    const { slotsMax } = PCC.underground.quota(s, now);
+    return Array.from({ length: slotsMax }, (_, bay) => ({
+      bay, theme: themes.find(theme => theme.key === s.under?.next?.[bay]),
+    })).filter(item => !busy.has(item.bay) && item.theme);
+  };
+
+  ui.onChange(event => {
+    const picker = event.target.closest('[data-under-reserved-theme]');
+    if (!picker || app.underApplying) return;
+    const teams = app.reservedUnderTeams();
+    const id = picker.dataset.underReservedTheme;
+    if (!teams.some(team => team.id === id)) return;
+    store.set(reservedTeamKey, teams.map(team => team.id === id ? {...team,theme:picker.value} : team));
+    redraw();
+  });
+
+  function reserveUnderTeam(d) {
+    if (app.underApplying || app.predSearch?.running) return;
+    const search = app.underSearchResult(+d.runn, d.theme, +d.from, +d.target);
+    const out = search?.out;
+    const uids = arr(out?.team);
+    if (!out?.best || search.running || search.error || uids.length !== 3 ||
+        new Set(uids).size !== 3 || uids.some(uid => readExcluded().has(uid))) return;
+    const teams = app.reservedUnderTeams();
+    const roster = new Map(arr(app.save?.mons).map(mon => [mon.uid, mon]));
+    const entry = {id:crypto.randomUUID(),uids,
+      names:uids.map(uid => PCC.dex.name(roster.get(uid)?.id) || uid),
+      start:out.best.from || search.from, theme:search.theme, runN:search.runN,
+      floors:out.best.floors, geodes:out.best.loot?.geodes};
+    store.set(reservedTeamKey, [...teams,entry]);
+    invalidatePredSearch();
+    ui.render(true);
+  }
+
+  async function loadReservationPool() {
+    const report = await requestHost('pcc-host:reports-request',{day:''});
+    if (!Array.isArray(report?.availableMons)) throw Error(report?.error || '暂时无法读取可派遣精灵');
+    const excluded = readExcluded();
+    return report.availableMons.filter(mon => mon.uid && !excluded.has(mon.uid));
+  }
+
+  function ensureReservationEditor() {
+    const save = app.save;
+    if (!save) return;
+    const account=JSON.stringify([save.trainer?.id,save.trainer?.since]);
+    if (app.underReservationDraft?.account === account) return;
+    const starts = PCC.underground.quota(save,PCC.now()).starts;
+    app.underReservationDraft = {account,uids:['','',''],runN:PCC.underground.nextRunIndex(save),
+      theme:arr(PCC.data.under?.themes)[0]?.key || '',start:starts[0],pool:[]};
+    void refreshReservationEditor();
+  }
+
+  async function refreshReservationEditor() {
+    const draft=app.underReservationDraft;
+    if (!draft || draft.loading) return;
+    draft.loading=true;
+    try { draft.pool = await loadReservationPool(); draft.error=''; }
+    catch (error) { draft.error = error.message; }
+    finally { draft.loading = false; if (app.underReservationDraft === draft) redraw(); }
+  }
+
+  ui.onChange(event => {
+    const input = event.target.closest('[data-reservation-field]');
+    const draft = app.underReservationDraft;
+    if (!input || !draft) return;
+    const field = input.dataset.reservationField;
+    if (/^[0-2]$/.test(field)) draft.uids[Number(field)] = input.value;
+    else if (['runN','theme','start'].includes(field)) draft[field] = input.value;
+  });
+
+  async function saveManualReservation(_,button) {
+    const draft = app.underReservationDraft;
+    if (!draft || draft.loading || app.underApplying || app.predSearch?.running) return;
+    const form = button.closest('.up-reserve-editor');
+    const value = field => form.querySelector('[data-reservation-field="'+field+'"]').value;
+    const uids = ['0','1','2'].map(value);
+    const rawRun = value('runN');
+    const runN = Number(rawRun), start = Number(value('start')), theme = value('theme');
+    if (uids.some(uid => !uid) || new Set(uids).size !== 3 || !rawRun || !Number.isSafeInteger(runN) || runN < 0 ||
+        !PCC.underground.quota(app.save,PCC.now()).starts.includes(start) ||
+        !arr(PCC.data.under?.themes).some(item => item.key === theme)) {
+      draft.error = '请选三只不同的精灵，并填写有效的趟次、主题和起始层。';
+      redraw();
+      return;
+    }
+    draft.loading = true;
+    button.disabled = true;
+    try {
+      const pool = await loadReservationPool();
+      if (app.underReservationDraft !== draft) return;
+      draft.pool = pool;
+      const byUid = new Map(pool.map(mon => [mon.uid,mon]));
+      if (uids.some(uid => !byUid.has(uid))) throw Error('所选精灵的派遣状态已变化，请重新选择。');
+      const entry = {id:crypto.randomUUID(),uids,names:uids.map(uid => byUid.get(uid).name),runN,start,theme};
+      store.set(reservedTeamKey,[...app.reservedUnderTeams(),entry]);
+      draft.uids=['','',''];
+      draft.runN=runN+1;
+      draft.pool=pool.filter(mon=>!uids.includes(mon.uid));
+      draft.error='';
+      invalidatePredSearch();
+    } catch (error) { draft.error = error.message; }
+    finally { draft.loading = false; redraw(); }
+  }
+
+  function applyReservedUnderTeam({id}) {
+    const team = app.reservedUnderTeams().find(item => item.id === id);
+    const s = app.save;
+    if (app.underApplying || app.predSearch?.running || !s || team?.uids?.length !== 3) return;
+    const now = PCC.now();
+    const bays = app.emptyUnderBays(s, now);
+    const themeKey = team.theme;
+    if (!themeKey) return setSearchMessage('请先选择要应用的主题。');
+    const slot = bays.find(item => item.theme.key === themeKey);
+    if (!slot) return setSearchMessage('所选主题当前没有空闲栏位。');
+    const { bay, theme } = slot;
+    if (!PCC.underground.quota(s, now).starts.includes(team.start)) {
+      return setSearchMessage('当前未解锁这支队伍的出发层。');
+    }
+    app.underApplying = 'reserved';
+    app.underApplyingTeam = id;
+    app.searchMessage = '';
+    ui.render(true);
+    root.parent.postMessage({
+      type: 'pcc-host:apply', bay, theme: theme.key, start: team.start,
+      uids: team.uids, runN: PCC.underground.nextRunIndex(s),
+    }, '*');
+  }
+
+  function invalidatePredSearch() {
+    predSearches.clear();
+    if(app.predSearch?.running){
+      predSearchGen++;
+      void engine.call('cancel',{tag:'pred-exact'}).catch(()=>{});
+    }
+    app.predSearch=null;
+    app.searchMessage='';
+  }
+
+  function setSearchMessage(message) {
+    app.searchMessage = message;
+    ui.render(true);
+  }
+
+  function applyUnderTeam(runN, theme, from, target, start, uids) {
+    if (app.underApplying || app.predSearch?.running) return;
+    if (!app.save || runN !== PCC.underground.nextRunIndex(app.save)) {
+      return setSearchMessage('请等到 #' + runN + ' 成为下一趟再应用。');
+    }
+    const search = app.underSearchResult(runN, theme, from, target);
+    const team = search?.out?.team;
+    if (!search?.out?.best || search.error || (search.out.best.from || search.from) !== start ||
+        uids.length !== 3 || !team || !uids.every((uid,index) => uid === team[index])) {
+      return setSearchMessage('配队已失效，请重新搜队。');
+    }
+    const excluded = readExcluded();
+    if (uids.some(uid => excluded.has(uid))) {
+      return setSearchMessage('这支队伍包含已保留的宝可梦，请重新搜队。');
+    }
+    const matrix = PCC.underground.nextMatrix(app.save, PCC.now(), { offset: 0, to: start });
+    const bay = matrix.bayThemes?.find(item => item.theme.key === theme)?.bay;
+    if (!Number.isInteger(bay)) return setSearchMessage('该主题当前没有空闲栏位。');
+    app.underApplying = 'search';
+    applyingSearch = search;
+    app.searchMessage = '';
+    search.applying = true;
+    ui.render(true);
+    window.parent.postMessage({ type: 'pcc-host:apply', bay, start, uids, runN, theme }, '*');
+  }
+  async function predExactSearch(themeKey, from, runN, goal) {
+    const s = app.save;
+    if (!s || !engine.supported || app.underApplying || app.predSearch?.running) return;
+    app.searchMessage = '';
+    const exclude = [...readExcluded()];
+    const g = goal === 'reward' ? 'reward' : 'floors';
+    const f0 = Math.max(1, Math.floor(+from || 1));
+    const n = Number.isInteger(+runN) && +runN >= 0 ? Math.floor(+runN) : PCC.underground.nextRunIndex(s);
+    const targetInput = ui.shadow.querySelector('[data-under-target]');
+    if (targetInput && !targetInput.reportValidity()) return;
+    const customTargetFloor = Number(targetInput?.value || 0);
+    const budget = Math.max(12, Math.min(36, store.settings.simRuns || 20));
+    const gen = ++predSearchGen;
+    const key = searchKey(n, themeKey, f0, customTargetFloor);
+    const st = app.predSearch = { key, running: true, theme: themeKey, from: f0, runN: n, goal: g, customTargetFloor, used: 0, budget: budget + 1, out: null, error: '' };
+    redraw();
+    try {
+      await Promise.resolve(engine.call('cancel', { tag: 'pred-exact' })).catch(() => {});
+      await engine.ensure();
+      await engine.sync();
+      if (gen !== predSearchGen) return;
+      const pending = PCC.underground.pendingCounters(s, PCC.now());
+      const ownedShinyIds = Array.from(new Set(PCC.world(s).ownedMons().filter((m) => m.shiny).map((m) => m.id)));
+      const pool = PCC.preselect ? PCC.preselect.underPool(themeKey, s) : [];
+      const out = await engine.call('underExactSearch', {
+        theme: themeKey, from: f0, starts: [f0], runN: n, exclude, pool, budget, goal: g,
+        customTargetFloor,
+        fossilBase: pending.fossilBaseAfter, ownedShinyIds, tag: 'pred-exact',
+        reviewCount: 0, poolCount: PCC.floorReview.workers(),
+      }, (p) => {
+        if (gen === predSearchGen && p?.review) { st.review = p.review; st.reviewTotal = p.reviewTotal; redraw(); }
+        if (gen === predSearchGen && p && p.used != null) { st.used = p.used; redraw(); }
+      });
+      if (gen !== predSearchGen) return;
+      st.out = out;
+      st.used = out.used || st.used;
+      if (out.cancelled) st.error = '已取消精确搜队';
+      else if (out.why && !out.best) st.error = out.why;
+      if (!st.error && out.best) predSearches.set(key, st);
+    } catch (err) {
+      if (gen !== predSearchGen) return;
+      st.error = err.message || String(err);
+    } finally {
+      if (gen === predSearchGen) { st.running = false; redraw(); }
+    }
+  }
+
+  Object.assign(ui.actions, {
+    'under-reserve-save': saveManualReservation,
+    'under-reserve-pick': ({slot,uid}) => {
+      const draft = app.underReservationDraft, index = Number(slot);
+      if (!draft || draft.loading || !Number.isInteger(index) || index<0 || index>2 ||
+          !draft.pool.some(mon=>mon.uid===uid) || draft.uids.some((value,i)=>value===uid && i!==index)) return;
+      draft.uids[index]=uid;
+      redraw();
+      ui.shadow.querySelectorAll('.up-reserve-picker > summary')[index]?.focus({preventScroll:true});
+    },
+    'under-reserve-team': reserveUnderTeam,
+    'under-reserve-apply': applyReservedUnderTeam,
+    'under-reserve-cancel': ({id}) => {
+      if (app.underApplying) return;
+      store.set(reservedTeamKey,app.reservedUnderTeams().filter(team => team.id !== id));
+      invalidatePredSearch();
+      redraw();
+    },
+    'under-fold': ({key}) => {
+      const name = { dispatch: 'underDispatchOpen', team: 'underTeamOpen' }[key];
+      if (!name) return;
+      store.put(name, !store.settings[name]);
+      store.flush();
+      ui.render(true);
+      ui.shadow.querySelector('.under-fold-title[data-key="' + key + '"]')?.focus({ preventScroll: true });
+    },
+    'under-tab': () => {
+      store.put('underTab', 'pred');
+      ui.setTab('under', true);
+      updateBackBar();
+    },
+    'under-reset-tab': () => {
+      store.put('underTab', 'pred');
+      ui.setTab('under', true);
+      updateBackBar();
+    },
+    'under-pred-search': (d) => predExactSearch(d.theme, +d.from, +d.runn, d.goal),
+    'under-pred-apply': (d) => applyUnderTeam(+d.runn, d.theme, +d.route, +d.target, +d.from, String(d.uids || '').split(',').filter(Boolean)),
+    'under-return-time': () => {
+      store.set('spiderMineReturnEta', store.get('spiderMineReturnEta', false) !== true);
+      ui.render(true);
+    },
+    'under-pred-search-cancel': () => {
+      predSearchGen++;
+      Promise.resolve(engine.call('cancel', { tag: 'pred-exact' })).catch(() => {});
+      if (app.predSearch) { app.predSearch.running = false; app.predSearch.error = '已取消精确搜队'; }
+      ui.render(true);
+    },
+    'under-pred-pick': (d) => { store.putMany({ underPredTheme: d.theme || '', underPredFrom: +d.from || 0 }); ui.render(true); },
+    'under-pred-offset': (d) => { store.put('underPredOffset', Math.max(0, Math.min(11, +d.offset || 0))); ui.render(true); },
+    'under-pred-count': (d) => {
+      const n = [3, 5, 10].includes(+d.n) ? +d.n : 5;
+      const curOff = Math.floor(+store.settings.underPredOffset || 0);
+      store.putMany({ underPredCount: n, underPredOffset: Math.min(curOff, n - 1) });
+      store.flush();
+      ui.render(true);
+    },
+    'under-pred-to': (d) => { store.put('underPredTo', Math.max(1, +d.to || 0)); ui.render(true); },
+    'under-pred-from': (d) => { store.put('underPredFrom', +d.from || 0); ui.render(true); },
+    'under-pred-theme': (d) => { store.put('underPredTheme', d.theme || ''); ui.render(true); },
+    'under-pred-all': () => { store.put('underPredAll', !store.settings.underPredAll); ui.render(true); },
+    'under-pred-low': () => { store.put('underPredLowValue', !store.settings.underPredLowValue); ui.render(true); },
+    'under-pred-tab': (d) => { store.put('underPredTab', d.tab || 'drops'); ui.render(true); },
+    'under-pred-hi': () => { store.put('underPredOnlyHi', !store.settings.underPredOnlyHi); ui.render(true); },
+    'preset-open': (d) => { PCC.presets.edit = { kind: d.kind, key: d.key, slot: d.kind === 'under' ? (+d.slot || 0) : 0, back: 'under' }; ui.setTab('preset'); updateBackBar(); },
+    'preset-slot': (d) => { const e = PCC.presets.edit; if (e && e.kind === 'under') { e.slot = +d.slot || 0; ui.render(true); } },
+    'preset-toggle': (d) => { PCC.presets.toggle(d.uid); ui.render(true); },
+    'preset-clear': () => { const e = PCC.presets.edit; if (e) PCC.presets.set(e.kind, e.key, [], e.slot || 0); },
+    goto: (d) => {
+      const target = d.tab || 'under';
+      if (target === 'under') store.put('underTab', 'pred');
+      ui.setTab(target, true);
+      updateBackBar();
+    },
+    'data-sync': () => { void syncData(); },
+    'host-back': () => {
+      store.put('underTab', 'pred');
+      ui.setTab('under', true);
+      updateBackBar();
+    },
+  });
+
+  function updateRefScript(id, url) {
+    let el = doc.getElementById(id);
+    if (!url) { if (el) el.remove(); return; }
+    if (!el) {
+      el = doc.createElement('script');
+      el.type = 'text/plain';
+      el.id = id;
+      doc.head.appendChild(el);
+    }
+    if (el.src !== url) el.src = url;
+  }
+
+  let backBar = null;
+  function updateBackBar() {
+    if (!backBar) return;
+    backBar.hidden = ui.tab === 'under';
+  }
+
+  function applyEmbeddedChrome() {
+    if (!ui.shadow) return;
+    const style = doc.createElement('style');
+    style.textContent = `
+      .root {
+        position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+        --bg: transparent !important;
+        --bg2: rgba(255, 255, 255, 0.56) !important;
+        --card: rgba(255, 255, 255, 0.68) !important;
+        --card2: rgba(255, 255, 255, 0.72) !important;
+        --surface: rgba(255, 255, 255, 0.72) !important;
+        --line: rgba(0, 0, 0, 0.09) !important;
+        --border: rgba(0, 0, 0, 0.09) !important;
+        --fg: #1f2937 !important;
+        --text: #1f2937 !important;
+        --dim: #55606e !important;
+        --muted: #55606e !important;
+        --accent: #1d6947 !important;
+        --ok: #1d6947 !important;
+        --gold: #b45309 !important;
+        --accent-bg: rgba(29, 105, 71, 0.12) !important;
+        --accent-soft: rgba(29, 105, 71, 0.12) !important;
+      }
+      .launcher, .restore, .panel > .head, .screen > .base { display: none !important; }
+      .panel::before, .panel::after, .screen::before, .screen::after, .display::before, .display::after {
+        display: none !important;
+        content: none !important;
+      }
+      .panel {
+        position: fixed !important; inset: 0 !important; width: 100% !important; height: 100% !important;
+        max-width: none !important; max-height: none !important; border-radius: 0 !important;
+        box-shadow: none !important; padding: 0 !important; background: transparent !important;
+        display: flex !important; flex-direction: column !important; opacity: 1 !important;
+        transform: none !important; pointer-events: auto !important; border: none !important;
+      }
+      .screen {
+        flex: 1 1 auto !important; min-height: 0 !important; height: 100% !important;
+        padding: 0 !important; border-radius: 0 !important; background: transparent !important;
+        box-shadow: none !important; display: flex !important; flex-direction: column !important;
+      }
+      .display {
+        flex: 1 1 auto !important; min-height: 0 !important; height: 100% !important;
+        border-radius: 0 !important; background: transparent !important;
+        display: flex !important; flex-direction: column !important;
+      }
+      .body {
+        flex: 1 1 auto !important; min-height: 0 !important; overflow-y: auto !important;
+        background: transparent !important; padding: 2px 2px 10px !important;
+      }
+      /* 隐藏原「探险 / 本地预测 / 晶洞」内层切换条，只保留本地预测 */
+      .body > .seg { display: none !important; }
+      /* 精简本地预测冗余提示、快捷层数按钮及卡片底部碎片/最后大奖行 */
+      .body > .card > .note:first-child { display: none !important; }
+      .up-bar .up-presets { display: none !important; }
+      .up-sc .up-sc-f { display: none !important; }
+      .root {
+        --mine-rim: #f3f3f3a3; --mine-well: #78787813; --mine-ink: #202020; --mine-muted: #454545;
+        font: 13px/1.5 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",sans-serif;
+      }
+      .under-fold {
+        margin: 7px 0; padding: 7px 8px; border: 1px solid var(--mine-rim); border-radius: 11px;
+        overflow: hidden; background: var(--mine-well);
+      }
+      .under-fold-content { padding: 6px 0 0; }
+      .under-fold-content > .card { margin: 0 !important; padding: 0 !important;
+        background: transparent !important; border: 0 !important; border-radius: 0 !important; }
+
+      .under-fold [hidden] { display: none !important; }
+      .under-fold .card > .note:first-child { display: none !important; }
+      .under-fold-title {
+        display: flex; align-items: center; gap: 6px; width: 100%; min-height: 0 !important;
+        padding: 0; border: 0 !important; border-radius: 0; background: transparent !important;
+        box-shadow: none !important; color: var(--mine-ink);
+        font-family: inherit; font-size: 13.5px; font-weight: 700; line-height: 1.5;
+        text-align: left; cursor: pointer;
+      }
+      .under-fold-title span { display: none; }
+      .under-fold-title::before { content: '▸'; color: var(--mine-muted); margin-right: 4px; }
+      .under-fold-title[aria-expanded="true"]::before { transform: rotate(90deg); }
+      .under-fold-title:focus-visible { outline-offset: 2px; }
+      .up-top-meta {
+        display: flex !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        flex-wrap: wrap !important;
+        gap: 4px 8px !important;
+        margin: 0 0 6px !important;
+        padding: 5px 8px !important;
+        border: 1px solid #00000014 !important;
+        border-radius: 8px !important;
+        background: #ffffffa6 !important;
+        color: #334155 !important;
+      }
+      .up-top-meta:has(.under-dispatch-tools) { flex-wrap: nowrap !important; }
+      .under-dispatch-status { min-width: 0; font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+      .under-dispatch-tools { flex-shrink: 0; }
+      .under-dispatch-tools {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        margin-inline-start: auto;
+        white-space: nowrap;
+      }
+      .up-rcnt {
+        display: inline-flex;
+        align-items: center;
+        gap: 3px;
+        margin-left: auto;
+        font-size: 11px;
+        font-weight: 700;
+        color: #475569;
+        white-space: nowrap;
+      }
+      .up-rcnt-btn {
+        min-width: 24px;
+        padding: 1px 6px !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(0, 0, 0, 0.14) !important;
+        background: rgba(255, 255, 255, 0.85) !important;
+        color: #334155 !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+        line-height: 1.35 !important;
+        cursor: pointer !important;
+      }
+      .up-rcnt-btn.on {
+        background: #1d6947 !important;
+        border-color: #18583b !important;
+        color: #fff !important;
+      }
+      .card {
+        background: rgba(255, 255, 255, 0.52) !important;
+        border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        border-radius: 10px !important;
+        box-shadow: none !important;
+        padding: 8px !important;
+      }
+      .note, .guide-tip {
+        background: rgba(255, 255, 255, 0.66) !important;
+        border: 1px solid rgba(0, 0, 0, 0.08) !important;
+        border-radius: 8px !important;
+        color: #334155 !important;
+        font-size: 11.5px !important;
+        padding: 6px 9px !important;
+        box-shadow: none !important;
+      }
+      /* 第几趟改为旧版同款横条列表（一行一趟） */
+      .up-radar {
+        display: flex !important;
+        flex-direction: column !important;
+        gap: 3px !important;
+        margin: 6px 0 8px !important;
+      }
+      .up-rt {
+        display: flex !important;
+        flex-direction: row !important;
+        align-items: center !important;
+        justify-content: space-between !important;
+        gap: 8px !important;
+        padding: 4px 9px !important;
+        border-radius: 6px !important;
+        border: 1px solid rgba(0, 0, 0, 0.07) !important;
+        background: rgba(255, 255, 255, 0.64) !important;
+        box-shadow: none !important;
+        width: 100% !important;
+        box-sizing: border-box !important;
+      }
+      .up-rt.has-sup {
+        background: linear-gradient(90deg, rgba(254, 243, 199, 0.62), rgba(253, 230, 138, 0.25)) !important;
+        border-color: rgba(245, 158, 11, 0.4) !important;
+      }
+      .up-rt .rb.up-rb-tags {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 6px !important;
+      }
+      .up-rt:hover {
+        background: rgba(255, 255, 255, 0.88) !important;
+        border-color: rgba(29, 105, 71, 0.45) !important;
+      }
+      .up-rt.on {
+        border-color: #1d6947 !important;
+        background: rgba(29, 105, 71, 0.13) !important;
+        box-shadow: inset 3px 0 0 #1d6947 !important;
+      }
+      .up-rt .rt-h {
+        display: inline-flex !important;
+        align-items: baseline !important;
+        justify-content: flex-start !important;
+        gap: 6px !important;
+      }
+      .up-rt b { font-size: 11.5px !important; color: #1f2937 !important; }
+      .up-rt .rn { font-size: 10.5px !important; color: #64748b !important; }
+      .up-rt .up-today-attempt {
+        flex-shrink: 0;
+        padding: 1px 5px;
+        border: 1px solid rgba(100, 116, 139, .2);
+        border-radius: 999px;
+        background: rgba(255, 255, 255, .55);
+        color: #495863;
+        font-size: 10px;
+        font-weight: 600;
+        white-space: nowrap;
+      }
+      .up-rt .rb {
+        margin-left: auto !important;
+        background: transparent !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+      }
+      .up-rt .rb.hot {
+        background: linear-gradient(90deg, #ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6) !important;
+        -webkit-background-clip: text !important;
+        background-clip: text !important;
+        color: transparent !important;
+      }
+      .up-rt .rb.gold { color: #b45309 !important; }
+      .up-rt .rb.ok { color: #1d6947 !important; }
+      .up-reserve-result{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+      .up-reserve-result>.pks.mini{min-width:0;flex:0 1 246px;grid-template-columns:repeat(3,minmax(0,1fr))}
+      .up-reserve-controls{display:inline-flex;align-items:center;gap:6px}
+      .up-reserve-target{white-space:nowrap;font-size:11px;color:#495863}
+      .up-reserve-result button,.up-reserved-team button{white-space:nowrap}
+      .up-reserved-section{margin-top:8px}
+      .up-reserved-section h3{margin:0 0 6px}
+      .up-reserve-editor input[type=number]{width:48px;height:24px;box-sizing:border-box}
+      .up-reserve-editor input,.up-reserve-editor .up-reserve-picks select{padding:2px 5px;min-height:24px;font-size:11px}
+      .up-reserve-picks{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+      .up-reserve-picker{position:relative}
+      .up-reserve-menu{position:fixed;z-index:1000;inset:auto;margin:0;box-sizing:border-box;width:min(210px,calc(100vw - 12px));padding:6px;border:1px solid #cbd5cf;border-radius:8px;background:#fff;box-shadow:0 4px 13px #0002;color:#22332d}
+      .up-reserve-menu input{width:100%;box-sizing:border-box}
+      .up-reserve-options{display:grid;gap:3px;max-height:var(--reserve-options-height,130px);overflow:auto;margin-top:4px}
+      .up-reserve-options button{text-align:left}
+      .up-reserve-options button[hidden],.up-reserve-menu [hidden]{display:none}
+      .up-reserve-editor label{white-space:nowrap;font-size:11px}
+      .up-reserve-editor p{flex-basis:100%;margin:0}
+      .up-reserved-team{display:flex;flex-wrap:wrap;align-items:center;gap:5px;margin-top:7px;padding:3px 5px;
+        border:1px solid rgba(255,255,255,.7);border-radius:8px;background:rgba(255,255,255,.25);font-size:12px}
+      .up-reserved-team b,.up-reserved-team small{white-space:nowrap}
+      .up-reserved-team small{color:#495863}
+      .up-reserved-team>span{flex:1 1 130px;min-width:0;overflow-wrap:anywhere}
+      .up-reserved-team .btn,.up-reserved-team select{padding:2px 5px;min-height:24px;font-size:11px}
+      .up-reserved-team select{max-width:32%;min-width:0}
+      /* 起步层卡片：干净毛玻璃 + 去花哨色块，保留清晰文字色 */
+      .up-sgrid {
+        display: grid !important;
+        grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+        gap: 5px !important;
+        margin: 6px 0 8px !important;
+      }
+      .up-sc {
+        padding: 6px 8px !important;
+        border-radius: 8px !important;
+        border: 1px solid rgba(0, 0, 0, 0.09) !important;
+        background: rgba(255, 255, 255, 0.72) !important;
+        box-shadow: none !important;
+        gap: 3px !important;
+      }
+      .up-sc.best {
+        background: rgba(254, 249, 231, 0.72) !important;
+        border-color: rgba(217, 119, 6, 0.35) !important;
+      }
+      .up-sc.on {
+        border-color: #1d6947 !important;
+        background: rgba(29, 105, 71, 0.11) !important;
+        box-shadow: 0 0 0 1px rgba(29, 105, 71, 0.25) !important;
+      }
+      .up-sc-h b { font-size: 12px !important; color: #1f2937 !important; }
+      .up-sc-b, .up-geodes { gap: 6px !important; }
+      .up-g {
+        background: transparent !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        border-radius: 0 !important;
+        font-size: 11px !important;
+        font-weight: 700 !important;
+      }
+      .up-g4 {
+        background: linear-gradient(90deg, #ef4444, #f59e0b, #10b981, #3b82f6, #8b5cf6) !important;
+        -webkit-background-clip: text !important;
+        background-clip: text !important;
+        color: transparent !important;
+      }
+      .up-g3 { color: #b45309 !important; }
+      .up-g2 { color: #7c3aed !important; }
+      .up-g1 { color: #2563eb !important; }
+      .up-g0 { color: #64748b !important; font-weight: 600 !important; }
+      .up-g-candy { color: #0d9488 !important; }
+      .tag, .chip, .pill {
+        background: rgba(0, 0, 0, 0.06) !important;
+        color: #334155 !important;
+        border: none !important;
+        box-shadow: none !important;
+      }
+      .up-pre, .up-th, .btn {
+        background: rgba(255, 255, 255, 0.82) !important;
+        border: 1px solid rgba(0, 0, 0, 0.13) !important;
+        color: #1f2937 !important;
+      }
+      .btn.main, .seg button.on, .up-pre.on, .up-th.on {
+        background: #1d6947 !important;
+        border-color: #18583b !important;
+        color: #fff !important;
+      }
+      .up-auto-btn {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        padding: 3px 8px !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(0, 0, 0, 0.14) !important;
+        background: rgba(255, 255, 255, 0.85) !important;
+        color: #334155 !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        cursor: pointer !important;
+        line-height: 1.2 !important;
+      }
+      .up-auto-btn.on {
+        border-color: rgba(29, 105, 71, 0.45) !important;
+        background: rgba(29, 105, 71, 0.12) !important;
+        color: #166534 !important;
+      }
+      .up-auto-track {
+        position: relative;
+        display: inline-block;
+        width: 26px;
+        height: 14px;
+        border-radius: 999px;
+        background: #cbd5e1;
+        transition: background 0.15s;
+      }
+      .up-auto-btn.on .up-auto-track {
+        background: #1d6947;
+      }
+      .up-auto-knob {
+        position: absolute;
+        top: 2px;
+        left: 2px;
+        width: 10px;
+        height: 10px;
+        border-radius: 50%;
+        background: #fff;
+        transition: transform 0.15s;
+      }
+      .up-auto-btn.on .up-auto-knob {
+        transform: translateX(12px);
+      }
+      .up-auto-empty {
+        font-size: 11px;
+        color: #64748b;
+        font-weight: 600;
+      }
+      .up-drops-compact {
+        display: flex;
+        flex-direction: column;
+        gap: 4px;
+        padding: 4px 2px 2px;
+        font-size: 11.5px;
+        line-height: 1.45;
+        color: #334155;
+      }
+      .up-drop-line {
+        word-break: break-word;
+      }
+      .btn-has-tip {
+        position: relative !important;
+      }
+      .info-tip {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        font-size: 11px;
+        line-height: 1;
+        opacity: 0.76;
+        position: relative;
+      }
+      .btn-has-tip:hover .info-tip,
+      .btn-has-tip:focus-visible .info-tip {
+        opacity: 1;
+      }
+      .btn-has-tip:hover .info-tip::after,
+      .btn-has-tip:focus-visible .info-tip::after {
+        content: attr(data-tip);
+        position: absolute;
+        bottom: calc(100% + 7px);
+        left: 50%;
+        transform: translateX(-50%);
+        width: 210px;
+        max-width: 68vw;
+        padding: 6px 8px;
+        border-radius: 8px;
+        background: #262626f2;
+        color: #f5f5f5;
+        font-size: 11.5px;
+        font-weight: 400;
+        line-height: 1.4;
+        white-space: normal;
+        text-align: left;
+        box-shadow: 0 4px 12px #0004;
+        pointer-events: none;
+        z-index: 9999;
+      }
+      .btn-has-tip:hover .info-tip.tip-right::after,
+      .btn-has-tip:focus-visible .info-tip.tip-right::after {
+        left: auto;
+        right: -6px;
+        transform: none;
+      }
+      .up-target-wrap {
+        display: inline-flex !important;
+        align-items: center !important;
+        gap: 5px !important;
+        padding: 2px 7px !important;
+        border-radius: 999px !important;
+        border: 1px solid rgba(0, 0, 0, 0.14) !important;
+        background: rgba(255, 255, 255, 0.85) !important;
+        color: #334155 !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        line-height: 1.2 !important;
+      }
+      .up-target-num {
+        width: 46px !important;
+        padding: 1px 4px !important;
+        border-radius: 6px !important;
+        border: 1px solid rgba(0, 0, 0, 0.16) !important;
+        background: rgba(255, 255, 255, 0.92) !important;
+        color: #1f2937 !important;
+        font-size: 11.5px !important;
+        font-weight: 700 !important;
+        text-align: center !important;
+      }
+      .up-target-num:focus {
+        outline: none !important;
+        border-color: #1d6947 !important;
+      }
+      /* Match the calculation panel's neutral control colors and reward labels. */
+      .root .under-fold {
+        color: var(--mine-ink);
+      }
+      .root :is(.meta,.up-rcnt,.up-rt .rn,.up-auto-empty,.up-rt b,.up-sc-h b) {
+        color: var(--mine-muted) !important;
+      }
+      .root :is(.up-rcnt-btn,.up-pre,.up-th,.btn,.up-auto-btn,.up-target-wrap) {
+        background: linear-gradient(150deg,#ebebeb,#d0d0d0da) !important;
+        border-color: var(--mine-rim) !important;
+        color: var(--mine-ink) !important;
+      }
+      .root :is(.up-rcnt-btn.on,.up-pre.on,.up-th.on) {
+        background: #505050 !important; border-color: #454545 !important; color: #fff !important;
+      }
+      .root .up-sc, .root .up-detail, .root .up-top-meta {
+        background: #ffffff55 !important; color: var(--mine-ink) !important;
+        border-color: var(--mine-rim) !important;
+      }
+      .root :is(.up-rt.on,.up-sc.on) {
+        border-color: #858585 !important; background: #9a9a9a22 !important;
+        box-shadow: inset 2px 0 #696969 !important;
+      }
+      .root .up-g3 { color: #b87708 !important; }
+      .root .up-g2 { color: #7c3aed !important; }
+      .root .up-g1 { color: #2563eb !important; }
+      .root .up-g0 { color: var(--mine-muted) !important; }
+      .pcc-embed-back {
+        display: flex; align-items: center; gap: 6px; padding: 4px 2px 6px;
+        flex: none;
+      }
+      .pcc-embed-back[hidden] { display: none !important; }
+      .pcc-embed-back button {
+        padding: 4px 10px; border-radius: 8px; font: 700 12px/1.2 system-ui, sans-serif;
+        border: 1px solid rgba(15, 23, 42, 0.14);
+        background: rgba(255, 255, 255, 0.85); color: #1f2937; cursor: pointer;
+      }
+      .pcc-embed-back button:hover { background: #fff; }
+      /* ---- misaka版 v4.0：暗金主题覆盖 ---- */
+      .root {
+        --bg: transparent !important;
+        --bg2: rgba(27,33,42,.82) !important;
+        --card: rgba(27,33,42,.82) !important;
+        --card2: rgba(45,38,32,.92) !important;
+        --surface: rgba(27,33,42,.82) !important;
+        --line: rgba(230,184,63,.18) !important;
+        --border: rgba(230,184,63,.30) !important;
+        --fg: #f5ead8 !important; --text: #f5ead8 !important; --dim: #cfc2ae !important; --muted: #c9a978 !important;
+        --accent: #f2c653 !important; --ok: #7ed957 !important; --gold: #f4d267 !important;
+        --accent-bg: rgba(230,184,63,.14) !important; --accent-soft: rgba(230,184,63,.14) !important;
+        --mine-rim: rgba(230,184,63,.30) !important; --mine-well: rgba(0,0,0,.22) !important; --mine-ink: #f5ead8 !important; --mine-muted: #cfc2ae !important;
+      }
+      .root :is(.up-top-meta,.card,.note,.guide-tip,.up-rt,.up-sc,.up-detail,.up-auto-btn,.up-target-wrap,.up-reserved-team,.pcc-embed-back button,.up-reserve-menu) {
+        background: rgba(27,33,42,.78) !important; border-color: #51483d !important; color: #f5ead8 !important;
+      }
+      .root :is(.up-rt:hover,.up-rt.on,.up-sc.on) {
+        background: rgba(230,184,63,.14) !important; border-color: #e2b94d !important;
+        box-shadow: inset 3px 0 0 #d8a72f !important;
+      }
+      .root :is(.up-rt.has-sup,.up-sc.best) { background: rgba(230,184,63,.10) !important; border-color: #e2b94d !important; }
+      .root :is(.up-rt b,.up-sc-h b,.up-rt .rn,.up-drops-compact,.up-auto-empty,.up-reserve-target,.up-reserved-team small,.meta,.up-rcnt) { color: #f5ead8 !important; }
+      .root .up-g3 { color: #ffd27a !important; }
+      .root .up-g2 { color: #b8a6ff !important; }
+      .root .up-g1 { color: #8fc7ff !important; }
+      .root .up-g0 { color: #b79d7a !important; }
+      .root .up-g-candy { color: #7ed9c8 !important; }
+      .root :is(.up-rcnt-btn,.up-pre,.up-th,.btn,.up-auto-btn,.up-target-wrap) {
+        background: linear-gradient(145deg,rgba(48,40,34,.95),rgba(30,25,28,.95)) !important;
+        border-color: #6f5944 !important; color: #f6e9d4 !important;
+      }
+      .root :is(.btn.main,.seg button.on,.up-pre.on,.up-th.on,.up-rcnt-btn.on) {
+        background: linear-gradient(180deg,#d8a72f,#b98a22) !important; border-color: #f4d267 !important; color: #21170c !important;
+      }
+      .root :is(.up-target-num,.up-reserve-menu input,.up-reserve-editor input,.up-reserve-editor select) {
+        background: rgba(20,16,22,.62) !important; border-color: #51483d !important; color: #f5ead8 !important;
+      }
+      .root .under-fold-title { color: #fff4d2 !important; }
+      .root .up-auto-btn.on { background: rgba(230,184,63,.16) !important; border-color: #e2b94d !important; color: #f4d267 !important; }
+      .root .up-reserve-menu { background: #1b1722 !important; color: #f5ead8 !important; border-color: #6f5944 !important; }
+      .root :is(.tag,.chip,.pill){ background: rgba(230,184,63,.12) !important; color: #f4d267 !important; }
+      .root :is(.up-rt .up-today-attempt){ background: rgba(230,184,63,.12) !important; color: #f4d267 !important; border-color: #6f5944 !important; }
+      /* 地下通道内嵌的旧版/新版共享组件（mine-shared.css） */
+      .root .mine-manual-shared {
+        --glass-rim: rgba(230,184,63,.30) !important; --glass-line: rgba(230,184,63,.18) !important;
+        --glass-well: rgba(0,0,0,.22) !important; --glass-inset: rgba(255,255,255,.06) !important;
+        --ink: #f5ead8 !important; --muted: #cfc2ae !important;
+        --glass-top: rgba(34,30,39,.92) !important; --glass-bottom: rgba(22,19,27,.9) !important;
+        color: #f5ead8 !important;
+      }
+      .root .mine-manual-shared.casino-block, .root .mine-manual-shared.mine-integrated-schedule,
+      .root .mine-manual-shared :is(.casino-block,.mine-integrated-schedule,.mine-row,.mine-history,.mine-plan-tab) {
+        background: rgba(27,33,42,.78) !important; border-color: #51483d !important; color: #f5ead8 !important;
+      }
+      .root .mine-manual-shared button {
+        background: linear-gradient(145deg,rgba(48,40,34,.95),rgba(30,25,28,.95)) !important;
+        color: #f6e9d4 !important; border-color: #6f5944 !important;
+      }
+      .root .mine-manual-shared button[aria-pressed="true"], .root .mine-manual-shared button.mine-apply-btn,
+      .root .mine-plan-tabs button[aria-pressed="true"] {
+        background: linear-gradient(180deg,#d8a72f,#b98a22) !important; color: #21170c !important; border-color: #f4d267 !important;
+      }
+      .root .mine-manual-shared p, .root .mine-manual-shared small, .root .mine-manual-shared span { color: inherit; }
+      .root .mine-manual-shared :is(input,select,textarea) {
+        background: rgba(20,16,22,.62) !important; color: #f5ead8 !important; border-color: #51483d !important;
+      }
+      .root .mine-plan-tabs { background: rgba(0,0,0,.22) !important; }
+    `;
+    ui.shadow.appendChild(style);
+    const sharedStyle=doc.createElement('link');
+    sharedStyle.rel='stylesheet';
+    sharedStyle.href=chrome.runtime.getURL('mine-shared.css');
+    ui.shadow.appendChild(sharedStyle);
+    const display = ui.shadow.querySelector('.display');
+    if (display) {
+      backBar = doc.createElement('div');
+      backBar.className = 'pcc-embed-back';
+      backBar.hidden = true;
+      backBar.innerHTML = '<button type="button" data-act="host-back">‹ 返回本地预测</button>';
+      display.prepend(backBar);
+    }
+  }
+
+  let mounted = false;
+  let reports, calculation;
+  let requestSeq=0;
+  const requests=new Map();
+  function requestHost(type, payload) {
+    return new Promise(resolve => {
+      const id=++requestSeq;
+      const deadline=setTimeout(()=>{
+        requests.delete(id);
+        resolve({error:'未能连接地下通道。'});
+      },4000);
+      requests.set(id,data=>{clearTimeout(deadline);requests.delete(id);resolve(data);});
+      window.parent.postMessage({type,id,...payload},'*');
+    });
+  }
+
+  let dayPlanner;
+  function mountIntegratedMine(){
+    const body=ui.shadow.querySelector('.body');
+    if(!body)return;
+    const schedule=doc.createElement('section');
+    schedule.className='casino-block mine-manual-shared mine-integrated-schedule';
+    const title=doc.createElement('h3');
+    title.textContent='栏位排班计划';
+    const calc=doc.getElementById('mine-integrated-calculation-template').content.firstElementChild.cloneNode(true);
+    const auto=doc.createElement('div');
+    auto.className='mine-manual-schedule';
+    const exclusions=doc.createElement('div');
+    exclusions.className='mine-manual-shared';
+    const heading=doc.createElement('div');
+    heading.className='mine-plan-heading';
+    const warning=doc.createElement('span');
+    warning.className='mine-plans-warn';
+    warning.textContent='【重点】必须按顺序出发，结果才准确';
+    heading.append(title,warning);
+    const day=doc.createElement('div');
+    dayPlanner=window.SpiderMineDayPlan.mount(day,{
+      fetchSources:(appUrl,langUrl)=>engine.fetchDayPlanSources(appUrl,langUrl),
+      apply(node,day){
+        if(app.underApplying || app.predSearch?.running)return false;
+        app.underApplying='day';
+        const {bay,from:start,uids,runN,theme}=node;
+        window.parent.postMessage({type:'pcc-host:apply',bay,start,uids,runN,theme,day},'*');
+        return true;
+      }
+    });
+    schedule.append(heading,calc,auto,day);
+
+    const reportMount=doc.createElement('div');
+    const fossilMount=doc.createElement('div');
+    reportMount.className=fossilMount.className='mine-manual-shared';
+    const putSections=()=>{
+      if(ui.tab!=='under'){
+        for(const section of [schedule,reportMount,fossilMount])section.remove();
+        auto.replaceChildren();
+        return;
+      }
+      const dispatch=body.querySelector('#under-fold-dispatch')?.parentElement;
+      const team=body.querySelector(':scope > .under-fold > #under-fold-team');
+      if(team){
+        team.parentElement.remove();
+        team.hidden=false;
+        auto.replaceChildren(team);
+      }
+      else if(!dispatch)auto.replaceChildren();
+      if(schedule.parentNode!==body){
+        if(dispatch)dispatch.after(schedule);
+        else body.append(schedule);
+      }
+      const reserved=body.querySelector('.up-reserved-section');
+      if(reserved&&exclusions.parentNode!==reserved)reserved.append(exclusions);
+      if(reportMount.parentNode!==body)body.append(reportMount,fossilMount);
+    };
+    ui.afterBodyRender=putSections;
+    putSections();
+    calculation=window.SpiderMineCalculation.setup((type,data)=>
+      requestHost('pcc-host:calc-request',{request:{type,...data}}),calc,fossilMount,auto,day);
+    reports=window.SpiderMineCalculation.setupReports((_,options)=>
+      requestHost('pcc-host:reports-request',{day:options?.day||''}),reportMount,
+      ()=>app.predSearch?.running||app.underApplying,exclusions);
+  }
+  async function boot() {
+    await store.ready;
+    store.settings.underTab = 'pred';
+    store.settings.theme = 'light';
+    store.settings.open = true;
+    app.history = arr(store.get('history'));
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if(area!=='local'||!mounted)return;
+      const changedTeams=changes[reservedTeamKey];
+      const uids=value=>JSON.stringify(asReservedTeams(value).flatMap(team=>team.uids).sort());
+      if(changes[exclusionKey] || (changedTeams && uids(changedTeams.oldValue)!==uids(changedTeams.newValue))){
+        void refreshReservationEditor();
+        invalidatePredSearch();
+        redraw();
+      }
+      if(changes.spiderMineReturnEta)redraw();
+    });
+    ui.mount();
+    ui.shadow.addEventListener('input',event => {
+      const input = event.target;
+      if (!input.matches?.('[data-reservation-query]')) return;
+      const menu = input.closest('.up-reserve-menu');
+      const query = input.value.trim().toLowerCase();
+      let matches = 0;
+      for (const option of menu.querySelectorAll('[data-reservation-search]')) {
+        option.hidden = !option.dataset.reservationSearch.includes(query);
+        if (!option.hidden) matches++;
+      }
+      menu.querySelector('[data-reservation-empty]').hidden = matches !== 0;
+    });
+    const closeReservationPicker = picker => {
+      picker.open=false;
+      const menu=picker.querySelector('.up-reserve-menu');
+      if (menu?.matches(':popover-open')) menu.hidePopover();
+    };
+    const layoutReservationPicker = picker => {
+      const anchor=picker.querySelector('summary').getBoundingClientRect();
+      const menu=picker.querySelector('.up-reserve-menu');
+      const gap=6, below=innerHeight-anchor.bottom-gap, above=anchor.top-gap;
+      const up=below<180 && above>below;
+      const width=menu.getBoundingClientRect().width;
+      menu.style.left=Math.max(gap,Math.min(anchor.left,innerWidth-width-gap))+'px';
+      menu.style.setProperty('--reserve-options-height',Math.max(24,Math.min(130,(up?above:below)-43))+'px');
+      menu.style.top=Math.max(gap,up?anchor.top-menu.offsetHeight-3:anchor.bottom+3)+'px';
+    };
+    ui.shadow.addEventListener('toggle',event => {
+      const picker = event.target;
+      if (!picker.matches?.('.up-reserve-picker')) return;
+      if (!picker.open) { closeReservationPicker(picker); return; }
+      for (const other of ui.shadow.querySelectorAll('.up-reserve-picker[open]')) {
+        if (other!==picker) closeReservationPicker(other);
+      }
+      const menu=picker.querySelector('.up-reserve-menu');
+      if (menu.showPopover && !menu.matches(':popover-open')) menu.showPopover();
+      layoutReservationPicker(picker);
+      menu.querySelector('[data-reservation-query]')?.focus({preventScroll:true});
+    },true);
+    const closeOutsideReservationPicker = event => {
+      for (const picker of ui.shadow.querySelectorAll('.up-reserve-picker[open]')) {
+        if (!event.composedPath().includes(picker)) closeReservationPicker(picker);
+      }
+    };
+    ui.shadow.addEventListener('pointerdown',closeOutsideReservationPicker,true);
+    document.addEventListener('pointerdown',event => {
+      if (!event.composedPath().includes(ui.shadow.host)) closeOutsideReservationPicker(event);
+    },true);
+    window.addEventListener('blur',() => {
+      for (const picker of ui.shadow.querySelectorAll('.up-reserve-picker[open]')) closeReservationPicker(picker);
+    });
+    const syncReservationPicker = () => {
+      const picker=ui.shadow.querySelector('.up-reserve-picker[open]');
+      if (picker) layoutReservationPicker(picker);
+    };
+    ui.shadow.addEventListener('scroll',syncReservationPicker,true);
+    window.addEventListener('resize',syncReservationPicker);
+    ui.shadow.addEventListener('keydown',event => {
+      const picker = event.target.closest?.('.up-reserve-picker[open]');
+      if (!picker || event.key!=='Escape') return;
+      event.stopPropagation();
+      closeReservationPicker(picker);
+      picker.querySelector('summary')?.focus({preventScroll:true});
+    });
+    applyEmbeddedChrome();
+    ui.el.classList.add('open');
+    ui.setTab('under', true);
+    updateBackBar();
+    mounted = true;
+    mountIntegratedMine();
+    try { window.parent.postMessage({ type: 'pcc-host:ready' }, '*'); } catch {}
+  }
+
+  let lastSaveStr = '';
+  window.addEventListener('message', (event) => {
+    const msg = event.data;
+    if (!msg || event.source !== window.parent) return;
+    if(msg.type==='pcc-host:reports-result'||msg.type==='pcc-host:calc-result'){
+      requests.get(msg.id)?.(msg.data);
+      return;
+    }
+    if (msg.type === 'pcc-host:apply-result') {
+      const action = app.underApplying;
+      app.underApplying = '';
+      app.underApplyingTeam = '';
+      if (action === 'search' && applyingSearch) {
+        applyingSearch.applying = false;
+        applyingSearch.applyOk = !!msg.ok;
+        applyingSearch.applyMsg = String(msg.message || (msg.ok ? '已应用队伍与起始层。' : '应用失败。'));
+        applyingSearch = null;
+      } else if (action === 'day') {
+        dayPlanner?.applied(msg);
+      } else if (action === 'reserved') {
+        app.searchMessage = String(msg.message || (msg.ok ? '已应用队伍与起始层。' : '应用失败。'));
+      }
+      if (mounted) ui.render(true);
+      return;
+    }
+    if (msg.type !== 'pcc-host:sync') return;
+    dayPlanner?.sync(msg);
+    void reports?.refresh();
+    void calculation?.refresh();
+    if (msg.origin) gameOrigin = msg.origin;
+    if (msg.appUrl) updateRefScript('pcc-ref-app', msg.appUrl);
+    if (msg.langUrl) updateRefScript('pcc-ref-lang', msg.langUrl);
+    const previousScope = searchScope(app.save);
+    if (typeof msg.saveJson === 'string' && msg.saveJson && msg.saveJson !== lastSaveStr) {
+      lastSaveStr = msg.saveJson;
+      try { localStorage.setItem('gachamon-save-v1', msg.saveJson); } catch {}
+      app.save = PCC.save.read();
+      ensureReservationEditor();
+      updateHistory(app.save, PCC.now());
+      checkBundle();
+      if (previousScope !== searchScope(app.save)) {
+        void refreshReservationEditor();
+        invalidatePredSearch();
+        customTargets.clear();
+      }
+      if (mounted) { ui.invalidate(); ui.render(true); updateBackBar(); }
+    } else if (mounted && !app.save && msg.saveJson) {
+      try { localStorage.setItem('gachamon-save-v1', msg.saveJson); } catch {}
+      app.save = PCC.save.read();
+      ensureReservationEditor();
+      checkBundle();
+      ui.invalidate();
+      ui.render(true);
+      updateBackBar();
+    }
+  });
+
+  // 定时刷新在途倒计时
+  root.setInterval(() => {
+    if (!mounted || !app.save) return;
+    if (ui.tab === 'under' && store.settings.underTab === 'runs') ui.render();
+  }, 15000);
+
+  void boot();
+})();

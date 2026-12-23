@@ -1,0 +1,264 @@
+(() => {
+  'use strict';
+
+  const KEYS = {
+    trade: 'spiderTradeFilterEnabled',
+    tradeRegion: 'spiderTradeRegionEnabled',
+    tradeFav: 'spiderTradeFavEnabled',
+    tradeHeat: 'spiderTradeHeatEnabled',
+    tradeUncollected: 'spiderTradeUncollectedEnabled',
+    tradeFirstStage: 'spiderTradeFirstStageEnabled',
+    tradeVerdict: 'spiderTradeVerdictEnabled',
+    tradeMarket: 'spiderTradeMarketEnabled',
+    battle: 'spiderBattleOptEnabled',
+    pc: 'spiderPcFilterEnabled',
+    pen: 'spiderPenFilterEnabled',
+    penXpEta: 'spiderPenXpEtaPerVisitEnabled',
+    pcItems: 'spiderPcFilterItems',
+    penItems: 'spiderPenFilterItems',
+    berry: 'spiderBerryEffectEnabled',
+    familyCaught: 'spiderFamilyCaughtEnabled',
+    megaTeamScale: 'spiderMegaTeamScale',
+    megaPcScale: 'spiderMegaPcScale',
+    megaAllyScale: 'spiderMegaAllyScale',
+    megaEnemyScale: 'spiderMegaEnemyScale',
+    legacyMegaBoxScale: 'spiderMegaBoxScale',
+    legacyMegaBattleScale: 'spiderMegaBattleScale',
+    folds: 'spiderFilterFolds',
+  };
+
+  function setup() {
+    const byId = id => document.getElementById(id);
+    const tradeToggle = byId('filter-trade-toggle');
+    const tradeSub = byId('filter-trade-sub');
+    const tradeRegion = byId('filter-trade-region');
+    const tradeFav = byId('filter-trade-fav');
+    const tradeHeat = byId('filter-trade-heat');
+    const tradeVerdict = byId('filter-trade-verdict');
+    const tradeMarket = byId('filter-trade-market');
+    const wantedFilters = [
+      [byId('filter-trade-uncollected'), KEYS.tradeUncollected, '未收集'],
+      [byId('filter-trade-first-stage'), KEYS.tradeFirstStage, '初始形态'],
+    ];
+    const battleToggle = byId('filter-battle-toggle');
+    const battleSub = byId('filter-battle-sub');
+    const pcToggle = byId('filter-pc-toggle');
+    const pcSubCard = byId('filter-pc-subcard');
+    const penToggle = byId('filter-pen-toggle');
+    const penSubCard = byId('filter-pen-subcard');
+    const penXpEtaToggle = byId('filter-pen-xp-eta');
+    const foldEls = [...document.querySelectorAll('[data-filter-fold]')];
+    const pcItemToggles = [...document.querySelectorAll('[data-pc-item]')];
+    const penItemToggles = [...document.querySelectorAll('[data-pen-item]')];
+    const berryToggle = byId('filter-berry-toggle');
+    const familyToggle = byId('filter-family-caught-toggle');
+    const megaTeamSel = byId('filter-mega-team-scale');
+    const megaPcSel = byId('filter-mega-pc-scale');
+    const megaAllySel = byId('filter-mega-ally-scale');
+    const megaEnemySel = byId('filter-mega-enemy-scale');
+    const note = byId('filter-status');
+
+    // Prevent clicking switches inside <summary> from toggling fold
+    for (const sw of [tradeToggle, battleToggle, pcToggle, penToggle]) {
+      if (sw) sw.onclick = e => e.stopPropagation();
+    }
+
+    for (const det of foldEls) {
+      det.addEventListener('toggle', () => {
+        const map = {};
+        for (const el of foldEls) map[el.dataset.filterFold] = el.open;
+        void chrome.storage.local.set({ [KEYS.folds]: map }).catch(() => {});
+      });
+    }
+
+    function clampScale(v) {
+      const n = Number(v);
+      return [1, 2, 3, 4, 5].includes(n) ? n : 1;
+    }
+
+    function sync(data) {
+      const tradeOn = data?.[KEYS.trade] !== false;
+      tradeToggle.checked = tradeOn;
+      if (tradeSub) tradeSub.hidden = !tradeOn;
+      tradeRegion.checked = data?.[KEYS.tradeRegion] !== false;
+      tradeFav.checked = data?.[KEYS.tradeFav] !== false;
+      if (tradeHeat) tradeHeat.checked = data?.[KEYS.tradeHeat] !== false;
+      tradeVerdict.checked = data?.[KEYS.tradeVerdict] !== false;
+      tradeMarket.checked = data?.[KEYS.tradeMarket] !== false;
+      for (const [toggle, key] of wantedFilters) toggle.checked = data?.[key] !== false;
+
+      const battleOn = data?.[KEYS.battle] !== false;
+      if (battleToggle) battleToggle.checked = battleOn;
+      if (battleSub) battleSub.hidden = !battleOn;
+
+      const pcOn = data?.[KEYS.pc] !== false;
+      pcToggle.checked = pcOn;
+      if (pcSubCard) pcSubCard.hidden = !pcOn;
+
+      const penOn = data?.[KEYS.pen] != null ? data[KEYS.pen] !== false : pcOn;
+      if (penToggle) penToggle.checked = penOn;
+      if (penSubCard) penSubCard.hidden = !penOn;
+      if (penXpEtaToggle) penXpEtaToggle.checked = data?.[KEYS.penXpEta] !== false;
+
+      const pcMap = data?.[KEYS.pcItems] && typeof data[KEYS.pcItems] === 'object' ? data[KEYS.pcItems] : {};
+      for (const el of pcItemToggles) el.checked = pcMap[el.dataset.pcItem] !== false;
+
+      const penMap = data?.[KEYS.penItems] && typeof data[KEYS.penItems] === 'object' ? data[KEYS.penItems] : {};
+      for (const el of penItemToggles) el.checked = penMap[el.dataset.penItem] !== false;
+
+      berryToggle.checked = data?.[KEYS.berry] !== false;
+      familyToggle.checked = data?.[KEYS.familyCaught] !== false;
+      const legacyBox = clampScale(data?.[KEYS.legacyMegaBoxScale]);
+      const legacyBattle = clampScale(data?.[KEYS.legacyMegaBattleScale]);
+      megaTeamSel.value = String(data?.[KEYS.megaTeamScale] != null ? clampScale(data[KEYS.megaTeamScale]) : legacyBox);
+      megaPcSel.value = String(data?.[KEYS.megaPcScale] != null ? clampScale(data[KEYS.megaPcScale]) : legacyBox);
+      megaAllySel.value = String(data?.[KEYS.megaAllyScale] != null ? clampScale(data[KEYS.megaAllyScale]) : legacyBattle);
+      megaEnemySel.value = String(data?.[KEYS.megaEnemyScale] != null ? clampScale(data[KEYS.megaEnemyScale]) : legacyBattle);
+
+      const foldMap = data?.[KEYS.folds] && typeof data[KEYS.folds] === 'object' ? data[KEYS.folds] : null;
+      if (foldMap) {
+        for (const el of foldEls) {
+          const k = el.dataset.filterFold;
+          if (k in foldMap) el.open = foldMap[k] === true;
+        }
+      }
+    }
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area === 'local' && changes[KEYS.tradeVerdict]) {
+        tradeVerdict.checked = changes[KEYS.tradeVerdict].newValue !== false;
+      }
+    });
+
+    async function refresh() {
+      try {
+        const data = await chrome.storage.local.get(Object.values(KEYS));
+        sync(data);
+      } catch {}
+    }
+
+    tradeToggle.onchange = async () => {
+      const val = tradeToggle.checked;
+      if (tradeSub) tradeSub.hidden = !val;
+      await chrome.storage.local.set({ [KEYS.trade]: val }).catch(() => {});
+      note.textContent = val ? '已开启交换界面优化。' : '已关闭交换界面优化。';
+    };
+
+    tradeRegion.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.tradeRegion]: tradeRegion.checked }).catch(() => {});
+      note.textContent = (tradeRegion.checked ? '已开启' : '已关闭') + '交换页地区筛选。';
+    };
+
+    tradeFav.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.tradeFav]: tradeFav.checked }).catch(() => {});
+      note.textContent = (tradeFav.checked ? '已开启' : '已关闭') + '交换页收藏置顶。';
+    };
+
+    if (tradeHeat) {
+      tradeHeat.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.tradeHeat]: tradeHeat.checked }).catch(() => {});
+        note.textContent = (tradeHeat.checked ? '已开启' : '已关闭') + '交换页按热门程度排序。';
+      };
+    }
+
+    tradeMarket.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.tradeMarket]: tradeMarket.checked }).catch(() => {});
+    };
+
+    tradeVerdict.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.tradeVerdict]: tradeVerdict.checked }).catch(() => {});
+      note.textContent = (tradeVerdict.checked ? '已开启' : '已关闭') + '交换判定显示。';
+    };
+
+    for (const [toggle, key, name] of wantedFilters) {
+      toggle.onchange = async () => {
+        await chrome.storage.local.set({ [key]: toggle.checked }).catch(() => {});
+        note.textContent = (toggle.checked ? '已显示' : '已隐藏') + '交换页和「想要的异色」里的「' + name + '」按钮。';
+      };
+    }
+
+    if (battleToggle) {
+      battleToggle.onchange = async () => {
+        const val = battleToggle.checked;
+        if (battleSub) battleSub.hidden = !val;
+        await chrome.storage.local.set({ [KEYS.battle]: val }).catch(() => {});
+        note.textContent = val ? '已开启战斗页面优化。' : '已关闭战斗页面优化。';
+      };
+    }
+
+    pcToggle.onchange = async () => {
+      const val = pcToggle.checked;
+      if (pcSubCard) pcSubCard.hidden = !val;
+      await chrome.storage.local.set({ [KEYS.pc]: val }).catch(() => {});
+      note.textContent = val ? '已开启电脑快捷筛选。' : '已关闭电脑快捷筛选。';
+    };
+
+    if (penToggle) {
+      penToggle.onchange = async () => {
+        const val = penToggle.checked;
+        if (penSubCard) penSubCard.hidden = !val;
+        await chrome.storage.local.set({ [KEYS.pen]: val }).catch(() => {});
+        note.textContent = val ? '已开启培育屋快捷筛选。' : '已关闭培育屋快捷筛选。';
+      };
+    }
+
+    if (penXpEtaToggle) {
+      penXpEtaToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.penXpEta]: penXpEtaToggle.checked }).catch(() => {});
+        note.textContent = (penXpEtaToggle.checked ? '已开启' : '已关闭') + '寄养中满级时间显示。';
+      };
+    }
+
+    for (const el of pcItemToggles) {
+      el.onchange = async () => {
+        const map = {};
+        for (const item of pcItemToggles) map[item.dataset.pcItem] = item.checked;
+        await chrome.storage.local.set({ [KEYS.pcItems]: map }).catch(() => {});
+        const name = el.closest('label')?.querySelector('span')?.textContent || el.dataset.pcItem;
+        note.textContent = (el.checked ? '已显示' : '已隐藏') + '电脑筛选「' + name + '」。';
+      };
+    }
+
+    for (const el of penItemToggles) {
+      el.onchange = async () => {
+        const map = {};
+        for (const item of penItemToggles) map[item.dataset.penItem] = item.checked;
+        await chrome.storage.local.set({ [KEYS.penItems]: map }).catch(() => {});
+        const name = el.closest('label')?.querySelector('span')?.textContent || el.dataset.penItem;
+        note.textContent = (el.checked ? '已显示' : '已隐藏') + '培育屋筛选「' + name + '」。';
+      };
+    }
+
+    berryToggle.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.berry]: berryToggle.checked }).catch(() => {});
+      note.textContent = (berryToggle.checked ? '已开启' : '已关闭') + '树果效果显示。';
+    };
+
+    familyToggle.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.familyCaught]: familyToggle.checked }).catch(() => {});
+      note.textContent = (familyToggle.checked ? '已开启' : '已关闭') + '精灵页面家族获得标记。';
+    };
+
+    const bindMegaScale = (sel, key, label) => {
+      sel.onchange = async () => {
+        const v = clampScale(sel.value);
+        await chrome.storage.local.set({ [key]: v }).catch(() => {});
+        note.textContent = v > 1 ? `已设置${label}放大 ${v} 倍。` : `已恢复${label}默认大小。`;
+      };
+    };
+    bindMegaScale(megaTeamSel, KEYS.megaTeamScale, 'box队伍图标');
+    bindMegaScale(megaPcSel, KEYS.megaPcScale, 'box下方图标');
+    bindMegaScale(megaAllySel, KEYS.megaAllyScale, '对战页面队友模型');
+    bindMegaScale(megaEnemySel, KEYS.megaEnemyScale, '对战页面敌人模型');
+
+    chrome.storage.onChanged.addListener((changes, area) => {
+      if (area !== 'local') return;
+      if (Object.values(KEYS).some(k => k in changes)) void refresh();
+    });
+
+    void refresh();
+    return { refresh };
+  }
+
+  window.SpiderFilterPanel = { setup };
+})();
