@@ -3,9 +3,13 @@
   // 配置与运行状态存 localStorage（store 的 cc- 前缀），刷新页面后仍可继续；只读取/操作本地存档，不联网。
   let castAutoMissingTicks = 0;
   const CAST_AUTO_GO_TXT = /^(继续|繼續|Continuer|Continue)$/i;
-  const CAST_AUTO_RESUME_KEY = 'ccCastAutoResumeSweep';
-  function castAutoMarkResumeSweep() {
-    try { localStorage.setItem(CAST_AUTO_RESUME_KEY, '1'); } catch {}
+  function castAutoSweepBlocked() {
+    try {
+      const sweepAt = Number(localStorage.getItem('ccSweepActive') || 0);
+      if (sweepAt && Date.now() - sweepAt < 120000) return true;
+      const dailyAt = Number(localStorage.getItem('ccDailyActive') || 0);
+      return !!(dailyAt && Date.now() - dailyAt < 120000);
+    } catch { return false; }
   }
   function castAutoHistoryList() {
     const raw = store.get('castAutoHistory', []);
@@ -79,8 +83,7 @@
   }
   function castAutoTarget() {
     try {
-      const dailyAt = Number(localStorage.getItem('ccDailyActive') || 0);
-      if (dailyAt && Date.now() - dailyAt < 120000) return null;
+      if (castAutoSweepBlocked()) return null;
       if (!NS?.Game?.S?.adv || !rulesAccepted || !ownsGameLock()) return null;
       const at = castAt();
       if (!at || at.kind !== 'catch' || at.shut || !at.id) return null;
@@ -146,12 +149,13 @@
   function castAutoStatusText() {
     const t = T(), cfg = castAutoCfg(), run = castAutoRun();
     if (!cfg.on) return t.castAutoOff;
+    if (castAutoSweepBlocked()) return t.castAutoSweepBlocked;
     if (!run) return t.castAutoIdle;
     if (run.phase === 'away') return t.castAutoAway(run.roll || 0, cfg.rolls);
     if (run.phase === 'waiting') return t.castAutoWaiting(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
     if (run.phase === 'rerolling') return t.castAutoRerolling(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
     if (run.phase === 'entering') return t.castAutoEntering;
-    if (run.phase === 'caught') return t.castAutoCaught(run.name || '');
+    if (run.phase === 'caught') return run.returned ? t.castAutoCaughtLoop(run.name || '') : t.castAutoCaught(run.name || '');
     if (run.phase === 'failed') return t.castAutoFailed(run.reason || '');
     return '';
   }
@@ -206,6 +210,10 @@
   function castAutoToggle() {
     const cfg = castAutoCfg();
     if (cfg.on) { castAutoStop(); return false; }
+    if (castAutoSweepBlocked()) {
+      try { if (typeof showToast === 'function') showToast(T().castAutoSweepBlocked); } catch {}
+      return false;
+    }
     setCastAutoCfg({ on: true });
     store.del('castAutoBlocked');
     setCastAutoRun(null);
@@ -216,10 +224,13 @@
     setCastAutoCfg({ on: false });
     setCastAutoRun(null);
     store.del('castAutoBlocked');
-    try { localStorage.removeItem(CAST_AUTO_RESUME_KEY); } catch {}
     castAutoMissingTicks = 0;
   }
   function castAutoStartCurrent() {
+    if (castAutoSweepBlocked()) {
+      try { if (typeof showToast === 'function') showToast(T().castAutoSweepBlocked); } catch {}
+      return false;
+    }
     const target = castAutoTarget();
     if (!target) {
       try { if (typeof showToast === 'function') showToast(T().castAutoNoFight); } catch {}
@@ -232,13 +243,13 @@
       phase: 'away', target, key: target.key, sig: target.sig, roll: 0,
       limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
     });
-    castAutoMarkResumeSweep();
     location.reload();
     return true;
   }
   function castAutoTitleTick() {
     const cfg = castAutoCfg(), run = castAutoRun();
     if (!cfg.on || !run) { castAutoMissingTicks = 0; return; }
+    if (castAutoSweepBlocked()) return;
     const go = castAutoGoButton();
     if (!go) return;
     const t = T();
@@ -296,12 +307,90 @@
     if (deadlineLeft <= 15000) { castAutoFail(t.castAutoShut); return; }
     rerollOrFail(t.castAutoNoCatch);
   }
+  function castAutoLoopChapter(loops) {
+    const chs = NS?.STORY?.CHAPTERS || [];
+    for (const key of loops) {
+      if (Number.isInteger(key) && key >= 0 && key < chs.length) return key;
+      if (typeof key === 'string') {
+        for (let i = 0; i < chs.length; i++) {
+          if (!chs[i]?.league) continue;
+          try { if (NS.Adventure?.loopKey?.(i) === key) return i; } catch {}
+        }
+      }
+    }
+    return null;
+  }
+  function castAutoGoChapter(ch) {
+    try {
+      if (!NS?.STORY?.CHAPTERS?.[ch]) return false;
+      if (document.querySelector('#screen-adventure.active')) {
+        if (typeof NS.Screens?.adventure?.goChapter === 'function') { NS.Screens.adventure.goChapter(ch); return true; }
+        if (typeof NS.Screens?.adventure?.restartChapter === 'function') { NS.Screens.adventure.restartChapter(ch); return true; }
+      }
+      if (typeof NS.Adventure?.setChapter === 'function') {
+        NS.Adventure.setChapter(ch);
+        try { NS.App?.show?.('adventure'); } catch {}
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+  function castAutoReturnStep() {
+    try {
+      const modal = document.querySelector('#modal-root.open .dexcard-modal');
+      if (modal) {
+        const btn = modal.querySelector('.dc-x') || modal.querySelector('.modal-actions button.gold') || modal.querySelector('.modal-actions button');
+        if (btn && !btn.disabled && btn.getClientRects().length) { btn.click(); return false; }
+      }
+      const adv = NS?.Game?.S?.adv;
+      if (!adv) return false;
+      const A = NS.Adventure;
+      if (adv.zone) {
+        try { A?.leaveZone?.(); } catch {}
+        try { NS.App?.refresh?.(); } catch {}
+        return false;
+      }
+      if (adv.event) {
+        try { A?.leaveEvent?.(); } catch {}
+        try { NS.App?.refresh?.(); } catch {}
+        return false;
+      }
+      if (adv.league) {
+        try { A?.leaveLeague?.(); } catch {}
+        try { NS.App?.refresh?.(); } catch {}
+        return false;
+      }
+      if (adv.tower) {
+        try { A?.leaveTower?.(); } catch {}
+        try { NS.App?.refresh?.(); } catch {}
+        return false;
+      }
+      if (!document.querySelector('#screen-adventure.active')) {
+        try { NS.App?.show?.('adventure'); } catch {}
+        return false;
+      }
+      const loops = Array.isArray(adv.loops) ? adv.loops : [];
+      if (loops.length) {
+        let curKey = adv.chapter;
+        try { if (typeof A?.loopKey === 'function') curKey = A.loopKey(adv.chapter); } catch {}
+        if (!loops.includes(curKey) && !loops.includes(adv.chapter)) {
+          const target = castAutoLoopChapter(loops);
+          if (target != null && target !== adv.chapter) {
+            castAutoGoChapter(target);
+            return false;
+          }
+        }
+      }
+      return true;
+    } catch { return true; }
+  }
   function castAutoGameTick() {
     const cfg = castAutoCfg(), run = castAutoRun();
     if (!cfg.on) {
       if (run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase)) setCastAutoRun(null);
       return;
     }
+    if (castAutoSweepBlocked()) return;
     if (!rulesAccepted || restoring || catchUpOwed() || document.hidden) return;
     if (document.querySelector('.title-fx .ti-go')) return;
     if (typeof btJob !== 'undefined' && btJob) return;
@@ -326,7 +415,6 @@
         ...cur, phase: 'away', roll: (cur.roll || 0) + 1, target, key: target.key, sig: target.sig,
         limit: cfg.rolls, cutMs: cfg.cutMin * 60000, dueAt: null, updatedAt: Date.now(),
       });
-      castAutoMarkResumeSweep();
       return 'reload';
     }
     if (cur && cur.phase === 'failed') {
@@ -335,6 +423,11 @@
       store.del('castAutoBlocked'); setCastAutoRun(null); cur = null;
     }
     if (cur && cur.phase === 'caught') {
+      if (!cur.returned) {
+        if (!castAutoReturnStep()) return;
+        cur = { ...cur, returned: true, returnedAt: Date.now() };
+        setCastAutoRun(cur);
+      }
       const target = castAutoTarget();
       if (!target) return;
       setCastAutoRun(null); cur = null;
@@ -347,7 +440,6 @@
     }
     if (cur && (cur.phase === 'away' || cur.phase === 'rerolling')) {
       if (cur.phase === 'rerolling') setCastAutoRun({ ...cur, phase: 'away', dueAt: null, updatedAt: Date.now() });
-      castAutoMarkResumeSweep();
       return 'reload';
     }
     const target = castAutoTarget();
@@ -362,13 +454,9 @@
         phase: 'away', target, key: target.key, sig: target.sig, roll: 0,
         limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
       });
-      castAutoMarkResumeSweep();
       return 'reload';
     }
-    if (cur.phase === 'away' || cur.phase === 'rerolling') {
-      castAutoMarkResumeSweep();
-      return 'reload';
-    }
+    if (cur.phase === 'away' || cur.phase === 'rerolling') return 'reload';
   }
   document.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target.closest('[data-cast-auto-stop]') : null;

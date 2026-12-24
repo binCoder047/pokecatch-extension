@@ -400,7 +400,7 @@
       // it would lie over it
       if (e.target.closest('[data-cast-see]')) { setOpen(false); location.reload(); return; }
       if (e.target.closest('[data-cast-auto-toggle]')) { castAutoToggle(); render(true); return; }
-      if (e.target.closest('[data-cast-auto-start]')) { setOpen(false); castAutoStartCurrent(); return; }
+      if (e.target.closest('[data-cast-auto-start]')) { if (castAutoStartCurrent()) setOpen(false); else render(true); return; }
       if (e.target.closest('[data-cast-auto-stop]')) { castAutoStop(); render(true); return; }
       if (e.target.closest('[data-cast-auto-clear]')) { store.del('castAutoHistory'); render(true); return; }
       const tryo = e.target.closest('[data-try-open]');

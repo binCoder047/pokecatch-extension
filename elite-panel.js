@@ -83,7 +83,7 @@
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
-    let dailyRunning=false, dailyStop=false, dailyState=null, dailyRaidState=null, dailyRefreshTimer=null, dailyDragKey=null, dailyActiveTimer=null;
+    let dailyRunning=false, dailyStop=false, dailyState=null, dailyRaidState=null, dailyRefreshTimer=null, dailyDragKey=null, dailyActiveTimer=null, sweepActiveTimer=null;
     let simBox={entries:[],nextId:1,bonus:{kanto:0,johto:0,hoenn:0,sinnoh:0,unova:0,kalos:0},active:false,ignoreLegality:false,autoTeamLv100:false,autoTeamAllowUnequipMega:false,autoTeamSearchMode:'standard'};
     const simExpandedTastes=new Set();
     const DAILY_WAIT_TIMEOUT_MS=30*60*1000;
@@ -1541,6 +1541,23 @@
     function markDailyActive(active){
       void Promise.resolve(send('mega-daily-active',{active})).catch(()=>{});
     }
+    function markSweepActive(active){
+      return Promise.resolve(send('mega-sweep-active',{active})).catch(()=>{});
+    }
+    async function startSweepHeartbeat(){
+      clearInterval(sweepActiveTimer);
+      await markSweepActive(true);
+      sweepActiveTimer=setInterval(()=>void markSweepActive(true),30000);
+    }
+    function stopSweepHeartbeat(){
+      clearInterval(sweepActiveTimer);
+      sweepActiveTimer=null;
+      void markSweepActive(false);
+    }
+    async function castAutoBlocksSweep(){
+      const st=await send('mega-cast-auto-state');
+      return !!(st&&(st.on===true||st.active===true));
+    }
     function startDailyHeartbeat(){
       markDailyActive(true);
       clearInterval(dailyActiveTimer);
@@ -1574,6 +1591,7 @@
       setDailyStatus('正在检查今日任务状态…');
       renderDailyPanel();
       try{
+        if(await castAutoBlocksSweep())throw Error('自动离线已开启，请先关闭自动离线再开始一键扫荡。');
         await saved;
         if(!catalog&&load&&!load.disabled)await load.onclick();
         if(!catalog)throw Error('本地模拟引擎尚未初始化，请稍后重试。');
@@ -1757,6 +1775,11 @@
         startingSweep=true;
         let checkpointState;
         try{
+          if(await castAutoBlocksSweep()){
+            if(restored)await checkpoint('release',{lease:restored.lease}).catch(()=>{});
+            setApplyMsg('自动离线已开启，请先关闭自动离线再开始一键扫荡','err');
+            return;
+          }
           checkpointState=restored||await checkpoint('start',{plan:currentSweepPlan()});
         }finally{startingSweep=false;}
         if(!checkpointState?.lease){
@@ -1791,6 +1814,7 @@
         autoGoBtn.textContent='停止扫荡';
         autoGoBtn.disabled=false;
         autoGoBtn.classList.add('is-running');
+        await startSweepHeartbeat();
         let clearedCount=0, skippedCount=0, retry=false;
 
         async function simulateAndApply(reqPayload,progressPrefix,opts={}){
@@ -2133,13 +2157,14 @@
           autoGoRunning=false;
           autoGoStop=false;
           simulating=false;
+          stopSweepHeartbeat();
           autoGoBtn.disabled=false;
           autoGoBtn.classList.remove('is-running');
           updateSweepStartLabel();
           void refreshChoices(false);
           await checkpoint(retry?'release':'finish',{lease:sweepLease}).catch(()=>{});
           sweepLease=null;
-          if(retry&&(resume||autoResumePending))queueSweepResume();
+          if(retry&&resume)queueSweepResume();
         }
     }
 
@@ -2155,37 +2180,12 @@
     }
     let resumeTimer;
     let resumingSweep=false;
-    let autoResumePending=false;
-    let autoResumeTimer=null;
-    let autoResumeMisses=0;
     function queueSweepResume(delay=1000){
-      if(resumeTimer||!(resume||autoResumePending))return;
+      if(resumeTimer||!resume)return;
       resumeTimer=setTimeout(()=>{
         resumeTimer=null;
         void resumeSweep().catch(error=>setApplyMsg(error.message,'err'));
       },delay);
-    }
-    async function watchAutoSweepResume(){
-      autoResumeTimer=null;
-      if(autoGoRunning)return;
-      if(startingSweep||dailyRunning||resumingSweep){
-        autoResumeTimer=setTimeout(()=>void watchAutoSweepResume(),2000);
-        return;
-      }
-      const state=await checkpoint('state');
-      if(!state||state.ready===false){
-        if(++autoResumeMisses<20)autoResumeTimer=setTimeout(()=>void watchAutoSweepResume(),3000);
-        return;
-      }
-      autoResumeMisses=0;
-      if(!state.armed){autoResumePending=false;return;}
-      if(state.pending){
-        autoResumePending=true;
-        queueSweepResume(0);
-        autoResumeTimer=setTimeout(()=>void watchAutoSweepResume(),10000);
-        return;
-      }
-      autoResumeTimer=setTimeout(()=>void watchAutoSweepResume(),4000);
     }
     async function resumeSweep(){
       if(resumingSweep||startingSweep||autoGoRunning)return;
@@ -2197,6 +2197,7 @@
       const state=await checkpoint('state');
       if(!state||(state.ready===false&&state.pending!==false)){queueSweepResume();return;}
       if(!state.plan)return;
+      if(await castAutoBlocksSweep())return;
       setApplyMsg('正在接续上次扫荡…');
       await saved;
       if(!catalog&&!load.disabled)await load.onclick();
@@ -2246,14 +2247,13 @@
       }
     });
     if(resume&&autoGoBtn)queueSweepResume(0);
-    setTimeout(()=>void watchAutoSweepResume(),1200);
 
     async function onOpen(){
       if(!catalog&&!load.disabled){
         await load.onclick();
       }
       if(activeMode==='daily')void refreshDailyStatus(true);
-      if(resume||autoResumePending)queueSweepResume(0);
+      if(resume)queueSweepResume(0);
     }
     return { onOpen, resumeSweep:()=>queueSweepResume(0) };
   }

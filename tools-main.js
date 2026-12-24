@@ -472,14 +472,15 @@
       castAutoOff: '自动离线未开启', castAutoIdle: '已开启：进入可捕获的神兽/团体战后自动开始离线预测',
       castAutoAway: (n, max) => `正在离线预测… · 重抽 ${n}/${max}`, castAutoWaiting: (left, n, max) => `等待 ${left} 后自动进入 · 重抽 ${n}/${max}`,
       castAutoRerolling: (left, n, max) => `${left} 后刷新重抽 · ${n}/${max}`, castAutoEntering: '已进入游戏，正在核实捕获…',
-      castAutoCaught: (name) => `已捕获${name ? ` ${name}` : ''}，等待下一场`, castAutoFailed: (why) => `已停止本次自动：${why}`,
+      castAutoCaught: (name) => `已捕获${name ? ` ${name}` : ''}，等待下一场`, castAutoCaughtLoop: (name) => `已捕获${name ? ` ${name}` : ''}，已返回循环地图`, castAutoFailed: (why) => `已停止本次自动：${why}`,
+      castAutoSweepBlocked: '一键扫荡进行中，自动离线暂不生效',
       castAutoStart: '自动抓', castAutoRunning: (n, max) => `自动中 · 重抽 ${n}/${max}`,
       castAutoCut: '预测上限', castAutoMin: '分钟', castAutoRolls: '重抽次数',
       castAutoHistory: (ok, bad) => `捕获记录：成功 ${ok} · 失败 ${bad}`,
       castAutoHistOk: (name, rolls, dur) => `${name || '未命名目标'} · 成功${rolls ? ` · 重抽 ${rolls} 次` : ''} · 耗时 ${dur}`,
       castAutoHistFail: (name, rolls, dur, why) => `${name || '未命名目标'} · 失败${rolls ? ` · 重抽 ${rolls} 次` : ''} · 耗时 ${dur}${why ? `：${why}` : ''}`,
       castAutoHistClear: '清空记录', castAutoHistEmpty: '暂无记录',
-      castAutoNote: '开启后，进入可捕获的神兽 / 异色 / 今日团体战 / 阿尔宙斯 / 超级团体战战斗时自动刷新到标题页做离线预测：预测时间在上限内就倒计时自动点「继续」，超过上限或抓不到就自动刷新换种子重抽（最多重抽次数）；捕获或失败都会记录，捕获后自动续跑被刷新打断的一键扫荡。不会改存档。',
+      castAutoNote: '开启后，进入可捕获的神兽 / 异色 / 今日团体战 / 阿尔宙斯 / 超级团体战战斗时自动刷新到标题页做离线预测：预测时间在上限内就倒计时自动点「继续」，超过上限或抓不到就自动刷新换种子重抽（最多重抽次数）；捕获或失败都会记录，捕获后自动退出特殊战斗并回到游戏内循环地图。与一键扫荡互斥：扫荡期间不会触发，自动离线开启时也不能开始扫荡。不会改存档。',
       castAutoNeedRules: '请先在工具箱里阅读并接受使用规则，离线预测才会生效。',
       castAutoNoFight: '没有找到可预测的捕获战斗', castAutoTargetChanged: '战斗目标已变化', castAutoNoPredict: '离线预测失败',
       castAutoCutWhy: (m) => `预测超过 ${m} 分钟上限`, castAutoLate: '离开超过 8 小时，离线预测算不准', castAutoShut: '关门前抓不到或已关门',
@@ -897,14 +898,15 @@
       castAutoOff: 'Auto offline forecast is off', castAutoIdle: 'On: entering a capturable legend/raid fight starts the offline forecast automatically',
       castAutoAway: (n, max) => `Forecasting offline… · reroll ${n}/${max}`, castAutoWaiting: (left, n, max) => `Auto Continue in ${left} · reroll ${n}/${max}`,
       castAutoRerolling: (left, n, max) => `Refreshing for a new seed in ${left} · ${n}/${max}`, castAutoEntering: 'Entered the game; checking the capture…',
-      castAutoCaught: (name) => `Caught${name ? ` ${name}` : ''}; waiting for the next fight`, castAutoFailed: (why) => `Auto stopped: ${why}`,
+      castAutoCaught: (name) => `Caught${name ? ` ${name}` : ''}; waiting for the next fight`, castAutoCaughtLoop: (name) => `Caught${name ? ` ${name}` : ''}; returned to the looping map`, castAutoFailed: (why) => `Auto stopped: ${why}`,
+      castAutoSweepBlocked: 'One-click sweep is running; auto offline forecast is paused',
       castAutoStart: 'Auto catch', castAutoRunning: (n, max) => `Auto on · reroll ${n}/${max}`,
       castAutoCut: 'Forecast limit', castAutoMin: 'min', castAutoRolls: 'Rerolls',
       castAutoHistory: (ok, bad) => `Catch history: ${ok} succeeded · ${bad} failed`,
       castAutoHistOk: (name, rolls, dur) => `${name || 'Unnamed target'} · caught${rolls ? ` · ${rolls} rerolls` : ''} · ${dur}`,
       castAutoHistFail: (name, rolls, dur, why) => `${name || 'Unnamed target'} · failed${rolls ? ` · ${rolls} rerolls` : ''} · ${dur}${why ? `: ${why}` : ''}`,
       castAutoHistClear: 'Clear history', castAutoHistEmpty: 'No records yet',
-      castAutoNote: 'When on, entering a capturable legend / shiny / daily raid / Arceus / legendary mega raid fight reloads to the title screen for an offline forecast: if the catch is within the limit it waits and clicks Continue; otherwise it refreshes for a new seed and retries (up to the reroll limit). Catches and failures are recorded, and after a catch the interrupted one-click sweep resumes automatically. The save is never modified.',
+      castAutoNote: 'When on, entering a capturable legend / shiny / daily raid / Arceus / legendary mega raid fight reloads to the title screen for an offline forecast: if the catch is within the limit it waits and clicks Continue; otherwise it refreshes for a new seed and retries (up to the reroll limit). Catches and failures are recorded, and after a catch it exits the special fight back to the game’s looping chapter map. It is mutually exclusive with one-click sweep: it stays off during a sweep, and a sweep cannot start while auto forecast is on. The save is never modified.',
       castAutoNeedRules: 'Accept the usage rules in the toolbox first.',
       castAutoNoFight: 'No capturable fight found to forecast', castAutoTargetChanged: 'The fight target changed', castAutoNoPredict: 'Offline forecast failed',
       castAutoCutWhy: (m) => `Predicted catch exceeds ${m} min`, castAutoLate: 'Away over 8 hours: forecast not reliable', castAutoShut: 'No catch before closing / closed',
@@ -13813,7 +13815,7 @@
       // it would lie over it
       if (e.target.closest('[data-cast-see]')) { setOpen(false); location.reload(); return; }
       if (e.target.closest('[data-cast-auto-toggle]')) { castAutoToggle(); render(true); return; }
-      if (e.target.closest('[data-cast-auto-start]')) { setOpen(false); castAutoStartCurrent(); return; }
+      if (e.target.closest('[data-cast-auto-start]')) { if (castAutoStartCurrent()) setOpen(false); else render(true); return; }
       if (e.target.closest('[data-cast-auto-stop]')) { castAutoStop(); render(true); return; }
       if (e.target.closest('[data-cast-auto-clear]')) { store.del('castAutoHistory'); render(true); return; }
       const tryo = e.target.closest('[data-try-open]');
@@ -14779,9 +14781,13 @@
   // 配置与运行状态存 localStorage（store 的 cc- 前缀），刷新页面后仍可继续；只读取/操作本地存档，不联网。
   let castAutoMissingTicks = 0;
   const CAST_AUTO_GO_TXT = /^(继续|繼續|Continuer|Continue)$/i;
-  const CAST_AUTO_RESUME_KEY = 'ccCastAutoResumeSweep';
-  function castAutoMarkResumeSweep() {
-    try { localStorage.setItem(CAST_AUTO_RESUME_KEY, '1'); } catch {}
+  function castAutoSweepBlocked() {
+    try {
+      const sweepAt = Number(localStorage.getItem('ccSweepActive') || 0);
+      if (sweepAt && Date.now() - sweepAt < 120000) return true;
+      const dailyAt = Number(localStorage.getItem('ccDailyActive') || 0);
+      return !!(dailyAt && Date.now() - dailyAt < 120000);
+    } catch { return false; }
   }
   function castAutoHistoryList() {
     const raw = store.get('castAutoHistory', []);
@@ -14855,8 +14861,7 @@
   }
   function castAutoTarget() {
     try {
-      const dailyAt = Number(localStorage.getItem('ccDailyActive') || 0);
-      if (dailyAt && Date.now() - dailyAt < 120000) return null;
+      if (castAutoSweepBlocked()) return null;
       if (!NS?.Game?.S?.adv || !rulesAccepted || !ownsGameLock()) return null;
       const at = castAt();
       if (!at || at.kind !== 'catch' || at.shut || !at.id) return null;
@@ -14922,12 +14927,13 @@
   function castAutoStatusText() {
     const t = T(), cfg = castAutoCfg(), run = castAutoRun();
     if (!cfg.on) return t.castAutoOff;
+    if (castAutoSweepBlocked()) return t.castAutoSweepBlocked;
     if (!run) return t.castAutoIdle;
     if (run.phase === 'away') return t.castAutoAway(run.roll || 0, cfg.rolls);
     if (run.phase === 'waiting') return t.castAutoWaiting(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
     if (run.phase === 'rerolling') return t.castAutoRerolling(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
     if (run.phase === 'entering') return t.castAutoEntering;
-    if (run.phase === 'caught') return t.castAutoCaught(run.name || '');
+    if (run.phase === 'caught') return run.returned ? t.castAutoCaughtLoop(run.name || '') : t.castAutoCaught(run.name || '');
     if (run.phase === 'failed') return t.castAutoFailed(run.reason || '');
     return '';
   }
@@ -14982,6 +14988,10 @@
   function castAutoToggle() {
     const cfg = castAutoCfg();
     if (cfg.on) { castAutoStop(); return false; }
+    if (castAutoSweepBlocked()) {
+      try { if (typeof showToast === 'function') showToast(T().castAutoSweepBlocked); } catch {}
+      return false;
+    }
     setCastAutoCfg({ on: true });
     store.del('castAutoBlocked');
     setCastAutoRun(null);
@@ -14992,10 +15002,13 @@
     setCastAutoCfg({ on: false });
     setCastAutoRun(null);
     store.del('castAutoBlocked');
-    try { localStorage.removeItem(CAST_AUTO_RESUME_KEY); } catch {}
     castAutoMissingTicks = 0;
   }
   function castAutoStartCurrent() {
+    if (castAutoSweepBlocked()) {
+      try { if (typeof showToast === 'function') showToast(T().castAutoSweepBlocked); } catch {}
+      return false;
+    }
     const target = castAutoTarget();
     if (!target) {
       try { if (typeof showToast === 'function') showToast(T().castAutoNoFight); } catch {}
@@ -15008,13 +15021,13 @@
       phase: 'away', target, key: target.key, sig: target.sig, roll: 0,
       limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
     });
-    castAutoMarkResumeSweep();
     location.reload();
     return true;
   }
   function castAutoTitleTick() {
     const cfg = castAutoCfg(), run = castAutoRun();
     if (!cfg.on || !run) { castAutoMissingTicks = 0; return; }
+    if (castAutoSweepBlocked()) return;
     const go = castAutoGoButton();
     if (!go) return;
     const t = T();
@@ -15072,12 +15085,90 @@
     if (deadlineLeft <= 15000) { castAutoFail(t.castAutoShut); return; }
     rerollOrFail(t.castAutoNoCatch);
   }
+  function castAutoLoopChapter(loops) {
+    const chs = NS?.STORY?.CHAPTERS || [];
+    for (const key of loops) {
+      if (Number.isInteger(key) && key >= 0 && key < chs.length) return key;
+      if (typeof key === 'string') {
+        for (let i = 0; i < chs.length; i++) {
+          if (!chs[i]?.league) continue;
+          try { if (NS.Adventure?.loopKey?.(i) === key) return i; } catch {}
+        }
+      }
+    }
+    return null;
+  }
+  function castAutoGoChapter(ch) {
+    try {
+      if (!NS?.STORY?.CHAPTERS?.[ch]) return false;
+      if (document.querySelector('#screen-adventure.active')) {
+        if (typeof NS.Screens?.adventure?.goChapter === 'function') { NS.Screens.adventure.goChapter(ch); return true; }
+        if (typeof NS.Screens?.adventure?.restartChapter === 'function') { NS.Screens.adventure.restartChapter(ch); return true; }
+      }
+      if (typeof NS.Adventure?.setChapter === 'function') {
+        NS.Adventure.setChapter(ch);
+        try { NS.App?.show?.('adventure'); } catch {}
+        return true;
+      }
+    } catch {}
+    return false;
+  }
+  function castAutoReturnStep() {
+    try {
+      const modal = document.querySelector('#modal-root.open .dexcard-modal');
+      if (modal) {
+        const btn = modal.querySelector('.dc-x') || modal.querySelector('.modal-actions button.gold') || modal.querySelector('.modal-actions button');
+        if (btn && !btn.disabled && btn.getClientRects().length) { btn.click(); return false; }
+      }
+      const adv = NS?.Game?.S?.adv;
+      if (!adv) return false;
+      const A = NS.Adventure;
+      if (adv.zone) {
+        try { A?.leaveZone?.(); } catch {}
+        try { NS.App?.refresh?.(); } catch {}
+        return false;
+      }
+      if (adv.event) {
+        try { A?.leaveEvent?.(); } catch {}
+        try { NS.App?.refresh?.(); } catch {}
+        return false;
+      }
+      if (adv.league) {
+        try { A?.leaveLeague?.(); } catch {}
+        try { NS.App?.refresh?.(); } catch {}
+        return false;
+      }
+      if (adv.tower) {
+        try { A?.leaveTower?.(); } catch {}
+        try { NS.App?.refresh?.(); } catch {}
+        return false;
+      }
+      if (!document.querySelector('#screen-adventure.active')) {
+        try { NS.App?.show?.('adventure'); } catch {}
+        return false;
+      }
+      const loops = Array.isArray(adv.loops) ? adv.loops : [];
+      if (loops.length) {
+        let curKey = adv.chapter;
+        try { if (typeof A?.loopKey === 'function') curKey = A.loopKey(adv.chapter); } catch {}
+        if (!loops.includes(curKey) && !loops.includes(adv.chapter)) {
+          const target = castAutoLoopChapter(loops);
+          if (target != null && target !== adv.chapter) {
+            castAutoGoChapter(target);
+            return false;
+          }
+        }
+      }
+      return true;
+    } catch { return true; }
+  }
   function castAutoGameTick() {
     const cfg = castAutoCfg(), run = castAutoRun();
     if (!cfg.on) {
       if (run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase)) setCastAutoRun(null);
       return;
     }
+    if (castAutoSweepBlocked()) return;
     if (!rulesAccepted || restoring || catchUpOwed() || document.hidden) return;
     if (document.querySelector('.title-fx .ti-go')) return;
     if (typeof btJob !== 'undefined' && btJob) return;
@@ -15102,7 +15193,6 @@
         ...cur, phase: 'away', roll: (cur.roll || 0) + 1, target, key: target.key, sig: target.sig,
         limit: cfg.rolls, cutMs: cfg.cutMin * 60000, dueAt: null, updatedAt: Date.now(),
       });
-      castAutoMarkResumeSweep();
       return 'reload';
     }
     if (cur && cur.phase === 'failed') {
@@ -15111,6 +15201,11 @@
       store.del('castAutoBlocked'); setCastAutoRun(null); cur = null;
     }
     if (cur && cur.phase === 'caught') {
+      if (!cur.returned) {
+        if (!castAutoReturnStep()) return;
+        cur = { ...cur, returned: true, returnedAt: Date.now() };
+        setCastAutoRun(cur);
+      }
       const target = castAutoTarget();
       if (!target) return;
       setCastAutoRun(null); cur = null;
@@ -15123,7 +15218,6 @@
     }
     if (cur && (cur.phase === 'away' || cur.phase === 'rerolling')) {
       if (cur.phase === 'rerolling') setCastAutoRun({ ...cur, phase: 'away', dueAt: null, updatedAt: Date.now() });
-      castAutoMarkResumeSweep();
       return 'reload';
     }
     const target = castAutoTarget();
@@ -15138,13 +15232,9 @@
         phase: 'away', target, key: target.key, sig: target.sig, roll: 0,
         limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
       });
-      castAutoMarkResumeSweep();
       return 'reload';
     }
-    if (cur.phase === 'away' || cur.phase === 'rerolling') {
-      castAutoMarkResumeSweep();
-      return 'reload';
-    }
+    if (cur.phase === 'away' || cur.phase === 'rerolling') return 'reload';
   }
   document.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target.closest('[data-cast-auto-stop]') : null;
