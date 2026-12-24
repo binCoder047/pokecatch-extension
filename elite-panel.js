@@ -37,6 +37,7 @@
     const dailyInfoBox=byId('elite-daily-candy-info'),dailyLog=byId('elite-daily-log');
     const dailyTaskCandy=byId('elite-daily-task-candy'),dailyTaskRaid=byId('elite-daily-task-raid');
     const dailyBriefCandy=byId('elite-daily-brief-candy'),dailyBriefRaid=byId('elite-daily-brief-raid');
+    const dailyTaskBox=byId('elite-daily-tasks');
     const dailyAllBtn=byId('elite-daily-all'),dailyClearBtn=byId('elite-daily-clear');
     const exclusionsWrap=byId('elite-exclusions-wrap');
     const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
@@ -57,11 +58,13 @@
     const autoBanKey='spiderEliteAutoBan';
     const skipGemKey='spiderEliteSkipGem';
     const dailyTasksKey='spiderDailyTasks';
+    const dailyOrderKey='spiderDailyOrder';
     const isFloating=new URLSearchParams(location.search).has('floating');
     const excluded=new Set();
     const sweepSelectedLegends=new Set();
     const sweepSelectedLeagues=new Set();
     const dailyTasks=new Set(['candy','raid']);
+    let dailyOrder=['candy','raid'];
     const forceSweep=new URLSearchParams(location.search).get('sub')==='sweep';
   let activeMode=forceSweep?'sweep':'legend_elite';
     let catalog=null;
@@ -71,11 +74,11 @@
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
-    let dailyRunning=false, dailyStop=false, dailyState=null, dailyRaidState=null, dailyRefreshTimer=null;
+    let dailyRunning=false, dailyStop=false, dailyState=null, dailyRaidState=null, dailyRefreshTimer=null, dailyDragKey=null;
     const DAILY_WAIT_TIMEOUT_MS=30*60*1000;
     const DAILY_POLL_MS=3*60*1000;
     let searchTimer=null;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey,dailyTasksKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey,dailyTasksKey,dailyOrderKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
@@ -89,6 +92,15 @@
         const picked=data[dailyTasksKey].filter(key=>key==='candy'||key==='raid');
         dailyTasks.clear();
         for(const key of picked)dailyTasks.add(key);
+      }
+      if(Array.isArray(data[dailyOrderKey])){
+        const seen=new Set();
+        const order=[];
+        for(const key of data[dailyOrderKey]){
+          if((key==='candy'||key==='raid')&&!seen.has(key)){seen.add(key);order.push(key);}
+        }
+        for(const key of ['candy','raid'])if(!seen.has(key))order.push(key);
+        if(order.length)dailyOrder=order;
       }
       ignoreMining.checked=!!data[ignoreMiningKey];
       hideCleared.checked=!!data[hideClearedKey];
@@ -109,6 +121,7 @@
         runs.value=String(data[runsKey]);
       }
       updateSweepHint();
+      applyDailyTaskOrder();
       syncDailyTaskChecks();
     }).catch(()=>{});
     let frame;
@@ -964,6 +977,29 @@
       dailyBtn.textContent=n?'开始一键扫荡（已选 '+n+' 项）':'请先勾选要完成的项目';
       dailyBtn.disabled=n===0;
     }
+    function dailyTaskRow(key){
+      const cb=key==='candy'?dailyTaskCandy:key==='raid'?dailyTaskRaid:null;
+      return cb?.closest('[data-daily-task]')||null;
+    }
+    function applyDailyTaskOrder(){
+      if(!dailyTaskBox)return;
+      for(const key of dailyOrder){
+        const row=dailyTaskRow(key);
+        if(row)dailyTaskBox.append(row);
+      }
+    }
+    function saveDailyOrder(){
+      if(!dailyOrder.length)return;
+      void chrome.storage.local.set({[dailyOrderKey]:[...dailyOrder]}).catch(()=>{});
+    }
+    function syncDailyOrderFromDom(){
+      if(!dailyTaskBox)return;
+      const order=[...dailyTaskBox.querySelectorAll('[data-daily-task]')].map(row=>row.dataset.dailyTask).filter(key=>key==='candy'||key==='raid');
+      if(order.length===dailyOrder.length){
+        dailyOrder=order;
+        saveDailyOrder();
+      }
+    }
     function renderDailyPanel(){
       if(!dailyPanel)return;
       const st=dailyState||{};
@@ -1007,8 +1043,11 @@
       }
       if(!dailyTasks.size){setDailyStatus('请先勾选要完成的项目。');return;}
       const parts=[];
-      if(dailyTasks.has('candy'))parts.push('糖果工厂：'+candyBrief(candySt));
-      if(dailyTasks.has('raid'))parts.push('异色团体战：'+raidBrief(raidSt));
+      for(const key of dailyOrder){
+        if(!dailyTasks.has(key))continue;
+        if(key==='candy')parts.push('糖果工厂：'+candyBrief(candySt));
+        else if(key==='raid')parts.push('异色团体战：'+raidBrief(raidSt));
+      }
       let text=parts.join(' ｜ ');
       if(dailyTasks.has('raid')&&raidSt?.ready!==false&&raidSt?.unlocked!==false&&(!raidSt?.drawn||!raidSt?.revealed)){
         text+='。请先在游戏「活动 → 异色团体战」抽取今日目标并完成揭晓。';
@@ -1137,7 +1176,10 @@
         if(!catalog)throw Error('本地模拟引擎尚未初始化，请稍后重试。');
         if(tasks.has('raid'))await ensureRaidPrereq();
         if(dailyStop)return;
-        if(tasks.has('candy')){
+        const order=dailyOrder.filter(key=>tasks.has(key));
+        const raidFirst=order.indexOf('raid')>=0&&(order.indexOf('candy')<0||order.indexOf('raid')<order.indexOf('candy'));
+        if(raidFirst)await runDailyRaidTask();
+        if(tasks.has('candy')&&!dailyStop){
         while(!dailyStop){
           let st=await send('mega-candy-auto-state');
           if(dailyStop)break;
@@ -1215,7 +1257,7 @@
           setDailyStatus('第 '+attempt+' 次完成（F'+(Number(done.lastFloor)||0)+'）','ok');
         }
         }
-        if(tasks.has('raid')&&!dailyStop)await runDailyRaidTask();
+        if(!raidFirst&&tasks.has('raid')&&!dailyStop)await runDailyRaidTask();
       }catch(err){
         const message=(err&&err.message)||String(err);
         appendDailyLog(message,'err');
@@ -1263,6 +1305,36 @@
       void chrome.storage.local.set({[dailyTasksKey]:[...dailyTasks]}).catch(()=>{});
       if(!dailyRunning)void refreshDailyStatus(false);
     };
+    if(dailyTaskBox){
+      dailyTaskBox.addEventListener('dragstart',event=>{
+        const row=event.target.closest?.('[data-daily-task]');
+        if(!row)return;
+        dailyDragKey=row.dataset.dailyTask||'';
+        row.classList.add('is-dragging');
+        try{event.dataTransfer.effectAllowed='move';event.dataTransfer.setData('text/plain',dailyDragKey);}catch{}
+      });
+      dailyTaskBox.addEventListener('dragover',event=>{
+        if(!dailyDragKey)return;
+        const target=event.target.closest?.('[data-daily-task]');
+        if(!target||target.parentElement!==dailyTaskBox)return;
+        event.preventDefault();
+        try{event.dataTransfer.dropEffect='move';}catch{}
+        const row=dailyTaskRow(dailyDragKey);
+        if(!row||row===target)return;
+        const rect=target.getBoundingClientRect();
+        const after=event.clientY>rect.top+rect.height/2;
+        dailyTaskBox.insertBefore(row,after?target.nextSibling:target);
+      });
+      dailyTaskBox.addEventListener('drop',event=>{if(dailyDragKey)event.preventDefault();});
+      dailyTaskBox.addEventListener('dragend',()=>{
+        if(!dailyDragKey)return;
+        const row=dailyTaskRow(dailyDragKey);
+        row?.classList.remove('is-dragging');
+        dailyDragKey=null;
+        syncDailyOrderFromDom();
+        if(!dailyRunning)void refreshDailyStatus(false);
+      });
+    }
 
     let sweepLease=null;
     let startingSweep=false;

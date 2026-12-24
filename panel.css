@@ -495,6 +495,10 @@ body.embedded .raid-strip{padding-right:134px}
 .elite-daily-log p{margin:0;white-space:pre-wrap}
 .elite-daily-log p.is-ok{color:#1e6645}
 .elite-daily-log p.is-err{color:#9e1e1e}
+#elite-daily-tasks [data-daily-task]{cursor:grab;user-select:none}
+#elite-daily-tasks [data-daily-task]:active{cursor:grabbing}
+.elite-sweep-chip.is-dragging{opacity:.4}
+.daily-drag-handle{flex:none;cursor:grab;color:var(--muted);font-size:12px;line-height:1;letter-spacing:-2px;user-select:none}
 .elite-sweep-panel{display:grid;gap:8px;padding:9px 10px}
 .elite-sweep-panel[hidden]{display:none}
 .elite-sweep-hint{margin:0;padding:4px 8px;border-radius:8px;background:rgba(15,23,42,.05);font-size:11px;color:var(--muted);line-height:1.35}

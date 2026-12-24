@@ -296,9 +296,10 @@
               </div>
             </div>
             <div class="elite-sweep-chips" id="elite-daily-tasks">
-              <label class="elite-sweep-chip is-checked"><input id="elite-daily-task-candy" type="checkbox" checked><span>糖果工厂</span><small id="elite-daily-brief-candy">今日进度读取中</small></label>
-              <label class="elite-sweep-chip is-checked"><input id="elite-daily-task-raid" type="checkbox" checked><span>异色团体战</span><small id="elite-daily-brief-raid">抽取状态读取中</small></label>
+              <label class="elite-sweep-chip is-checked" draggable="true" data-daily-task="candy"><span class="daily-drag-handle" aria-hidden="true">⋮⋮</span><input id="elite-daily-task-candy" type="checkbox" checked><span>糖果工厂</span><small id="elite-daily-brief-candy">今日进度读取中</small></label>
+              <label class="elite-sweep-chip is-checked" draggable="true" data-daily-task="raid"><span class="daily-drag-handle" aria-hidden="true">⋮⋮</span><input id="elite-daily-task-raid" type="checkbox" checked><span>异色团体战</span><small id="elite-daily-brief-raid">抽取状态读取中</small></label>
             </div>
+            <p class="elite-sweep-subnote">拖动任务可调整执行顺序，列表从上到下即本次一键扫荡的执行顺序。</p>
           </div>
           <p id="elite-daily-status" class="elite-apply-msg" role="status">点击下方按钮开始：勾选要完成的项目后自动执行；糖果工厂自动模拟出发并完成剩余次数，异色团体战需先在游戏内抽取今日目标。</p>
           <div class="elite-autogo-wrap" id="elite-daily-controls">
