@@ -4,7 +4,7 @@
   // 自维护更新源。发布到自己的 GitHub 仓库后，把 owner 填成 GitHub 用户名即可；
   // 也可以在扩展的「插件更新 → 更新源设置」里临时覆盖，不用改这里。
   var DEFAULTS = {
-    owner: '', // 例如 'yourname'；为空表示尚未配置
+    owner: 'binCoder047',
     repo: 'pokecatch-extension',
     branch: 'main',
     manifestUrl: '' // 可选：直接填完整 update.json 地址
