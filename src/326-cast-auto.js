@@ -1,0 +1,329 @@
+  // ---------- 自动离线预测 ----------
+  // 复用 325-title.js 的离线重放（castAt/castPlay/btEngine.away），加上自动离开、等待继续、换种子重抽与捕获核实。
+  // 配置与运行状态存 localStorage（store 的 cc- 前缀），刷新页面后仍可继续；只读取/操作本地存档，不联网。
+  let castAutoMissingTicks = 0;
+  const CAST_AUTO_GO_TXT = /^(继续|繼續|Continuer|Continue)$/i;
+
+  function castAutoCfg() {
+    const raw = store.get('castAuto', null);
+    const src = raw && typeof raw === 'object' ? raw : {};
+    const cut = Number(src.cutMin), rolls = Number(src.rolls);
+    return {
+      on: src.on === true,
+      cutMin: Number.isFinite(cut) ? Math.max(1, Math.min(480, Math.round(cut))) : 10,
+      rolls: Number.isFinite(rolls) ? Math.max(0, Math.min(1000, Math.round(rolls))) : 100,
+    };
+  }
+  function setCastAutoCfg(patch) {
+    const next = { ...castAutoCfg(), ...(patch || {}) };
+    const cut = Number(next.cutMin), rolls = Number(next.rolls);
+    const clean = {
+      on: next.on === true,
+      cutMin: Number.isFinite(cut) ? Math.max(1, Math.min(480, Math.round(cut))) : 10,
+      rolls: Number.isFinite(rolls) ? Math.max(0, Math.min(1000, Math.round(rolls))) : 100,
+    };
+    store.set('castAuto', clean);
+    return clean;
+  }
+  function castAutoRun() {
+    const r = store.get('castAutoRun', null);
+    return r && typeof r === 'object' && typeof r.phase === 'string' ? r : null;
+  }
+  function setCastAutoRun(r) {
+    if (r) store.set('castAutoRun', r); else store.del('castAutoRun');
+  }
+  function castAutoClock(ms) {
+    const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+    return `${h > 0 ? `${h}:` : ''}${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
+  }
+  function castAutoSig(at) {
+    return at ? [at.kind || '', at.id == null ? '' : at.id, at.star ? 1 : 0, at.shiny ? 1 : 0, at.run || ''].join('|') : '';
+  }
+  function castAutoGoButton() {
+    const b = document.querySelector('.title-fx .ti-menu .ti-go') || document.querySelector('.title-fx .ti-go');
+    if (!b || b.disabled || !b.getClientRects().length) return null;
+    if (b.textContent && !CAST_AUTO_GO_TXT.test(b.textContent.trim())) return null;
+    return b;
+  }
+  function castAutoTarget() {
+    try {
+      if (!NS?.Game?.S?.adv || !rulesAccepted || !ownsGameLock()) return null;
+      const at = castAt();
+      if (!at || at.kind !== 'catch' || at.shut || !at.id) return null;
+      const S = NS.Game.S, adv = S.adv, z = adv.zone, v = adv.event, LZ = NS.LegendZones;
+      const t = {
+        id: +at.id, star: !!at.star, shiny: !!at.shiny, sig: castAutoSig(at),
+        name: (rawName(at.id) || ('#' + at.id)) + (at.star ? ' ✦' : ''),
+      };
+      if (v?.raid && !v.fete) {
+        if (!v.reg || !v.date || !v.id) return null;
+        t.kind = 'raid'; t.rid = +v.id; t.reg = v.reg; t.date = v.date; t.foe = +at.id;
+        t.key = `raid:${t.rid}:${t.reg}:${t.date}`;
+        return t;
+      }
+      if (!z) return null;
+      const zone = LZ?.get?.(z.id);
+      if (!zone || z.won || z.riddle) return null;
+      if (z.mch) return null;
+      const chroma = +z.chroma || 0;
+      if (z.elite && chroma < 2 && !z.mcap) return null;
+      if (zone.wb) {
+        const wb = NS.WorldBoss?.state?.();
+        if (!wb || wb.phase !== 'capture' || S.wb?.caught === wb.n) return null;
+        t.kind = 'world'; t.zoneId = +z.id; t.foe = +(z.foe ?? z.id);
+        t.edition = +(S.wb?.fight?.n ?? wb.n ?? 0);
+        t.key = `world:${t.zoneId}:${t.edition}`;
+        return t;
+      }
+      if (zone.mega || z.mega) {
+        try { if (NS.MegaRaid?.capDone?.(+z.id)) return null; } catch {}
+        t.kind = 'mega'; t.zoneId = +z.id; t.foe = +(z.foe ?? at.id);
+        t.key = `mega:${t.zoneId}:${t.foe}`;
+        return t;
+      }
+      t.zoneId = +z.id; t.foe = +(z.foe ?? at.id); t.id = +(z.foe ?? at.id);
+      t.kind = (chroma >= 2 || at.star) ? 'chroma' : 'zone';
+      t.key = `${t.kind}:${t.zoneId}:${t.foe}:${at.star ? 1 : 0}`;
+      return t;
+    } catch { return null; }
+  }
+  function castAutoCaptured(t) {
+    try {
+      const S = NS?.Game?.S || {}, LZ = NS?.LegendZones, RD = NS?.Raids, MR = NS?.MegaRaid, dex = S.dex || {};
+      if (!t) return false;
+      if (t.kind === 'raid') return !!(t.reg && t.date && RD?.done?.(t.reg, t.date, t.rid));
+      if (t.kind === 'world') return S.wb?.caught === t.edition || (() => { try { const z = LZ?.get?.(t.zoneId); return !!(z && LZ.state?.(z) === 'done'); } catch { return false; } })();
+      if (t.kind === 'mega') {
+        try { if (MR?.capDone?.(t.zoneId)) return true; } catch {}
+        try { const e = S.elite?.[String(t.zoneId)] || S.elite?.[+t.zoneId]; if (e?.mc?.caught) return true; } catch {}
+        return false;
+      }
+      if (t.kind === 'chroma') {
+        try { const st = LZ?.chromaStage?.(t.zoneId); if (st != null) return st === 3; } catch {}
+        const z = S.adv?.zone;
+        if (z && (+z.id === t.zoneId) && z.won) return true;
+        return !!(dex[t.foe] || dex[String(t.foe)] || dex[t.id] || dex[String(t.id)]);
+      }
+      if (dex[t.foe] || dex[String(t.foe)] || dex[t.id] || dex[String(t.id)]) return true;
+      try { const z = LZ?.get?.(t.zoneId); if (z && LZ.state?.(z) === 'done') return true; } catch {}
+      return false;
+    } catch { return false; }
+  }
+  function castAutoStatusText() {
+    const t = T(), cfg = castAutoCfg(), run = castAutoRun();
+    if (!cfg.on) return t.castAutoOff;
+    if (!run) return t.castAutoIdle;
+    if (run.phase === 'away') return t.castAutoAway(run.roll || 0, cfg.rolls);
+    if (run.phase === 'waiting') return t.castAutoWaiting(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
+    if (run.phase === 'rerolling') return t.castAutoRerolling(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
+    if (run.phase === 'entering') return t.castAutoEntering;
+    if (run.phase === 'caught') return t.castAutoCaught(run.name || '');
+    if (run.phase === 'failed') return t.castAutoFailed(run.reason || '');
+    return '';
+  }
+  function castAutoTitleLine() {
+    const cfg = castAutoCfg(), run = castAutoRun();
+    if (!cfg.on && !run) return '';
+    const text = castAutoStatusText();
+    if (!text) return '';
+    const canStop = cfg.on && run && run.phase !== 'caught';
+    return `${esc(text)}${canStop ? ` <button type="button" class="cc-cast-stop" data-cast-auto-stop>${esc(T().castAutoStop)}</button>` : ''}`;
+  }
+  function castAutoPanelHTML() {
+    const t = T(), cfg = castAutoCfg(), run = castAutoRun();
+    const active = !!run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase);
+    const status = castAutoStatusText();
+    const rule = !rulesAccepted ? `<p class="cc-castauto-note">${esc(t.castAutoNeedRules)}</p>` : '';
+    return `<div class="cc-castauto-panel"><div class="cc-castauto-head"><b>${esc(t.castAutoTitle)}</b>` +
+      `<button type="button" class="cc-radd" data-cast-auto-toggle>${esc(cfg.on ? t.castAutoOffBtn : t.castAutoOnBtn)}</button>` +
+      `${active ? `<button type="button" class="cc-radd" data-cast-auto-stop>${esc(t.castAutoStop)}</button>` : ''}</div>` +
+      `<div class="cc-castauto-row"><label>${esc(t.castAutoCut)}<input class="cc-num" type="number" min="1" max="480" step="1" data-cast-cut value="${cfg.cutMin}"><span>${esc(t.castAutoMin)}</span></label>` +
+      `<label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
+      `<span class="cc-castauto-state">${esc(status)}</span></div>` +
+      `<p class="cc-castauto-note">${esc(t.castAutoNote)}</p>${rule}</div>`;
+  }
+  function castAutoCardHTML(f, here, kind) {
+    if (!here || kind !== 'catch') return '';
+    const t = T(), cfg = castAutoCfg(), run = castAutoRun(), target = castAutoTarget();
+    if (run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase) && target && run.key === target.key) {
+      return `<span class="cc-castauto-tag">${esc(t.castAutoRunning(run.roll || 0, cfg.rolls))}</span>` +
+        `<button type="button" class="cc-radd" data-cast-auto-stop>${esc(t.castAutoStop)}</button>`;
+    }
+    return `<button type="button" class="cc-radd" data-cast-auto-start>${esc(t.castAutoStart)}</button>`;
+  }
+  function castAutoReroll(run, why) {
+    const cfg = castAutoCfg();
+    setCastAutoRun({
+      ...run, phase: 'rerolling', roll: (run.roll || 0) + 1, limit: cfg.rolls,
+      cutMs: cfg.cutMin * 60000, dueAt: Date.now() + 2500, why: why || '', updatedAt: Date.now(),
+    });
+  }
+  function castAutoFail(reason) {
+    const run = castAutoRun();
+    if (!run) return;
+    if (run.key) store.set('castAutoBlocked', run.key);
+    setCastAutoRun({ ...run, phase: 'failed', reason: String(reason || ''), failedAt: Date.now(), updatedAt: Date.now() });
+  }
+  function castAutoToggle() {
+    const cfg = castAutoCfg();
+    if (cfg.on) { castAutoStop(); return false; }
+    setCastAutoCfg({ on: true });
+    store.del('castAutoBlocked');
+    setCastAutoRun(null);
+    castAutoMissingTicks = 0;
+    return true;
+  }
+  function castAutoStop() {
+    setCastAutoCfg({ on: false });
+    setCastAutoRun(null);
+    store.del('castAutoBlocked');
+    castAutoMissingTicks = 0;
+  }
+  function castAutoStartCurrent() {
+    const target = castAutoTarget();
+    if (!target) {
+      try { if (typeof showToast === 'function') showToast(T().castAutoNoFight); } catch {}
+      return false;
+    }
+    const cfg = castAutoCfg();
+    setCastAutoCfg({ on: true });
+    store.del('castAutoBlocked');
+    setCastAutoRun({
+      phase: 'away', target, key: target.key, sig: target.sig, roll: 0,
+      limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
+    });
+    location.reload();
+    return true;
+  }
+  function castAutoTitleTick() {
+    const cfg = castAutoCfg(), run = castAutoRun();
+    if (!cfg.on || !run) { castAutoMissingTicks = 0; return; }
+    const go = castAutoGoButton();
+    if (!go) return;
+    const t = T();
+    if (run.phase === 'waiting') {
+      if (Date.now() + 50 < (run.dueAt || 0)) return;
+      const btn = castAutoGoButton();
+      if (!btn) return;
+      setCastAutoRun({ ...run, phase: 'entering', enteredAt: Date.now(), updatedAt: Date.now() });
+      btn.click();
+      return 'clicked';
+    }
+    if (run.phase === 'rerolling') {
+      if (Date.now() + 50 < (run.dueAt || 0)) return;
+      const btn = castAutoGoButton();
+      if (!btn) return;
+      setCastAutoRun({ ...run, phase: 'away', dueAt: null, updatedAt: Date.now() });
+      btn.click();
+      return 'clicked';
+    }
+    if (run.phase !== 'away') return;
+    if (!cast) {
+      castAutoMissingTicks++;
+      if (castAutoMissingTicks > 8) castAutoFail(t.castAutoNoFight);
+      return;
+    }
+    castAutoMissingTicks = 0;
+    if (run.sig && castAutoSig(cast) !== run.sig) { castAutoFail(t.castAutoTargetChanged); return; }
+    const o = cast.out;
+    if (!o) return;
+    if (o.end === 'failed') { castAutoFail(t.castAutoNoPredict); return; }
+    if (NS.Cloud?.checking || !(NS.Clock?.sure || NS.Clock?.kept)) return;
+    const now = NS.Game.time();
+    const end = cast.from + o.steps * cast.every;
+    const at = Math.max(end, cast.last + CAST_LEAST) + CAST_SPARE;
+    const left = cast.late ? 0 : at - now;
+    const cutMs = cfg.cutMin * 60000;
+    const roll = run.roll || 0;
+    const canReroll = roll < cfg.rolls;
+    const deadlineLeft = Number.isFinite(cast.until) ? cast.until - now : Infinity;
+    const rerollOrFail = (why) => { if (canReroll) castAutoReroll(run, why); else castAutoFail(why); };
+    if (o.end === 'caught' && at < cast.until) {
+      if (left <= cutMs || !canReroll) {
+        setCastAutoRun({ ...run, phase: 'waiting', dueAt: Date.now() + Math.max(0, left), cutMs, limit: cfg.rolls, at, left, updatedAt: Date.now() });
+      } else rerollOrFail(t.castAutoCutWhy(cfg.cutMin));
+      return;
+    }
+    if (cast.late) { castAutoFail(t.castAutoLate); return; }
+    if (cast.shut || o.end === 'shut' || o.end === 'turn') { castAutoFail(t.castAutoShut); return; }
+    if (o.end === 'roam' || o.end === 'tie') { castAutoFail(castWhy(o, cast.kind) || t.castAutoRoam); return; }
+    if (o.end === 'caught' && at >= cast.until) {
+      if (deadlineLeft <= 15000) { castAutoFail(t.castAutoShut); return; }
+      rerollOrFail(t.castAutoCutWhy(cfg.cutMin));
+      return;
+    }
+    if (deadlineLeft <= 15000) { castAutoFail(t.castAutoShut); return; }
+    rerollOrFail(t.castAutoNoCatch);
+  }
+  function castAutoGameTick() {
+    const cfg = castAutoCfg(), run = castAutoRun();
+    if (!cfg.on) {
+      if (run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase)) setCastAutoRun(null);
+      return;
+    }
+    if (!rulesAccepted || restoring || catchUpOwed() || document.hidden) return;
+    if (document.querySelector('.title-fx .ti-go')) return;
+    if (typeof btJob !== 'undefined' && btJob) return;
+    const S = NS?.Game?.S, adv = S?.adv;
+    if (!adv || document.querySelector('.cl-modal,.sleep-fx')) return;
+    const t = T();
+    let cur = run;
+    if (cur && cur.phase === 'entering') {
+      if (castAutoCaptured(cur.target)) {
+        setCastAutoRun({ ...cur, phase: 'caught', caughtAt: Date.now(), updatedAt: Date.now() });
+        try { if (typeof showToast === 'function') showToast(t.castAutoCaught(cur.name || '')); } catch {}
+        return;
+      }
+      const target = castAutoTarget();
+      if (!target || target.key !== cur.key) { castAutoFail(t.castAutoTargetChanged); return; }
+      if ((cur.roll || 0) >= cfg.rolls) { castAutoFail(t.castAutoRollsExhausted(cur.roll || 0)); return; }
+      setCastAutoRun({
+        ...cur, phase: 'away', roll: (cur.roll || 0) + 1, target, key: target.key, sig: target.sig,
+        limit: cfg.rolls, cutMs: cfg.cutMin * 60000, dueAt: null, updatedAt: Date.now(),
+      });
+      return 'reload';
+    }
+    if (cur && cur.phase === 'failed') {
+      const target = castAutoTarget();
+      if (!target || target.key === cur.key) return;
+      store.del('castAutoBlocked'); setCastAutoRun(null); cur = null;
+    }
+    if (cur && cur.phase === 'caught') {
+      const target = castAutoTarget();
+      if (!target) return;
+      setCastAutoRun(null); cur = null;
+    }
+    if (cur && cur.phase === 'waiting') {
+      // 玩家在等待期间手动点「继续」进入了游戏：尊重手动接管，停止自动
+      castAutoStop();
+      try { if (typeof showToast === 'function') showToast(t.castAutoManual); } catch {}
+      return;
+    }
+    if (cur && (cur.phase === 'away' || cur.phase === 'rerolling')) {
+      if (cur.phase === 'rerolling') setCastAutoRun({ ...cur, phase: 'away', dueAt: null, updatedAt: Date.now() });
+      return 'reload';
+    }
+    const target = castAutoTarget();
+    if (!target) {
+      if (cur && cur.phase !== 'caught') setCastAutoRun(null);
+      return;
+    }
+    const blocked = store.get('castAutoBlocked', '');
+    if (blocked && blocked === target.key) return;
+    if (!cur || cur.key !== target.key || cur.sig !== target.sig) {
+      setCastAutoRun({
+        phase: 'away', target, key: target.key, sig: target.sig, roll: 0,
+        limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
+      });
+      return 'reload';
+    }
+    if (cur.phase === 'away' || cur.phase === 'rerolling') return 'reload';
+  }
+  document.addEventListener('click', (e) => {
+    const el = e.target instanceof Element ? e.target.closest('[data-cast-auto-stop]') : null;
+    if (!el) return;
+    e.preventDefault(); e.stopPropagation();
+    castAutoStop();
+    try { render(true); } catch {}
+  }, true);

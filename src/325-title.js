@@ -136,6 +136,7 @@
     if (!go) { cast = null; clearInterval(castBeat); castBeat = null; return; }
     castBeat ||= setInterval(() => part('title', decorateTitle), 1000);
     castUp();
+    if (part('cast auto', castAutoTitleTick) === 'clicked') return;
     const say = cast && castSay(cast);
     let el = go.parentElement.querySelector(':scope > .cc-cast');
     if (!say) { el?.remove(); return; }
@@ -148,7 +149,8 @@
     }
     // The game's font draws its figures small beside Chinese text
     const big = (s) => (lang === 'zh' ? esc(s).replace(/\d[\d:]*/g, '<em>$&</em>') : esc(s));
-    const html = `${castPic(cast)}<span>${esc(`${T().castName} · ${name}`)}</span><b>${big(news)}</b>${todo.map((s) => `<small>${big(s)}</small>`).join('')}`;
+    const autoLine = castAutoTitleLine();
+    const html = `${castPic(cast)}<span>${esc(`${T().castName} · ${name}`)}</span><b>${big(news)}</b>${todo.map((s) => `<small>${big(s)}</small>`).join('')}${autoLine ? `<small class="cc-castauto">${autoLine}</small>` : ''}`;
     if (el.dataset.state === `${look}${html}`) return;   // identical writes would retrigger the page observer
     el.dataset.state = `${look}${html}`;
     el.className = `cc-cast${look ? ` cc-${look}` : ''}`;
@@ -239,5 +241,6 @@
     if (here && cast) lines.push(...(castSay(cast) || ['', t.castNo(kind)]).slice(1).map((s) => esc(s)));
     else if (on) lines.push(esc(why ? t.castHalt(why, kind) : here ? t.castHow(kind) : t.castHere));
     const see = on && !why && !(here && cast) ? `<button type="button" class="cc-radd" data-cast-see${!here || btJob ? ' disabled' : ''}>${t.castSee(kind)}</button>` : '';
-    return `<div class="cc-btcast"><b>${t.castName}</b>${helpBtn('cast')}${see}${lines.map((s) => `<span>${s}</span>`).join('')}</div>`;
+    const auto = on ? castAutoCardHTML(f, here, kind) : '';
+    return `<div class="cc-btcast"><b>${t.castName}</b>${helpBtn('cast')}${see}${auto}${lines.map((s) => `<span>${s}</span>`).join('')}</div>`;
   }

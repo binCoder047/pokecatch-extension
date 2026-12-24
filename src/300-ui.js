@@ -257,6 +257,10 @@
       if (min.value !== '') setRaidMin(min.value);
       min.value = raidMin; tick(true);
     });
+    body.addEventListener('change', (e) => {
+      if (e.target.matches?.('[data-cast-cut]')) { setCastAutoCfg({ cutMin: e.target.value }); render(true); return; }
+      if (e.target.matches?.('[data-cast-rolls]')) { setCastAutoCfg({ rolls: e.target.value }); render(true); }
+    });
 
     // v4.4：地下推荐队伍每趟的「借出位」/「盒子位」下拉（切换借出位的单选框也走 change）
     body.addEventListener('change', (e) => {
@@ -395,6 +399,9 @@
       // The hour of the catch is told on the title screen, once the game is left (castRowHTML): the panel shuts first, as
       // it would lie over it
       if (e.target.closest('[data-cast-see]')) { setOpen(false); location.reload(); return; }
+      if (e.target.closest('[data-cast-auto-toggle]')) { castAutoToggle(); render(true); return; }
+      if (e.target.closest('[data-cast-auto-start]')) { setOpen(false); castAutoStartCurrent(); return; }
+      if (e.target.closest('[data-cast-auto-stop]')) { castAutoStop(); render(true); return; }
       const tryo = e.target.closest('[data-try-open]');
       if (tryo) { tryToggle(tryo.dataset.tryOpen); render(true); return; }
       const trb = e.target.closest('[data-try]');
