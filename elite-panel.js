@@ -39,6 +39,14 @@
     const dailyBriefCandy=byId('elite-daily-brief-candy'),dailyBriefRaid=byId('elite-daily-brief-raid');
     const dailyTaskBox=byId('elite-daily-tasks');
     const dailyAllBtn=byId('elite-daily-all'),dailyClearBtn=byId('elite-daily-clear');
+    const simboxPanel=byId('elite-simbox-panel');
+    const simboxImport=byId('elite-simbox-import'),simboxClear=byId('elite-simbox-clear');
+    const simboxActive=byId('elite-simbox-active'),simboxStatus=byId('elite-simbox-status');
+    const simboxSearch=byId('elite-simbox-search');
+    const simboxAddSpecies=byId('elite-simbox-add-species'),simboxAddBtn=byId('elite-simbox-add');
+    const simboxList=byId('elite-simbox-list'),simboxGlobal=byId('elite-simbox-global');
+    const simboxIgnoreLegality=byId('elite-simbox-ignore-legality');
+    const simboxLv100=byId('elite-simbox-lv100'),simboxUnequipMega=byId('elite-simbox-unequip-mega');
     const exclusionsWrap=byId('elite-exclusions-wrap');
     const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
     const list=byId('elite-exclusion-list'),count=byId('elite-exclusion-count'),exclusions=byId('elite-exclusions');
@@ -59,6 +67,7 @@
     const skipGemKey='spiderEliteSkipGem';
     const dailyTasksKey='spiderDailyTasks';
     const dailyOrderKey='spiderDailyOrder';
+    const simBoxKey='spiderSimBoxV1';
     const isFloating=new URLSearchParams(location.search).has('floating');
     const excluded=new Set();
     const sweepSelectedLegends=new Set();
@@ -75,10 +84,12 @@
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
     let dailyRunning=false, dailyStop=false, dailyState=null, dailyRaidState=null, dailyRefreshTimer=null, dailyDragKey=null;
+    let simBox={entries:[],nextId:1,bonus:{kanto:0,johto:0,hoenn:0,sinnoh:0,unova:0,kalos:0},active:false,ignoreLegality:false,autoTeamLv100:false,autoTeamAllowUnequipMega:false,autoTeamSearchMode:'standard'};
+    const simExpandedTastes=new Set();
     const DAILY_WAIT_TIMEOUT_MS=30*60*1000;
     const DAILY_POLL_MS=3*60*1000;
     let searchTimer=null;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey,dailyTasksKey,dailyOrderKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey,dailyTasksKey,dailyOrderKey,simBoxKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
@@ -102,6 +113,33 @@
         for(const key of ['candy','raid'])if(!seen.has(key))order.push(key);
         if(order.length)dailyOrder=order;
       }
+      if(data[simBoxKey]&&typeof data[simBoxKey]==='object'){
+        const raw=data[simBoxKey];
+        const entries=Array.isArray(raw.entries)?raw.entries.flatMap((item,index)=>{
+          const id=Math.trunc(Number(item?.id));
+          if(!Number.isFinite(id)||id<=0)return [];
+          return [{
+            uid:typeof item.uid==='string'&&item.uid?item.uid:'sim-'+(index+1),
+            id,
+            name:typeof item.name==='string'&&item.name?item.name:('#'+id),
+            level:Math.max(1,Math.min(100,Math.trunc(Number(item.level)||100))),
+            rank:Math.max(0,Math.min(5,Math.trunc(Number(item.rank)||0))),
+            shiny:!!item.shiny,
+            taste:normalizeSimTaste(item.taste),
+            enabled:item.enabled!==false,
+          }];
+        }):[];
+        simBox={
+          entries,
+          nextId:Math.max(entries.length+1,Math.trunc(Number(raw.nextId)||1)),
+          bonus:normalizeSimBonus(raw.bonus),
+          active:raw.active===true,
+          ignoreLegality:raw.ignoreLegality===true,
+          autoTeamLv100:raw.autoTeamLv100===true,
+          autoTeamAllowUnequipMega:raw.autoTeamAllowUnequipMega===true,
+          autoTeamSearchMode:raw.autoTeamSearchMode==='deep'?'deep':'standard',
+        };
+      }
       ignoreMining.checked=!!data[ignoreMiningKey];
       hideCleared.checked=!!data[hideClearedKey];
       if(hideTiers)hideTiers.checked=!!data[hideTiersKey];
@@ -123,6 +161,7 @@
       updateSweepHint();
       applyDailyTaskOrder();
       syncDailyTaskChecks();
+      renderSimBox();
     }).catch(()=>{});
     let frame;
     const pending=new Map();
@@ -466,6 +505,7 @@
       const isSimple=activeMode==='candy'||activeMode==='bloc';
       const isTowerClimb=activeMode==='tower'&&towerSubmode.value==='climb';
       const isDaily=activeMode==='daily';
+      const isSimbox=activeMode==='simbox';
       for(const field of modeFields){
         const modes=field.dataset.modes.split(/\s+/);
         field.hidden=!modes.includes(activeMode);
@@ -476,22 +516,23 @@
         towerTheme2Label.hidden=isTowerClimb;
         towerMaxFloorLabel.hidden=!isTowerClimb;
       }
-      grid.hidden=isSimple||activeMode==='world_boss'||activeMode==='sweep'||isDaily;
-      exclusionsWrap.hidden=isSimple||isDaily;
-      actionRow.hidden=isDaily;
+      grid.hidden=isSimple||activeMode==='world_boss'||activeMode==='sweep'||isDaily||isSimbox;
+      exclusionsWrap.hidden=isSimple||isDaily||isSimbox||(simBox.active&&activeMode!=='sweep');
+      actionRow.hidden=isDaily||isSimbox;
       actionRow.classList.toggle('is-simple',isSimple);
       runsLabel.hidden=isSimple||isTowerClimb;
-      const leftHidden=runsLabel.hidden&&hideClearedWrap.hidden&&activeMode!=='sweep'&&!isDaily;
+      const leftHidden=runsLabel.hidden&&hideClearedWrap.hidden&&activeMode!=='sweep'&&!isDaily&&!isSimbox;
       leftCol.hidden=leftHidden;
       actionRow.classList.toggle('is-single-col',leftHidden);
       const isTower=activeMode==='tower';
       const isSweep=activeMode==='sweep';
-      ignoreMining.closest('label').hidden=isSweep||isDaily;
-      submitRow.hidden=isSweep||isDaily;
-      applyBtn.hidden=isTower;
+      ignoreMining.closest('label').hidden=isSweep||isDaily||isSimbox;
+      submitRow.hidden=isSweep||isDaily||isSimbox;
+      applyBtn.hidden=isTower||isSimbox;
       submitRow.classList.toggle('is-single',isTower);
       if(isSweep)renderSweepLists();
       if(isDaily)renderDailyPanel();
+      if(isSimbox)renderSimBox();
       renderDailyInfo();
     }
 
@@ -510,6 +551,10 @@
       if(mode==='daily'){
         void refreshDailyStatus(true);
         if(!daily.candy?.type)void refreshChoices();
+      }
+      if(mode==='simbox'){
+        populateSimboxSpecies();
+        renderSimBox();
       }
     }
 
@@ -546,17 +591,18 @@
     async function readBox(sweepTarget){
       await saved;
       const box=await send('mega-elite-box',{options:{includeMining:activeMode!=='sweep'&&!autoGoRunning&&!dailyRunning&&ignoreMining.checked,sweepTarget}});
-      if(!Array.isArray(box?.mons)||(!autoGoRunning&&!box.mons.length)){
+      const useSimBox=!sweepTarget&&simBox.active&&activeMode!=='sweep'&&activeMode!=='daily'&&activeMode!=='simbox';
+      if(!useSimBox&&(!Array.isArray(box?.mons)||(!autoGoRunning&&!box.mons.length))){
         const error=Error(box?.error||'请打开游戏页，确认队伍或仓库有宝可梦。');
         error.retryable=!box||/暂未读到游戏数据|等待游戏载入仓库|游戏仓库暂不可用/.test(box.error||'');
         throw error;
       }
-      if(box.daily){
+      if(box?.daily){
         if(box.daily.candy?.type)daily.candy=box.daily.candy;
         if(box.daily.bloc?.boss&&box.daily.bloc?.taste)daily.bloc=box.daily.bloc;
         renderDailyInfo();
       }
-      if(box.cleared){
+      if(box?.cleared){
         cleared={
           elite:box.cleared.elite||{},
           league:box.cleared.league||{},
@@ -572,6 +618,7 @@
         rebuildClearedDropdowns();
       }
       if(sweepTarget)return box;
+      if(useSimBox)return buildSimBoxBox();
       const seen=new Set();
       choices=(box.choices||[]).flatMap(({key,name,mining},index)=>{
         const mon=box.mons[index];
@@ -592,8 +639,9 @@
       resetApplyBtn();
       count.textContent='正在读取仓库…';
       try{
-        await readBox();
-        if(allowRetry&&(!daily.candy?.type||!daily.bloc?.boss)){
+        const box=await readBox();
+        if(box?.custom)count.textContent='使用模拟BOX（'+box.mons.length+' 只）';
+        if(allowRetry&&!simBox.active&&(!daily.candy?.type||!daily.bloc?.boss)){
           clearTimeout(dailyRetryTimer);
           dailyRetryTimer=setTimeout(()=>{void refreshChoices(false);},1600);
         }
@@ -728,13 +776,13 @@
       }
       card.append(buildTeamTable(value.team,box,indices));
 
-      card.append(node('p',(isTowerClimb?'对战塔全盒自动接力。':'')+'搜索候选 '+value.count+' 项'+(value.omitted?' · 模拟站暂未收录 '+value.omitted+' 项':'')+(ignoreMining.checked?' · 已含挖矿中宝可梦':'')+'。','elite-result-note'));
+      card.append(node('p',(isTowerClimb?'对战塔全盒自动接力。':'')+'搜索候选 '+value.count+' 项'+(value.omitted?' · 模拟站暂未收录 '+value.omitted+' 项':'')+(box.custom?' · 使用模拟BOX（仅内部模拟）':(ignoreMining.checked?' · 已含挖矿中宝可梦':''))+'。','elite-result-note'));
 
       if(value.mode!=='tower'){
         const maxSlots=value.mode==='bloc'?10:6;
         const slots=value.team.map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny,banKeys:Array.isArray(mon.banKeys)?mon.banKeys:[]}));
-        const matched=slots.length>0&&slots.length<=maxSlots&&new Set(slots.map(slot=>box.choices?.[slot.index]?.key??slot.index)).size===slots.length
-          &&slots.every(slot=>Number.isInteger(slot.index)&&box.mons[slot.index]?.id===slot.id&&box.mons[slot.index].shiny===slot.shiny);
+        const matched=!box.custom&&!!box.rosterId&&slots.length>0&&slots.length<=maxSlots&&new Set(slots.map(slot=>box.choices?.[slot.index]?.key??slot.index)).size===slots.length
+          &&slots.every(slot=>Number.isInteger(slot.index)&&box.mons[slot.index]?.id===slot.id&&box.mons[slot.index]?.shiny===slot.shiny);
         if(matched){
           pendingApply={rosterId:box.rosterId,slots,mode:value.mode==='legend_capture'?'legend_elite':value.mode,zoneId:value.zoneId,region:value.region};
           applyBtn.textContent='一键应用';
@@ -742,7 +790,7 @@
           applyBtn.title='用推荐阵容替换该模式的专属队伍';
         }else{
           resetApplyBtn();
-          applyBtn.title='无法定位推荐个体，请重新模拟。';
+          applyBtn.title=box.custom?'模拟BOX仅用于内部模拟，不支持一键应用到游戏。':'无法定位推荐个体，请重新模拟。';
         }
       }else{
         resetApplyBtn();
@@ -760,6 +808,8 @@
         catalog=data;
 
         rebuildClearedDropdowns();
+        populateSimboxSpecies();
+        renderSimBox();
 
         const typeEntries=Object.entries(data.typeNames||{});
         towerTheme1.replaceChildren(...typeEntries.map(([k,v])=>new Option(v,k)));
@@ -787,6 +837,337 @@
       if(event.target===autoBanToggle||event.target===skipGemToggle||event.target===sweepCatchNormal||event.target===sweepCatchShiny)return;
       result.replaceChildren();resetApplyBtn();
     });
+
+    const SIM_REGIONS=[['kanto','关都'],['johto','城都'],['hoenn','丰缘'],['sinnoh','神奥'],['unova','合众'],['kalos','卡洛斯']];
+    const SIM_TASTE_STATS=[['atk','物攻'],['def','物防'],['spa','特攻'],['spd','特防'],['spe','速度']];
+    const SIM_TASTE_KEYS=new Set(SIM_TASTE_STATS.map(([key])=>key));
+    function normalizeSimBonus(raw){
+      const out={};
+      for(const [key] of SIM_REGIONS){
+        const value=Number(raw?.[key]);
+        out[key]=Number.isFinite(value)?Math.max(0,Math.min(0.2,value)):0;
+      }
+      return out;
+    }
+    function normalizeSimTaste(raw){
+      if(!raw||typeof raw!=='object')return null;
+      const h=String(raw.h||'');
+      if(!SIM_TASTE_KEYS.has(h))return null;
+      const up={};
+      if(raw.up&&typeof raw.up==='object'){
+        for(const [key,value] of Object.entries(raw.up)){
+          if(key===h||!SIM_TASTE_KEYS.has(key))continue;
+          const n=Number(value);
+          if(Number.isFinite(n)&&n>0)up[key]=Math.min(25,Math.max(0.1,Math.round(n*10)/10));
+        }
+      }
+      return {h,up,n:Math.max(0,Math.trunc(Number(raw.n)||0))};
+    }
+    function saveSimBox(){
+      const payload={
+        entries:simBox.entries,
+        bonus:simBox.bonus,
+        active:simBox.active,
+        ignoreLegality:simBox.ignoreLegality,
+        autoTeamLv100:simBox.autoTeamLv100,
+        autoTeamAllowUnequipMega:simBox.autoTeamAllowUnequipMega,
+        autoTeamSearchMode:simBox.autoTeamSearchMode,
+        nextId:simBox.nextId,
+      };
+      void chrome.storage.local.set({[simBoxKey]:payload}).catch(()=>{});
+    }
+    function simSpeciesName(id,name){
+      if(name)return name;
+      const sp=catalog?.species?.find(item=>item.id===Number(id));
+      return sp?.name||('#'+id);
+    }
+    function simTasteSummary(taste){
+      if(!taste||!taste.h)return '无口味';
+      const hLabel=(SIM_TASTE_STATS.find(([key])=>key===taste.h)||['',taste.h])[1];
+      const ups=SIM_TASTE_STATS.filter(([key])=>key!==taste.h&&Number(taste.up?.[key])>0).map(([key,label])=>label+'+'+Number(taste.up[key]));
+      return '↓'+hLabel+(ups.length?' ↑'+ups.join('/'):' 未设提升');
+    }
+    function populateSimboxSpecies(){
+      if(!simboxAddSpecies)return;
+      const prev=simboxAddSpecies.value;
+      const species=Array.isArray(catalog?.species)?catalog.species:[];
+      simboxAddSpecies.replaceChildren(new Option('添加宝可梦…',''));
+      for(const sp of species)simboxAddSpecies.append(new Option('#'+sp.id+' '+sp.name,String(sp.id)));
+      if(prev&&[...simboxAddSpecies.options].some(opt=>opt.value===prev))simboxAddSpecies.value=prev;
+      if(simboxAddBtn)simboxAddBtn.disabled=!simboxAddSpecies.value;
+    }
+    function renderSimboxStatus(){
+      if(simboxStatus){
+        const total=simBox.entries.length;
+        const enabled=simBox.entries.filter(entry=>entry.enabled!==false).length;
+        simboxStatus.textContent=total
+          ?'模拟BOX：'+total+' 只（参与 '+enabled+' 只） · '+(simBox.active?'已启用（上方模式模拟会使用模拟BOX）':'未启用')+'。仅内部模拟，不改游戏存档。'
+          :'模拟BOX为空。点「从游戏BOX导入」生成初始阵容，或从下方添加宝可梦。';
+      }
+      if(simboxActive)simboxActive.checked=simBox.active;
+      if(simboxIgnoreLegality)simboxIgnoreLegality.checked=!!simBox.ignoreLegality;
+      if(simboxLv100)simboxLv100.checked=!!simBox.autoTeamLv100;
+      if(simboxUnequipMega)simboxUnequipMega.checked=!!simBox.autoTeamAllowUnequipMega;
+    }
+    function renderSimboxGlobal(){
+      if(!simboxGlobal)return;
+      const frag=document.createDocumentFragment();
+      for(const [key,label] of SIM_REGIONS){
+        const wrap=document.createElement('label');
+        wrap.append(node('span',label+'异色加成 %'));
+        const input=document.createElement('input');
+        input.type='number';input.min='0';input.max='20';input.step='1';
+        input.value=String(Math.round((Number(simBox.bonus?.[key])||0)*1000)/10);
+        input.onchange=()=>{
+          const pct=Number(input.value);
+          simBox.bonus={...simBox.bonus,[key]:Number.isFinite(pct)?Math.max(0,Math.min(20,pct))/100:0};
+          input.value=String(Math.round((Number(simBox.bonus[key])||0)*1000)/10);
+          saveSimBox();
+        };
+        wrap.append(input);
+        frag.append(wrap);
+      }
+      simboxGlobal.replaceChildren(frag);
+    }
+    function buildSimboxRow(entry){
+      const row=document.createElement('div');
+      row.className='simbox-row';row.dataset.uid=entry.uid;
+      const enabled=document.createElement('input');
+      enabled.type='checkbox';enabled.checked=entry.enabled!==false;enabled.dataset.field='enabled';enabled.title='参与模拟';
+      row.append(enabled);
+      const name=node('span',simSpeciesName(entry.id,entry.name),'simbox-name');
+      name.append(node('small','#'+entry.id));
+      row.append(name);
+      const lvWrap=document.createElement('label');lvWrap.className='simbox-mini';
+      lvWrap.append(node('span','Lv'));
+      const lv=document.createElement('input');
+      lv.type='number';lv.min='1';lv.max='100';lv.value=String(entry.level);lv.dataset.field='level';
+      lvWrap.append(lv);row.append(lvWrap);
+      const rankWrap=document.createElement('label');rankWrap.className='simbox-mini';
+      rankWrap.append(node('span','阶'));
+      const rank=document.createElement('select');rank.dataset.field='rank';
+      for(let i=0;i<=5;i++)rank.append(new Option(String(i),String(i)));
+      rank.value=String(entry.rank);
+      rankWrap.append(rank);row.append(rankWrap);
+      const shinyWrap=document.createElement('label');shinyWrap.className='simbox-mini';
+      const shiny=document.createElement('input');
+      shiny.type='checkbox';shiny.checked=!!entry.shiny;shiny.dataset.field='shiny';
+      shinyWrap.append(shiny,node('span','闪'));row.append(shinyWrap);
+      const tasteBtn=node('button','口味：'+simTasteSummary(entry.taste),'is-taste');
+      tasteBtn.type='button';tasteBtn.dataset.action='taste';tasteBtn.title='编辑宝可方块口味（影响五项能力）';
+      row.append(tasteBtn);
+      const del=node('button','✕');del.type='button';del.dataset.action='remove';del.title='从模拟BOX移除';
+      row.append(del);
+      return row;
+    }
+    function buildSimboxTasteEditor(entry){
+      const box=document.createElement('div');
+      box.className='simbox-taste-editor';box.dataset.uid=entry.uid;
+      const hWrap=document.createElement('label');
+      hWrap.append(node('span','降能力'));
+      const hSel=document.createElement('select');hSel.dataset.tasteH='1';
+      hSel.append(new Option('—',''));
+      for(const [key,label] of SIM_TASTE_STATS)hSel.append(new Option(label,key));
+      hSel.value=entry.taste?.h||'';
+      hWrap.append(hSel);box.append(hWrap);
+      const current=entry.taste?.up||{};
+      for(const [key,label] of SIM_TASTE_STATS){
+        const wrap=document.createElement('label');
+        wrap.append(node('span',label));
+        const input=document.createElement('input');
+        input.type='number';input.min='0';input.max='25';input.step='1';
+        input.value=String(Number(current[key])||0);
+        input.dataset.tasteUp=key;
+        input.disabled=!entry.taste?.h||entry.taste.h===key;
+        input.title='该属性口味加成点数 0–25（最多约 +20% 能力）';
+        wrap.append(input);box.append(wrap);
+      }
+      const clear=node('button','清空口味');clear.type='button';clear.dataset.action='taste-clear';
+      box.append(clear);
+      return box;
+    }
+    function renderSimboxList(){
+      if(!simboxList)return;
+      const scrollTop=simboxList.scrollTop;
+      const query=(simboxSearch?.value||'').trim().toLowerCase();
+      const all=simBox.entries;
+      const filtered=all.filter(entry=>{
+        if(!query)return true;
+        return ((entry.name||'')+' #'+entry.id).toLowerCase().includes(query);
+      });
+      const MAX_SHOW=100;
+      const shown=filtered.slice(0,MAX_SHOW);
+      const frag=document.createDocumentFragment();
+      if(!all.length){
+        frag.append(node('div','模拟BOX为空：点上方「从游戏BOX导入」，或从上方选择宝可梦点「＋添加」。','elite-simbox-empty'));
+      }else if(!shown.length){
+        frag.append(node('div','没有匹配的宝可梦。','elite-simbox-empty'));
+      }else{
+        for(const entry of shown){
+          frag.append(buildSimboxRow(entry));
+          if(simExpandedTastes.has(entry.uid))frag.append(buildSimboxTasteEditor(entry));
+        }
+        if(filtered.length>MAX_SHOW)frag.append(node('div','还有 '+(filtered.length-MAX_SHOW)+' 只未显示，请输入关键字筛选。','elite-simbox-empty'));
+      }
+      simboxList.replaceChildren(frag);
+      simboxList.scrollTop=scrollTop;
+    }
+    function renderSimBox(){
+      renderSimboxStatus();
+      renderSimboxGlobal();
+      renderSimboxList();
+      if(simboxAddBtn)simboxAddBtn.disabled=!(simboxAddSpecies&&simboxAddSpecies.value);
+    }
+    function buildSimBoxBox(){
+      const entries=simBox.entries.filter(entry=>entry.enabled!==false);
+      if(!entries.length)throw Error('模拟BOX为空或没有勾选参与的宝可梦，请先在「模拟BOX」页导入或添加。');
+      const mons=entries.map(entry=>({
+        id:entry.id,
+        level:Math.max(1,Math.min(100,Number(entry.level)||100)),
+        rank:Math.max(0,Math.min(5,Number(entry.rank)||0)),
+        shiny:!!entry.shiny,
+        taste:entry.taste?{...entry.taste,up:{...(entry.taste.up||{})}}:null,
+        mining:false,
+      }));
+      const choices=entries.map(entry=>({key:entry.uid,name:simSpeciesName(entry.id,entry.name),mining:false}));
+      return {mons,choices,bonus:{...simBox.bonus},rosterId:null,custom:true};
+    }
+    if(simboxImport)simboxImport.onclick=async()=>{
+      simboxImport.disabled=true;
+      if(simboxStatus)simboxStatus.textContent='正在读取游戏BOX…';
+      try{
+        const box=await send('mega-elite-box',{options:{includeMining:false}});
+        if(!Array.isArray(box?.mons)||!box.mons.length)throw Error(box?.error||'未读到游戏BOX，请确认已打开游戏页并有宝可梦。');
+        const base=Math.max(1,Number(simBox.nextId)||1);
+        const entries=box.mons.map((mon,index)=>({
+          uid:'sim-'+(base+index),
+          id:Number(mon.id),
+          name:box.choices?.[index]?.name||simSpeciesName(Number(mon.id)),
+          level:Math.max(1,Math.min(100,Math.trunc(Number(mon.level)||100))),
+          rank:Math.max(0,Math.min(5,Math.trunc(Number(mon.rank)||0))),
+          shiny:!!mon.shiny,
+          taste:normalizeSimTaste(mon.taste),
+          enabled:true,
+        }));
+        simBox.entries=entries;
+        simBox.nextId=base+entries.length;
+        simBox.bonus=normalizeSimBonus(box.bonus);
+        simBox.active=true;
+        simExpandedTastes.clear();
+        saveSimBox();
+        renderSimBox();
+        if(simboxStatus)simboxStatus.textContent='已从游戏BOX导入 '+entries.length+' 只（仅内部副本，不改游戏存档），已自动启用模拟BOX。';
+      }catch(err){
+        if(simboxStatus)simboxStatus.textContent='导入失败：'+((err&&err.message)||String(err));
+      }finally{simboxImport.disabled=false;}
+    };
+    if(simboxClear)simboxClear.onclick=async()=>{
+      if(!simBox.entries.length)return;
+      if(window.spiderConfirm){
+        const ok=await window.spiderConfirm('清空模拟BOX','将清空所有模拟BOX条目并关闭「启用模拟BOX」，不影响游戏存档。');
+        if(!ok)return;
+      }
+      simBox.entries=[];simBox.active=false;simBox.nextId=1;simExpandedTastes.clear();
+      saveSimBox();renderSimBox();
+      if(catalog)void refreshChoices();
+    };
+    if(simboxActive)simboxActive.onchange=()=>{
+      simBox.active=simboxActive.checked;
+      saveSimBox();renderSimboxStatus();
+      if(!simBox.active&&catalog)void refreshChoices();
+    };
+    if(simboxIgnoreLegality)simboxIgnoreLegality.onchange=()=>{
+      simBox.ignoreLegality=simboxIgnoreLegality.checked;saveSimBox();
+    };
+    if(simboxLv100)simboxLv100.onchange=()=>{
+      simBox.autoTeamLv100=simboxLv100.checked;saveSimBox();
+    };
+    if(simboxUnequipMega)simboxUnequipMega.onchange=()=>{
+      simBox.autoTeamAllowUnequipMega=simboxUnequipMega.checked;saveSimBox();
+    };
+    if(simboxSearch)simboxSearch.oninput=()=>renderSimboxList();
+    if(simboxAddSpecies)simboxAddSpecies.onchange=()=>{
+      if(simboxAddBtn)simboxAddBtn.disabled=!simboxAddSpecies.value;
+    };
+    if(simboxAddBtn)simboxAddBtn.onclick=()=>{
+      const id=Number(simboxAddSpecies?.value);
+      if(!id)return;
+      const sp=catalog?.species?.find(item=>item.id===id);
+      simBox.entries.push({uid:'sim-'+(simBox.nextId++),id,name:sp?.name||('#'+id),level:100,rank:0,shiny:false,taste:null,enabled:true});
+      saveSimBox();
+      if(simboxSearch)simboxSearch.value='';
+      renderSimBox();
+      if(simboxList)simboxList.scrollTop=simboxList.scrollHeight;
+    };
+    if(simboxList){
+      simboxList.addEventListener('change',event=>{
+        const target=event.target;
+        if(target.dataset?.tasteH!==undefined){
+          const editor=target.closest('[data-uid]');
+          const entry=simBox.entries.find(item=>item.uid===editor?.dataset.uid);
+          if(!entry)return;
+          const h=String(target.value||'');
+          if(!h)entry.taste=null;
+          else{
+            const up={...(entry.taste?.up||{})};
+            delete up[h];
+            if(!Object.keys(up).length){
+              const first=SIM_TASTE_STATS.map(([key])=>key).find(key=>key!==h);
+              if(first)up[first]=25;
+            }
+            entry.taste={h,up,n:entry.taste?.n||0};
+          }
+          saveSimBox();renderSimboxList();return;
+        }
+        if(target.dataset?.tasteUp){
+          const editor=target.closest('[data-uid]');
+          const entry=simBox.entries.find(item=>item.uid===editor?.dataset.uid);
+          if(!entry||!entry.taste?.h)return;
+          const stat=target.dataset.tasteUp;
+          const value=Math.max(0,Math.min(25,Number(target.value)||0));
+          const up={...(entry.taste.up||{})};
+          if(value>0)up[stat]=value;else delete up[stat];
+          entry.taste={h:entry.taste.h,up,n:entry.taste.n||0};
+          saveSimBox();renderSimboxList();return;
+        }
+        const row=target.closest('.simbox-row');
+        const entry=simBox.entries.find(item=>item.uid===row?.dataset.uid);
+        if(!entry)return;
+        const field=target.dataset?.field;
+        if(field==='enabled')entry.enabled=target.checked;
+        else if(field==='shiny')entry.shiny=target.checked;
+        else if(field==='level'){
+          entry.level=Math.max(1,Math.min(100,Math.trunc(Number(target.value)||100)));
+          target.value=String(entry.level);
+        }else if(field==='rank')entry.rank=Math.max(0,Math.min(5,Math.trunc(Number(target.value)||0)));
+        else return;
+        saveSimBox();
+        renderSimboxStatus();
+      });
+      simboxList.addEventListener('click',event=>{
+        const btn=event.target.closest?.('[data-action]');
+        if(!btn)return;
+        const action=btn.dataset.action;
+        const row=btn.closest('.simbox-row');
+        const editor=btn.closest('.simbox-taste-editor');
+        const uid=row?.dataset.uid||editor?.dataset.uid;
+        const entry=simBox.entries.find(item=>item.uid===uid);
+        if(!entry)return;
+        if(action==='taste'){
+          if(simExpandedTastes.has(uid))simExpandedTastes.delete(uid);else simExpandedTastes.add(uid);
+          renderSimboxList();return;
+        }
+        if(action==='taste-clear'){
+          entry.taste=null;saveSimBox();renderSimboxList();return;
+        }
+        if(action==='remove'){
+          const index=simBox.entries.indexOf(entry);
+          if(index>=0)simBox.entries.splice(index,1);
+          simExpandedTastes.delete(uid);
+          saveSimBox();renderSimBox();return;
+        }
+      });
+    }
 
     function collectOptions(){
       const base={mode:activeMode,runs:Number(runs.value)||300};
@@ -821,9 +1202,9 @@
       try{
         const box=await readBox();
         const options=collectOptions();
-        const useExclusions=activeMode!=='candy'&&activeMode!=='bloc';
+        const useExclusions=!box.custom&&activeMode!=='candy'&&activeMode!=='bloc';
         const indices=box.mons.flatMap((_,index)=>useExclusions&&excluded.has(box.choices?.[index]?.key)?[]:[index]);
-        if(!indices.length)throw Error('当前仓库的宝可梦已全部禁用，请取消一部分勾选。');
+        if(!indices.length)throw Error(box.custom?'模拟BOX里没有勾选参与的宝可梦，请到「模拟BOX」页调整。':'当前仓库的宝可梦已全部禁用，请取消一部分勾选。');
         status.textContent='正在搜索 '+indices.length+' 只宝可梦的最优阵容…';
         const groupMap=new Map();
         const groups=indices.map(index=>{
@@ -831,7 +1212,14 @@
           if(!groupMap.has(key))groupMap.set(key,groupMap.size);
           return groupMap.get(key);
         });
-        const value=await request('run',{...options,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
+        const customOptions=box.custom?{
+          allyShinyBonus:0.2,
+          ignoreLegality:simBox.ignoreLegality===true,
+          autoTeamLv100:simBox.autoTeamLv100===true,
+          autoTeamAllowUnequipMega:simBox.autoTeamAllowUnequipMega===true,
+          autoTeamSearchMode:simBox.autoTeamSearchMode==='deep'?'deep':'standard',
+        }:{};
+        const value=await request('run',{...options,...customOptions,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
         renderResult(value,box,indices);
         status.textContent='';
       }catch(error){
@@ -843,6 +1231,7 @@
       }finally{
         simulating=false;
         controls.forEach(el=>{el.disabled=false;});
+        if(simboxAddBtn)simboxAddBtn.disabled=!(simboxAddSpecies&&simboxAddSpecies.value);
         if(!pendingApply)applyBtn.disabled=true;
         updateChromaTier(boss,tier,catalog?.legendBosses);
         updateLeagueTier();

@@ -39,6 +39,12 @@
     const blocNames=Object.fromEntries((modes.getBlocBossIds(gameData)||[]).map(id=>[id,gameData.pokemonById.get(id)?.name_zh||'#'+id]));
     const tasteNames=modes.TASTE_LABELS_ZH||{};
     const defCfg=modes.getDefaultModeConfig(gameData)||{};
+    const species=[...(gameData.pokemonById?.values?.()||[])].map(sp=>({
+      id:Number(sp.id),
+      name:sp.name_zh||sp.name_fr||sp.name_en||('#'+sp.id),
+      base:Number(sp.base_id||sp.num||0)||0,
+      isMega:!!sp.is_mega
+    })).filter(sp=>sp.id>0).sort((a,b)=>a.id-b.id);
     return {
       version:meta?.version,
       build:meta?.build,
@@ -49,6 +55,7 @@
       typeNames,
       blocNames,
       tasteNames,
+      species,
       defaultBlocTaste:defCfg.blocTaste||'atk'
     };
   }
@@ -173,12 +180,19 @@
       }
       const {mode,towerSubMode,runs,cfgSnapshot,modeCtx,zoneId}=resolveRunTarget(options,loaded);
       const importedBox=(options?.mons||[]).map((mon,index)=>({
-        id:mon.id,uid:'box-'+index,level:mon.level,rank:mon.rank,shiny:mon.shiny,taste:mon.taste
+        id:mon.id,uid:'box-'+index,level:mon.level,rank:mon.rank,shiny:mon.shiny,taste:mon.taste,
+        ban:Array.isArray(mon.ban)?mon.ban:undefined
       }));
+      const fallbackBonus=Number(options?.allyShinyBonus);
       const customState=box.normalizeCustomState({
-        importedBox,allyShinyBonus:0,allyShinyBonusByRegion:options?.bonus,
+        importedBox,
+        allyShinyBonus:Number.isFinite(fallbackBonus)?fallbackBonus:0,
+        allyShinyBonusByRegion:options?.bonus,
+        ignoreLegality:options?.ignoreLegality===true,
         simRuns:runs,explicitEmpty:true,
-        autoTeamAllowUnequipMega:false
+        autoTeamLv100:options?.autoTeamLv100===true,
+        autoTeamAllowUnequipMega:options?.autoTeamAllowUnequipMega===true,
+        autoTeamSearchMode:options?.autoTeamSearchMode==='deep'?'deep':'standard'
       },gameData);
       if(!customState.importedBox.length)throw Error('本地引擎数据库没有识别到仓库中的宝可梦。');
 

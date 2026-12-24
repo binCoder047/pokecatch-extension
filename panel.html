@@ -177,6 +177,7 @@
         <button type="button" class="elite-mode-tab" data-mode="candy" aria-pressed="false">糖果工厂</button>
         <button type="button" class="elite-mode-tab" data-mode="bloc" aria-pressed="false">宝可方块首领</button>
         <button type="button" class="elite-mode-tab" data-mode="tower" aria-pressed="false">对战塔</button>
+        <button type="button" class="elite-mode-tab elite-mode-simbox" data-mode="simbox" aria-pressed="false">模拟BOX</button>
         <span class="elite-mode-divider" aria-hidden="true"></span>
         <button type="button" class="elite-mode-tab elite-mode-sweep" data-mode="sweep" aria-pressed="false">一键扫荡</button>
         <button type="button" class="elite-mode-tab elite-mode-daily" data-mode="daily" aria-pressed="false">一键日常</button>
@@ -283,6 +284,34 @@
             </div>
             <div id="elite-sweep-league-list" class="elite-sweep-chips"></div>
           </div>
+        </div>
+        <div id="elite-simbox-panel" class="elite-card elite-sweep-panel" data-modes="simbox" hidden>
+          <div class="elite-sweep-head">
+            <strong>模拟BOX（内部模拟专用，不改游戏存档）</strong>
+            <div class="elite-sweep-head-btns">
+              <button id="elite-simbox-import" type="button">从游戏BOX导入</button>
+              <button id="elite-simbox-clear" type="button">清空</button>
+            </div>
+          </div>
+          <label class="elite-mining-toggle" title="开启后，上方各模拟模式会使用这里的模拟BOX代替真实游戏BOX，只用于计算，不写回游戏">
+            <span>启用模拟BOX进行模拟</span>
+            <input id="elite-simbox-active" type="checkbox" role="switch">
+          </label>
+          <p id="elite-simbox-status" class="elite-sweep-subnote">尚未导入模拟BOX。点「从游戏BOX导入」生成初始阵容。</p>
+          <div class="elite-simbox-tools">
+            <input id="elite-simbox-search" type="search" placeholder="搜索名字/编号" autocomplete="off">
+            <select id="elite-simbox-add-species"><option value="">添加宝可梦…</option></select>
+            <button id="elite-simbox-add" type="button" disabled>＋添加</button>
+          </div>
+          <div id="elite-simbox-list" class="elite-simbox-list"></div>
+          <details id="elite-simbox-advanced" class="elite-simbox-advanced">
+            <summary>全局模拟参数（异色图鉴加成 / 合法性 / 满级推演）</summary>
+            <div id="elite-simbox-global" class="elite-simbox-global"></div>
+            <label class="elite-mining-toggle"><span>忽略合法性限制（仅模拟）</span><input id="elite-simbox-ignore-legality" type="checkbox" role="switch"></label>
+            <label class="elite-mining-toggle"><span>按 Lv100 推演（自动满级）</span><input id="elite-simbox-lv100" type="checkbox" role="switch"></label>
+            <label class="elite-mining-toggle"><span>允许自动拆 Mega 形态参与</span><input id="elite-simbox-unequip-mega" type="checkbox" role="switch"></label>
+          </details>
+          <p class="elite-sweep-subnote">导入后自动启用；切到上方「传说精英/精英联盟/糖果工厂/对战塔」等模式点「模拟配队」时使用这里的数值。模拟BOX只做内部模拟，不支持「一键应用」。</p>
         </div>
         <div id="elite-daily-panel" class="elite-card elite-sweep-panel" data-modes="daily" hidden>
           <div class="elite-sweep-head"><strong>一键扫荡完成日常</strong></div>

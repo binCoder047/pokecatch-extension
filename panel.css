@@ -499,6 +499,30 @@ body.embedded .raid-strip{padding-right:134px}
 #elite-daily-tasks [data-daily-task]:active{cursor:grabbing}
 .elite-sweep-chip.is-dragging{opacity:.4}
 .daily-drag-handle{flex:none;cursor:grab;color:var(--muted);font-size:12px;line-height:1;letter-spacing:-2px;user-select:none}
+.elite-mode-tab.elite-mode-simbox{background:linear-gradient(145deg,#2563eb,#1d4ed8);color:#fff;border-color:#1e40af;font-weight:700}
+.elite-mode-tab.elite-mode-simbox[aria-pressed="true"]{background:linear-gradient(145deg,#1d4ed8,#1e3a8a);color:#fff;border-color:#1e3a8a;box-shadow:0 0 0 2px rgba(37,99,235,.3),0 2px 8px rgba(29,78,216,.3)}
+.elite-simbox-tools{display:flex;gap:5px;flex-wrap:wrap;align-items:center}
+.elite-simbox-tools input[type=search],.elite-simbox-tools select{flex:1;min-width:100px;border:1px solid var(--glass-rim);border-radius:8px;padding:4px 7px;font-size:11.5px;background:rgba(255,255,255,.85);color:var(--ink)}
+.elite-simbox-list{display:grid;gap:0;max-height:300px;overflow-y:auto;border:1px solid var(--glass-line);border-radius:9px;background:rgba(255,255,255,.55);padding:4px 6px}
+.simbox-row{display:flex;flex-wrap:wrap;align-items:center;gap:4px 6px;padding:4px 2px;border-bottom:1px solid var(--glass-line);font-size:11.5px}
+.simbox-row:last-child{border-bottom:0}
+.simbox-name{flex:1 1 105px;min-width:85px;font-weight:700;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.simbox-name small{font-weight:400;color:var(--muted);margin-left:4px}
+.simbox-mini{display:inline-flex;align-items:center;gap:3px;white-space:nowrap;color:var(--muted)}
+.simbox-mini input[type=number]{width:48px;padding:2px 4px;font-size:11.5px;border:1px solid var(--glass-rim);border-radius:6px;background:rgba(255,255,255,.9);color:var(--ink)}
+.simbox-mini select{padding:2px 3px;font-size:11.5px;border:1px solid var(--glass-rim);border-radius:6px;background:rgba(255,255,255,.9);color:var(--ink)}
+.simbox-row button{padding:2px 6px;font-size:10.5px;border-radius:7px}
+.simbox-row button.is-taste{max-width:150px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.simbox-taste-editor{display:flex;flex-wrap:wrap;gap:4px 8px;padding:5px 6px;margin:0 0 4px;border-radius:8px;background:rgba(37,99,235,.07);font-size:11px;align-items:center}
+.simbox-taste-editor label{display:inline-flex;align-items:center;gap:3px;color:var(--muted)}
+.simbox-taste-editor input[type=number]{width:42px;padding:2px 3px;font-size:11px;border:1px solid var(--glass-rim);border-radius:5px;background:#fff;color:var(--ink)}
+.simbox-taste-editor select{padding:2px 3px;font-size:11px;border:1px solid var(--glass-rim);border-radius:5px;background:#fff;color:var(--ink)}
+.elite-simbox-global{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px 6px;margin-top:5px}
+.elite-simbox-global label{display:flex;flex-direction:column;gap:2px;font-size:10.5px;color:var(--muted)}
+.elite-simbox-global input{width:100%;box-sizing:border-box;padding:3px 5px;font-size:11px;border:1px solid var(--glass-rim);border-radius:6px;background:#fff;color:var(--ink)}
+.elite-simbox-empty{padding:10px 6px;text-align:center;color:var(--muted);font-size:11.5px}
+.elite-simbox-advanced{margin-top:2px}
+.elite-simbox-advanced summary{cursor:pointer;font-size:11.5px;font-weight:700;color:var(--ink);padding:3px 0}
 .elite-sweep-panel{display:grid;gap:8px;padding:9px 10px}
 .elite-sweep-panel[hidden]{display:none}
 .elite-sweep-hint{margin:0;padding:4px 8px;border-radius:8px;background:rgba(15,23,42,.05);font-size:11px;color:var(--muted);line-height:1.35}
