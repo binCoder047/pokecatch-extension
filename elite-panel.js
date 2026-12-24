@@ -35,6 +35,9 @@
     const sweepLeagueAll=byId('elite-sweep-league-all'),sweepLeagueClear=byId('elite-sweep-league-clear');
     const dailyPanel=byId('elite-daily-panel'),dailyBtn=byId('elite-daily-btn'),dailyStatus=byId('elite-daily-status');
     const dailyInfoBox=byId('elite-daily-candy-info'),dailyLog=byId('elite-daily-log');
+    const dailyTaskCandy=byId('elite-daily-task-candy'),dailyTaskRaid=byId('elite-daily-task-raid');
+    const dailyBriefCandy=byId('elite-daily-brief-candy'),dailyBriefRaid=byId('elite-daily-brief-raid');
+    const dailyAllBtn=byId('elite-daily-all'),dailyClearBtn=byId('elite-daily-clear');
     const exclusionsWrap=byId('elite-exclusions-wrap');
     const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
     const list=byId('elite-exclusion-list'),count=byId('elite-exclusion-count'),exclusions=byId('elite-exclusions');
@@ -53,10 +56,12 @@
     const runsKey='spiderEliteRuns';
     const autoBanKey='spiderEliteAutoBan';
     const skipGemKey='spiderEliteSkipGem';
+    const dailyTasksKey='spiderDailyTasks';
     const isFloating=new URLSearchParams(location.search).has('floating');
     const excluded=new Set();
     const sweepSelectedLegends=new Set();
     const sweepSelectedLeagues=new Set();
+    const dailyTasks=new Set(['candy','raid']);
     const forceSweep=new URLSearchParams(location.search).get('sub')==='sweep';
   let activeMode=forceSweep?'sweep':'legend_elite';
     let catalog=null;
@@ -66,11 +71,11 @@
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
-    let dailyRunning=false, dailyStop=false, dailyState=null, dailyRefreshTimer=null;
+    let dailyRunning=false, dailyStop=false, dailyState=null, dailyRaidState=null, dailyRefreshTimer=null;
     const DAILY_WAIT_TIMEOUT_MS=30*60*1000;
     const DAILY_POLL_MS=3*60*1000;
     let searchTimer=null;
-    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey]).then(data=>{
+    const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey,dailyTasksKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
         for(const key of data[exclusionKey])if(typeof key==='string')excluded.add(key);
       }
@@ -79,6 +84,11 @@
       }
       if(Array.isArray(data[sweepLeaguesKey])){
         for(const key of data[sweepLeaguesKey])if(typeof key==='string')sweepSelectedLeagues.add(key);
+      }
+      if(Array.isArray(data[dailyTasksKey])){
+        const picked=data[dailyTasksKey].filter(key=>key==='candy'||key==='raid');
+        dailyTasks.clear();
+        for(const key of picked)dailyTasks.add(key);
       }
       ignoreMining.checked=!!data[ignoreMiningKey];
       hideCleared.checked=!!data[hideClearedKey];
@@ -99,6 +109,7 @@
         runs.value=String(data[runsKey]);
       }
       updateSweepHint();
+      syncDailyTaskChecks();
     }).catch(()=>{});
     let frame;
     const pending=new Map();
@@ -917,74 +928,92 @@
       dailyLog.append(line);
       dailyLog.scrollTop=dailyLog.scrollHeight;
     }
-    function dailyWhyText(st){
-      const why=st?.why||'';
-      if(st?.unlocked===false||why==='locked')return '尚未解锁（需先通关丰缘联盟）';
-      if(why==='day')return '今日数据尚未加载';
-      if(why==='team')return '未配置队伍';
-      if(st?.running||why==='running')return '进行中';
-      if(st?.playedToday||why==='played')return '今日已完成';
-      return '可开始';
+    function candyBrief(st){
+      if(!st)return '读取中…';
+      if(st.error)return '暂不可用';
+      if(st.unlocked===false||st.why==='locked')return '未解锁';
+      const perDay=Math.max(1,Number(st.perDay)||1);
+      const runs=Math.max(0,Number(st.runsToday)||0);
+      if(st.running)return '进行中 F'+(Number(st.floor)||0);
+      if(st.playedToday||runs>=perDay)return '今日已完成 '+runs+'/'+perDay;
+      return '剩余 '+(perDay-runs)+'/'+perDay+' 次';
+    }
+    function raidBrief(st){
+      if(!st)return '读取中…';
+      if(st.error)return '暂不可用';
+      if(st.ready===false)return '名单读取中…';
+      if(st.unlocked===false)return '未解锁';
+      if(!st.drawn)return '未抽取（先到活动页抽取）';
+      if(!st.revealed)return '未揭晓（先点击抽取）';
+      if(st.done)return '今日已捕获'+(st.bossName?' '+st.bossName:'');
+      if(st.active)return '进行中 '+(st.bossName||'')+' · 已试 '+(Number(st.tries)||0)+' 次';
+      return '目标 '+(st.bossName||'')+' · 待出发';
+    }
+    function syncDailyTaskChecks(){
+      for(const [key,cb] of [['candy',dailyTaskCandy],['raid',dailyTaskRaid]]){
+        if(!cb)continue;
+        const on=dailyTasks.has(key);
+        cb.checked=on;
+        cb.closest('.elite-sweep-chip')?.classList.toggle('is-checked',on);
+      }
+      updateDailyButton();
+    }
+    function updateDailyButton(){
+      if(!dailyBtn||dailyRunning)return;
+      const n=dailyTasks.size;
+      dailyBtn.textContent=n?'开始一键扫荡（已选 '+n+' 项）':'请先勾选要完成的项目';
+      dailyBtn.disabled=n===0;
     }
     function renderDailyPanel(){
       if(!dailyPanel)return;
       const st=dailyState||{};
       const type=st.type||daily.candy?.type||'';
       const typeZh=type&&catalog?.typeNames?.[type]?catalog.typeNames[type]:type;
+      const candyText=candyBrief(dailyState);
+      const raidText=raidBrief(dailyRaidState);
+      if(dailyBriefCandy)dailyBriefCandy.textContent=candyText;
+      if(dailyBriefRaid)dailyBriefRaid.textContent=raidText;
       if(dailyInfoBox){
-        const perDay=Math.max(1,Number(st.perDay)||1);
-        const runsToday=Math.max(0,Number(st.runsToday)||0);
-        const parts=['今日已用 '+runsToday+' / '+perDay+' 次'];
-        if(st.running)parts.push('当前 F'+(Number(st.floor)||0));
-        if(Number(st.best)>0)parts.push('历史最高 F'+Number(st.best));
-        parts.push('状态：'+dailyWhyText(st));
         dailyInfoBox.replaceChildren(
-          node('strong','今日糖果工厂 · '+(type?typeZh+'属性日':'属性日读取中')),
-          node('span',parts.join(' · '))
+          node('strong','今日任务状态'),
+          node('span','糖果工厂：'+(type?typeZh+'属性日 · ':'')+candyText),
+          node('span','异色团体战：'+raidText)
         );
         dailyInfoBox.hidden=false;
       }
-      if(dailyBtn&&!dailyRunning){
-        const locked=st.unlocked===false||st.why==='locked';
-        dailyBtn.textContent=locked?'尚未解锁糖果工厂':'开始一键扫荡';
-        dailyBtn.disabled=locked;
-      }
+      updateDailyButton();
     }
     async function refreshDailyStatus(allowRetry=true){
       if(dailyRunning)return;
-      const st=await send('mega-candy-auto-state');
+      const [candySt,raidSt]=await Promise.all([send('mega-candy-auto-state'),send('mega-raid-auto-state')]);
       if(dailyRunning)return;
-      dailyState=st||{};
-      if(st?.type&&!daily.candy?.type){
-        daily.candy={day:st.day||'',type:st.type};
+      dailyState=candySt||{};
+      dailyRaidState=raidSt||{};
+      if(candySt?.type&&!daily.candy?.type){
+        daily.candy={day:candySt.day||'',type:candySt.type};
         renderDailyInfo();
       }
       renderDailyPanel();
-      if(!st||st.error){
-        setDailyStatus(st?.error||'暂未读到游戏数据，请刷新游戏页面后重试。','err');
-        if(allowRetry&&(!st||/暂未读到|等待游戏载入|无法读取/.test(st.error||''))){
+      const candyLoading=!candySt||(candySt.error&&/暂未读到|等待游戏载入|无法读取/.test(candySt.error||''));
+      const raidLoading=raidSt&&raidSt.ready===false&&!raidSt.error;
+      if(candyLoading||raidLoading){
+        if(candyLoading&&candySt?.error)setDailyStatus(candySt.error,'err');
+        else setDailyStatus(raidLoading?'正在读取今日异色团体战名单…':'正在读取今日任务状态…');
+        if(allowRetry){
           clearTimeout(dailyRefreshTimer);
           dailyRefreshTimer=setTimeout(()=>{void refreshDailyStatus(false);},1600);
         }
         return;
       }
-      const perDay=Math.max(1,Number(st.perDay)||1);
-      const runsToday=Math.max(0,Number(st.runsToday)||0);
-      if(st.unlocked===false||st.why==='locked'){
-        setDailyStatus('尚未解锁糖果工厂（需先通关丰缘联盟）。','err');
-      }else if(st.running){
-        setDailyStatus('检测到糖果工厂正在进行中（F'+(Number(st.floor)||0)+'），点击下方按钮可接着等待并完成今日剩余次数。');
-      }else if(st.playedToday||runsToday>=perDay){
-        setDailyStatus('今日糖果工厂已完成 '+runsToday+'/'+perDay+' 次。','ok');
-      }else if(st.why==='day'){
-        setDailyStatus('今日糖果工厂数据尚未加载，正在重试读取…','');
-        if(allowRetry){
-          clearTimeout(dailyRefreshTimer);
-          dailyRefreshTimer=setTimeout(()=>{void refreshDailyStatus(false);},2000);
-        }
-      }else{
-        setDailyStatus('今日糖果工厂剩余 '+(perDay-runsToday)+'/'+perDay+' 次。点击下方按钮自动模拟队伍并出发。');
+      if(!dailyTasks.size){setDailyStatus('请先勾选要完成的项目。');return;}
+      const parts=[];
+      if(dailyTasks.has('candy'))parts.push('糖果工厂：'+candyBrief(candySt));
+      if(dailyTasks.has('raid'))parts.push('异色团体战：'+raidBrief(raidSt));
+      let text=parts.join(' ｜ ');
+      if(dailyTasks.has('raid')&&raidSt?.ready!==false&&raidSt?.unlocked!==false&&(!raidSt?.drawn||!raidSt?.revealed)){
+        text+='。请先在游戏「活动 → 异色团体战」抽取今日目标并完成揭晓。';
       }
+      setDailyStatus(text);
     }
     async function waitDailyDelay(ms){
       const end=Date.now()+ms;
@@ -1015,10 +1044,81 @@
       }
       return {stopped:true};
     }
+    async function ensureRaidPrereq(){
+      const st=await send('mega-raid-auto-state');
+      if(!st||st.error)throw Error(st?.error||'无法读取异色团体战状态，请刷新游戏页后重试。');
+      dailyRaidState=st;
+      renderDailyPanel();
+      if(st.ready===false)throw Error('今日异色团体战名单尚未加载完成，请先在游戏内打开活动页后重试。');
+      if(st.unlocked===false)throw Error('尚未解锁异色团体战。');
+      if(st.done)return st;
+      if(!st.drawn)throw Error('今日异色团体战尚未抽取：请先在游戏「活动 → 异色团体战」抽取今日目标并完成揭晓，再回来扫荡；不需要时请取消勾选异色团体战。');
+      if(!st.revealed)throw Error('今日异色团体战尚未完成揭晓：请先在游戏活动页点击抽取并完成揭晓，再回来扫荡。');
+      return st;
+    }
+    async function runDailyRaidTask(){
+      let st=await ensureRaidPrereq();
+      if(dailyStop)return;
+      const startDay=String(st.day||'');
+      const region=String(st.drawn||'');
+      if(st.done){appendDailyLog('异色团体战：今日已捕获'+(st.bossName?'（'+st.bossName+'）':'')+'。','ok');return;}
+      appendDailyLog('异色团体战：今日目标 '+(st.bossName||'#'+st.bossId)+'（'+region+'）');
+      if(st.active){
+        appendDailyLog('异色团体战：检测到已在进行的今日团体战，等待捕获…');
+      }else{
+        setDailyStatus('异色团体战 · 正在一键优化队伍并出发…');
+        const started=await send('mega-raid-auto-start',{options:{}});
+        if(dailyStop)return;
+        if(!started||started.error)throw Error(started?.error||'无法开始异色团体战。');
+        if(started.done){appendDailyLog('异色团体战：今日已捕获。','ok');return;}
+        if(started.running){appendDailyLog('异色团体战：当前团战已在运行中，等待捕获…');}
+        else appendDailyLog('异色团体战：已按游戏「一键优化」配队并出发（己方 '+((started.team||[]).length)+' 只，助战 '+(started.allies||0)+' 人），等待捕获…','ok');
+      }
+      setDailyStatus('异色团体战进行中 · 每 3 分钟检查一次，直到捕获完成或手动停止…','ok');
+      let lastTries=-1, restarts=0, errorPolls=0;
+      while(!dailyStop){
+        await waitDailyDelay(DAILY_POLL_MS);
+        if(dailyStop)return;
+        const cur=await send('mega-raid-auto-state');
+        if(dailyStop)return;
+        if(!cur||cur.error){
+          errorPolls++;
+          if(errorPolls>=2)throw Error(cur?.error||'读取异色团体战状态失败，请检查游戏页面后重试。');
+          continue;
+        }
+        errorPolls=0;
+        dailyRaidState=cur;
+        renderDailyPanel();
+        if(cur.done){appendDailyLog('异色团体战：捕获成功！'+(cur.bossName?'（'+cur.bossName+'）':''),'ok');setDailyStatus('异色团体战捕获成功！','ok');return;}
+        if(startDay&&cur.day&&cur.day!==startDay)throw Error('异色团体战已跨日，今日目标结束；明天请重新抽取。');
+        if(!cur.active){
+          if(restarts>=3)throw Error('异色团体战已中断且无法重新进入。');
+          restarts++;
+          setDailyStatus('异色团体战已中断，正在重新一键优化并出发…');
+          const retry=await send('mega-raid-auto-start',{options:{}});
+          if(dailyStop)return;
+          if(retry?.done){appendDailyLog('异色团体战：捕获成功！','ok');return;}
+          if(retry?.error)throw Error('异色团体战中断后重进失败：'+retry.error);
+          appendDailyLog('异色团体战已中断，已重新一键优化并出发（第 '+restarts+' 次重进）。');
+          continue;
+        }
+        const tries=Number(cur.tries)||0;
+        if(tries!==lastTries){
+          lastTries=tries;
+          const pMax=Number(cur.pityMax)||150;
+          setDailyStatus('异色团体战进行中 · '+(cur.bossName||'')+' · 已尝试 '+tries+' 次 · 大师球保底 '+(Number(cur.pity)||0)+'/'+pMax+'（每 3 分钟检查一次，直到捕获完成或手动停止）','ok');
+        }
+      }
+    }
     async function startDailySweep(){
       if(dailyRunning)return;
       if(simulating||autoGoRunning||rosterBusy){
         setDailyStatus('请先等待当前模拟或扫荡结束。','err');
+        return;
+      }
+      const tasks=new Set(dailyTasks);
+      if(!tasks.size){
+        setDailyStatus('请先勾选要完成的项目。','err');
         return;
       }
       dailyRunning=true;
@@ -1029,12 +1129,15 @@
         dailyBtn.textContent='停止一键扫荡';
         dailyBtn.disabled=false;
       }
-      setDailyStatus('正在检查糖果工厂今日次数…');
+      setDailyStatus('正在检查今日任务状态…');
       renderDailyPanel();
       try{
         await saved;
         if(!catalog&&load&&!load.disabled)await load.onclick();
         if(!catalog)throw Error('本地模拟引擎尚未初始化，请稍后重试。');
+        if(tasks.has('raid'))await ensureRaidPrereq();
+        if(dailyStop)return;
+        if(tasks.has('candy')){
         while(!dailyStop){
           let st=await send('mega-candy-auto-state');
           if(dailyStop)break;
@@ -1111,6 +1214,8 @@
           appendDailyLog('第 '+attempt+' 次完成：结算 F'+(Number(done.lastFloor)||0)+'（今日 '+done.runsToday+'/'+done.perDay+'）','ok');
           setDailyStatus('第 '+attempt+' 次完成（F'+(Number(done.lastFloor)||0)+'）','ok');
         }
+        }
+        if(tasks.has('raid')&&!dailyStop)await runDailyRaidTask();
       }catch(err){
         const message=(err&&err.message)||String(err);
         appendDailyLog(message,'err');
@@ -1118,11 +1223,8 @@
       }finally{
         dailyRunning=false;
         dailyStop=false;
-        if(dailyBtn){
-          dailyBtn.classList.remove('is-running');
-          dailyBtn.textContent='开始一键扫荡';
-          dailyBtn.disabled=false;
-        }
+        if(dailyBtn)dailyBtn.classList.remove('is-running');
+        updateDailyButton();
         void refreshDailyStatus(true);
       }
     }
@@ -1136,6 +1238,31 @@
         }else void startDailySweep();
       };
     }
+    function bindDailyTask(key,cb){
+      if(!cb)return;
+      cb.onchange=()=>{
+        if(cb.checked)dailyTasks.add(key);
+        else dailyTasks.delete(key);
+        syncDailyTaskChecks();
+        void chrome.storage.local.set({[dailyTasksKey]:[...dailyTasks]}).catch(()=>{});
+        if(!dailyRunning)void refreshDailyStatus(false);
+      };
+    }
+    bindDailyTask('candy',dailyTaskCandy);
+    bindDailyTask('raid',dailyTaskRaid);
+    if(dailyAllBtn)dailyAllBtn.onclick=()=>{
+      dailyTasks.add('candy');
+      dailyTasks.add('raid');
+      syncDailyTaskChecks();
+      void chrome.storage.local.set({[dailyTasksKey]:[...dailyTasks]}).catch(()=>{});
+      if(!dailyRunning)void refreshDailyStatus(false);
+    };
+    if(dailyClearBtn)dailyClearBtn.onclick=()=>{
+      dailyTasks.clear();
+      syncDailyTaskChecks();
+      void chrome.storage.local.set({[dailyTasksKey]:[...dailyTasks]}).catch(()=>{});
+      if(!dailyRunning)void refreshDailyStatus(false);
+    };
 
     let sweepLease=null;
     let startingSweep=false;

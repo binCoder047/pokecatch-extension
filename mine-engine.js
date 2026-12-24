@@ -3757,6 +3757,153 @@
     try{game.save?.();}catch{}
     return {started:true,runsToday:Math.max(1,Number(cr.runsToday?.())||1),perDay:Math.max(1,Number(cr.perDay?.())||1),from,floor:Number(next.floor)||from,type:next.type};
   }
+  function prepareRaidLineup(region){
+    const game=NS?.Game, raids=NS?.Raids, adv=NS?.Adventure, cfg=NS?.CONFIG?.RAID||{};
+    if(!game?.S||!raids)return {error:'当前游戏版本无法读取异色团体战。'};
+    const day=String(raids.dateKey?.()||'');
+    const boss=Number(raids.bossOn?.(region,day));
+    if(!boss)return {error:'找不到今日异色团体战首领。'};
+    const size=Math.max(1,Number(cfg.MINE)||2);
+    const level=Number(cfg.LEVEL)||100;
+    if(typeof adv?.counterParts!=='function'||typeof adv?.counterTeam!=='function')return {error:'当前游戏版本无法进行一键优化配队。'};
+    const all=typeof game.allMons==='function'?game.allMons():[];
+    const scored=[];
+    for(const mon of all){
+      if(!mon||!game.DEX?.[mon.id]||typeof mon.uid!=='string')continue;
+      let cp={};try{cp=adv.counterParts(mon,{id:boss,level,boss:true})||{};}catch{}
+      scored.push({uid:mon.uid,value:Number(cp.value)||0,dot:Number(cp.dot)||0,para:Number(cp.para)||0,legend:!!game.isLegend?.(mon.id)});
+    }
+    scored.sort((a,b)=>b.value-a.value);
+    const seenBeings=new Set();
+    const candidates=scored.filter(entry=>{
+      const mon=game.getMon?.(entry.uid);
+      const being=mon?(game.beingOf?.(mon)??mon.id):null;
+      if(being==null)return true;
+      if(seenBeings.has(being))return false;
+      seenBeings.add(being);
+      return true;
+    });
+    let uids=[];
+    let pool=candidates.slice();
+    for(let attempt=0;attempt<4;attempt++){
+      const picked=adv.counterTeam(pool,size,Infinity);
+      if(!Array.isArray(picked)||!picked.length)break;
+      const mons=picked.map(uid=>game.getMon?.(uid)).filter(Boolean);
+      const bad=mons.find((mon,i)=>mons.slice(0,i).some(other=>game.teamApart?.(mon,other)));
+      if(!bad){uids=picked.slice(0,size);break;}
+      pool=pool.filter(entry=>entry.uid!==bad.uid);
+    }
+    if(uids.length<size){
+      uids=[];
+      for(const entry of candidates){
+        if(uids.includes(entry.uid))continue;
+        const mon=game.getMon?.(entry.uid);
+        if(!mon)continue;
+        if(uids.some(uid=>{const other=game.getMon?.(uid);return other&&game.teamApart?.(mon,other);}))continue;
+        uids.push(entry.uid);
+        if(uids.length>=size)break;
+      }
+    }
+    if(!uids.length)return {error:'没有可用于异色团体战的宝可梦。'};
+    const teamKey=typeof raids.teamKey==='function'?raids.teamKey(region):('raid:'+region);
+    const target=game.eventTeam?.(teamKey);
+    if(!Array.isArray(target))return {error:'无法定位异色团体战队伍槽位。'};
+    target.splice(0,target.length,...uids);
+    const needAllies=Math.max(0,Number(cfg.ALLIES)||0);
+    if(needAllies>0&&typeof raids.offers==='function'&&typeof raids.setPick==='function'){
+      let picks=[];try{picks=(raids.picks?.(region)||[]).slice();}catch{}
+      const offers=raids.offers(region)||[];
+      const offerKeys=offers.map(item=>item?.key).filter(Boolean);
+      const used=new Set(picks.filter(Boolean));
+      let cursor=0;
+      for(let slot=0;slot<needAllies;slot++){
+        if(picks[slot]&&offerKeys.includes(picks[slot]))continue;
+        while(cursor<offerKeys.length&&used.has(offerKeys[cursor]))cursor++;
+        if(cursor>=offerKeys.length)break;
+        const key=offerKeys[cursor++];
+        used.add(key);
+        raids.setPick(region,slot,key);
+        picks[slot]=key;
+      }
+    }
+    try{game.save?.();}catch{}
+    const pickedAllies=typeof raids.picked==='function'?(raids.picked(region)||[]).length:0;
+    if(pickedAllies<needAllies)return {error:'异色团体战助战不足（需要 '+needAllies+' 名），请添加好友或稍后重试。'};
+    return {boss,team:uids,allies:pickedAllies};
+  }
+  function raidAutoState(options){
+    const R=NS?.Raids, game=NS?.Game, adv=game?.S?.adv;
+    if(!R)return {error:'当前游戏版本无法读取异色团体战。'};
+    let ready=false,unlocked=false;
+    try{ready=!!R.ready?.();}catch{}
+    if(!ready){try{void R.sync?.();}catch{}}
+    try{unlocked=!!R.unlocked?.();}catch{}
+    const day=String(R.dateKey?.()||'');
+    const drawn=String(R.drawn?.()||'');
+    const region=String(options?.region||drawn||'');
+    let revealed=false;try{revealed=!!R.revealed?.();}catch{}
+    let done=false;try{done=region?!!R.done?.(region,day):false;}catch{}
+    const bossId=region?Number(R.bossOn?.(region,day))||0:0;
+    const formId=bossId?Number(R.formOf?.(bossId,region,day))||bossId:0;
+    let bossName='';
+    if(formId||bossId){
+      try{bossName=monInfo({id:formId||bossId}).name||'';}catch{}
+      if(!bossName)bossName=game?.DEX?.[formId]?.name||game?.DEX?.[bossId]?.name||('#'+(formId||bossId));
+    }
+    let mine=0,allies=0,tries=0,pity=0,pityReady=false,loops=0;
+    try{mine=(R.mine?.(region)||[]).length;}catch{}
+    try{allies=(R.picked?.(region)||[]).length;}catch{}
+    try{tries=Number(R.tried?.(region,day))||0;}catch{}
+    try{pity=Number(R.pity?.(region,day))||0;}catch{}
+    try{pityReady=!!R.pityReady?.(region,day);}catch{}
+    try{loops=Number(adv?.event?.loops)||0;}catch{}
+    const active=!!(adv?.event?.raid&&adv.event.reg===region&&adv.event.date===day);
+    return {
+      ready,unlocked,day,drawn,region,revealed,done,
+      bossId,formId,bossName,mine,allies,
+      mineNeed:Math.max(1,Number(NS.CONFIG?.RAID?.MINE)||2),
+      alliesNeed:Math.max(0,Number(NS.CONFIG?.RAID?.ALLIES)||0),
+      active,loops,tries,pity,pityReady,
+      pityMax:Number(NS.CONFIG?.RAID?.PITY)||150,
+      inAdventure:!!adv,eventRaid:!!adv?.event?.raid,eventReg:adv?.event?.reg||'',
+    };
+  }
+  function raidAutoStart(){
+    const game=NS?.Game, R=NS?.Raids, advScreen=NS?.Screens?.adventure;
+    if(!R)return {error:'当前游戏版本无法读取异色团体战。'};
+    if(!game?.S)return {error:'暂未读到游戏运行数据，请刷新游戏页。'};
+    if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页开始异色团体战。'};
+    let ready=false;try{ready=!!R.ready?.();}catch{}
+    if(!ready){try{void R.sync?.();}catch{} return {error:'异色团体战名单尚未加载完成，请打开游戏活动页后重试。'};}
+    let unlocked=false;try{unlocked=!!R.unlocked?.();}catch{}
+    if(!unlocked)return {error:'尚未解锁异色团体战。'};
+    const drawn=String(R.drawn?.()||'');
+    if(!drawn)return {error:'今日异色团体战尚未抽取：请先在游戏「活动 → 异色团体战」抽取今日目标并完成揭晓。'};
+    if(typeof R.revealed==='function'&&!R.revealed())return {error:'今日异色团体战尚未完成揭晓：请先在游戏活动页点击抽取并完成揭晓。'};
+    const day=String(R.dateKey?.()||'');
+    if(R.done?.(drawn,day))return {done:true,captured:true,region:drawn,day};
+    if(!advScreen)return {error:'游戏冒险界面尚未就绪'};
+    const curAdv=game.S.adv;
+    if(curAdv?.event?.raid&&curAdv.event.reg===drawn&&curAdv.event.date===day){
+      try{NS.App?.show?.('adventure');}catch{}
+      return {running:true,region:drawn,day};
+    }
+    if(curAdv?.event?.raid&&curAdv.event.reg!==drawn)return {error:'当前有其它团体战正在进行，请先结束后再试。'};
+    const prep=prepareRaidLineup(drawn);
+    if(prep?.error)return prep;
+    let blocked=null;try{blocked=R.block?.(drawn);}catch{}
+    if(blocked)return {error:String(blocked)};
+    try{
+      if(advScreen?.goRaid)advScreen.goRaid(drawn);
+      else{
+        try{NS.App?.show?.('adventure');}catch{}
+        if(!NS.Adventure?.startRaid?.(drawn))return {error:'无法开始异色团体战。'};
+      }
+    }catch(e){return {error:'开始异色团体战失败：'+String(e?.message||e)};}
+    const ev=game.S.adv?.event;
+    if(!ev?.raid||ev.reg!==drawn||ev.date!==day)return {error:'未能进入异色团体战：'+String(R.block?.(drawn)||'未知原因')};
+    return {started:true,region:drawn,day,bossId:prep.boss,team:prep.team,allies:prep.allies};
+  }
   function eliteLeaveChromaCatch(options){
     const adv=NS?.Game?.S?.adv;
     if(!adv?.zone||Number(adv.zone.chroma)!==2||Number(adv.zone.id)!==Number(options?.zoneId))return {left:false};
@@ -3772,7 +3919,7 @@
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
   const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);
-  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -3807,6 +3954,8 @@
       else if(op==='candy-state')data=candyState();
       else if(op==='candy-auto-state')data=candyAutoState();
       else if(op==='candy-auto-start')data=candyAutoStart(options);
+      else if(op==='raid-auto-state')data=raidAutoState(options);
+      else if(op==='raid-auto-start')data=raidAutoStart(options);
       else if(op==='ban-list')data=banList();
       else if(op==='ban-open')data=banOpen(options);
       else if(op==='ban-clear-all')data=banClearAll();

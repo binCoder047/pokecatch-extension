@@ -285,12 +285,25 @@
           </div>
         </div>
         <div id="elite-daily-panel" class="elite-card elite-sweep-panel" data-modes="daily" hidden>
-          <div class="elite-sweep-head"><strong>一键扫荡完成日常 · 当前支持糖果工厂</strong></div>
+          <div class="elite-sweep-head"><strong>一键扫荡完成日常</strong></div>
           <div id="elite-daily-candy-info" class="elite-daily-info" hidden></div>
-          <p id="elite-daily-status" class="elite-apply-msg" role="status">点击下方按钮开始：自动读取仓库 → 模拟糖果工厂队伍 → 写入队伍 → 出发 → 等待本轮结束 → 还有次数就再次模拟出发。</p>
+          <div class="elite-sweep-group">
+            <div class="elite-sweep-head">
+              <strong>选择本次要完成的项目</strong>
+              <div class="elite-sweep-head-btns">
+                <button id="elite-daily-all" type="button">全选</button>
+                <button id="elite-daily-clear" type="button">清空</button>
+              </div>
+            </div>
+            <div class="elite-sweep-chips" id="elite-daily-tasks">
+              <label class="elite-sweep-chip is-checked"><input id="elite-daily-task-candy" type="checkbox" checked><span>糖果工厂</span><small id="elite-daily-brief-candy">今日进度读取中</small></label>
+              <label class="elite-sweep-chip is-checked"><input id="elite-daily-task-raid" type="checkbox" checked><span>异色团体战</span><small id="elite-daily-brief-raid">抽取状态读取中</small></label>
+            </div>
+          </div>
+          <p id="elite-daily-status" class="elite-apply-msg" role="status">点击下方按钮开始：勾选要完成的项目后自动执行；糖果工厂自动模拟出发并完成剩余次数，异色团体战需先在游戏内抽取今日目标。</p>
           <div class="elite-autogo-wrap" id="elite-daily-controls">
             <button id="elite-daily-btn" class="elite-autogo-btn" type="button">开始一键扫荡</button>
-            <p class="elite-sweep-subnote">每 3 分钟检查一次进度，单轮最多等待 30 分钟；请保持游戏页面在前台。这里与上方各模式的正常模拟互不影响。</p>
+            <p class="elite-sweep-subnote">每 3 分钟检查一次进度：糖果工厂单轮最多等待 30 分钟；异色团体战会持续检查直到捕获完成或手动停止。请保持游戏页面在前台，这里与上方正常模拟互不影响。</p>
           </div>
           <div id="elite-daily-log" class="elite-daily-log" aria-live="polite"></div>
         </div>
