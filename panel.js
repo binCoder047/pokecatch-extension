@@ -124,6 +124,7 @@
   const filterModule=byId('filter-module');
   const banModule=byId('ban-module');
   const eggModule=byId('egg-module');
+  const updateModule=byId('update-module');
   const railEditModule=byId('rail-edit-module');
   const panelNotices=window.SpiderPanelNotices.setup({
     isVisible:()=>panelExposed&&!document.hidden,
@@ -181,6 +182,7 @@
   }
   const casino=window.MegaCasinoPanel.setup(send);
   const mine=window.MegaMinePanel.setup(send);
+  const updatePanel=window.PcgUpdatePanel.setup({embedded:pcgEmbed});
   const modules=[
     {key:'mega',el:megaModule,button:byId('toggle-mega')},
     {key:'casino',el:casinoModule,button:byId('toggle-casino')},
@@ -193,6 +195,7 @@
     {key:'filter',el:filterModule,button:byId('toggle-filter')},
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
+    {key:'update',el:updateModule,button:byId('toggle-update')},
     {key:'railEdit',el:railEditModule,button:byId('toggle-rail-edit')},
     {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
   ];
@@ -234,6 +237,7 @@
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
     if(name==='egg')void eggPanel.refresh();
+    if(name==='update')void updatePanel.onOpen();
   }
   function chooseModule(name){
     moduleChanged=true;

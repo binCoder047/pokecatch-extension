@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>PokeCatch 助手 · 一键更新</title>
+<style>
+  :root { color-scheme: light; --ink:#202020; --muted:#5b5b5b; --ok:#1d6b46; --warn:#8a5112; --err:#a61e1e; --line:#0002; --card:#ffffffe0; }
+  * { box-sizing: border-box; }
+  body { margin:0; padding:24px 16px 56px; min-height:100dvh; background:linear-gradient(145deg,#eaeaea,#d4d4d4); color:var(--ink); font:14px/1.65 -apple-system,BlinkMacSystemFont,"Segoe UI","Microsoft YaHei UI",sans-serif; }
+  .wrap { max-width:760px; margin:0 auto; }
+  .head { display:flex; align-items:center; justify-content:space-between; gap:12px; flex-wrap:wrap; margin-bottom:14px; }
+  h1 { margin:0; font-size:20px; line-height:1.25; }
+  .sub { margin:4px 0 0; color:var(--muted); font-size:13px; }
+  .card { background:linear-gradient(145deg,#f3f3f3e6,#dcdcdc99); border:1px solid #f3f3f3a3; border-radius:16px; box-shadow:inset 0 1px #f0f0f087,0 3px 10px #0001; padding:16px 18px; margin-bottom:14px; }
+  .ver-row { display:flex; align-items:center; justify-content:space-between; gap:10px; flex-wrap:wrap; }
+  .ver-main { display:flex; align-items:baseline; gap:10px; flex-wrap:wrap; font-size:15px; }
+  .ver-from { color:var(--muted); }
+  .ver-to { font-weight:750; color:var(--ok); }
+  .ver-to.is-new { color:#c83a14; }
+  .meta { margin:6px 0 0; font-size:12.5px; color:var(--muted); word-break:break-all; }
+  .notes { margin:10px 0 0; padding:10px 14px 10px 28px; background:#ffffff66; border:1px solid var(--line); border-radius:10px; font-size:13px; }
+  .notes:empty { display:none; }
+  .notes li + li { margin-top:4px; }
+  .step { display:flex; gap:12px; align-items:flex-start; padding:10px 0; }
+  .step + .step { border-top:1px dashed var(--line); }
+  .num { flex:none; width:24px; height:24px; border-radius:50%; background:#0001; color:var(--muted); font-size:12.5px; font-weight:700; display:grid; place-items:center; margin-top:2px; }
+  .step.done .num { background:#1d6b4622; color:var(--ok); }
+  .step-body { flex:1; min-width:0; }
+  .step-title { font-weight:700; font-size:14.5px; margin-bottom:4px; }
+  .step-desc { font-size:12.5px; color:var(--muted); }
+  .picked { margin-left:8px; font-weight:500; color:var(--ok); font-size:12.5px; }
+  .picked.bad { color:var(--err); }
+  .btn-row { display:flex; flex-wrap:wrap; gap:8px; margin-top:9px; align-items:center; }
+  button { font:inherit; font-size:13px; padding:7px 14px; border-radius:11px; cursor:pointer; border:1px solid #f3f3f3a3; background:linear-gradient(152deg,#f3f3f3e6,#dcdcdc99); box-shadow:inset 0 1px #f0f0f087,0 1px 2px #0002; color:var(--ink); }
+  button.primary { background:linear-gradient(145deg,#ff8c24,#e33e1b); color:#fff; border-color:#c93314; }
+  button:disabled { opacity:.45; cursor:not-allowed; }
+  .bar { height:8px; border-radius:99px; background:#0001; overflow:hidden; margin-top:10px; }
+  .bar i { display:block; height:100%; width:0; background:linear-gradient(90deg,#ffb347,#e3601b); transition:width .2s; }
+  .bar-t { font-size:12px; color:var(--muted); margin-top:4px; word-break:break-all; }
+  .msg { margin:8px 0 0; font-size:13px; font-weight:600; }
+  .msg.ok { color:var(--ok); } .msg.err { color:var(--err); } .msg.warn { color:var(--warn); }
+  #log { margin:8px 0 0; padding-left:18px; max-height:220px; overflow:auto; font-size:12px; color:#333; }
+  #log .ok { color:var(--ok); } #log .err { color:var(--err); } #log .warn { color:var(--warn); }
+  code { background:#0001; padding:1px 5px; border-radius:5px; }
+  #source-tip { margin:6px 0 0; color:var(--warn); font-size:13px; }
+  #source-tip[hidden] { display:none; }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="head">
+    <div>
+      <h1>PokeCatch 助手 · 一键覆盖更新</h1>
+      <p class="sub">只从你自己的更新源拉取，不会覆盖成 Misaka/蛛官方版。</p>
+    </div>
+    <button id="btn-recheck" type="button">重新检查更新</button>
+  </div>
+
+  <div class="card">
+    <div class="ver-row">
+      <div class="ver-main">
+        <span class="ver-from">当前安装 <strong id="cur-ver">—</strong></span>
+        <span class="ver-to" id="new-ver">检测中…</span>
+      </div>
+    </div>
+    <p class="meta" id="meta-line">正在读取更新状态…</p>
+    <ol class="notes" id="notes"></ol>
+    <p id="source-tip" hidden>尚未配置更新源：请在插件面板「插件更新 → 更新源设置」填写你的 GitHub 仓库（owner/repo），或在 <code>update-config.js</code> 里填 owner。</p>
+  </div>
+
+  <div class="card" id="card-desktop">
+    <div class="step" id="step1">
+      <div class="num">1</div>
+      <div class="step-body">
+        <div class="step-title">选一次插件文件夹<span class="picked" id="dir-name"></span></div>
+        <div class="step-desc">选择当前在 <code>chrome://extensions</code> 加载的插件根目录（里面包含 <code>manifest.json</code>）。授权一次会记住，以后直接点一键覆盖。</div>
+        <div class="btn-row"><button id="btn-pick" type="button">选择插件文件夹…</button></div>
+      </div>
+    </div>
+    <div class="step" id="step2">
+      <div class="num">2</div>
+      <div class="step-body">
+        <div class="step-title">一键覆盖安装</div>
+        <div class="step-desc">下载新版 ZIP → 校验版本/可选 SHA-256 → 逐文件覆盖写入（<code>manifest.json</code> 最后写入）→ 重载扩展并刷新已打开的游戏页面。</div>
+        <div class="btn-row">
+          <button id="btn-apply" type="button" disabled>一键覆盖安装</button>
+        </div>
+        <div class="bar"><i id="bar"></i></div>
+        <div class="bar-t" id="bar-t">待开始</div>
+      </div>
+    </div>
+    <p class="msg" id="msg"></p>
+    <ul id="log"></ul>
+  </div>
+
+  <div class="card" id="card-mobile">
+    <div class="step-title">无写目录权限 / 手动安装</div>
+    <div class="step-desc">当前浏览器如果不支持网页写文件夹，可以先下载新版 ZIP，再到扩展管理页手动替换加载。</div>
+    <div class="btn-row">
+      <button id="btn-download-zip" type="button">下载新版 ZIP</button>
+      <button id="btn-open-ext" type="button">打开扩展管理</button>
+    </div>
+    <p class="meta" style="margin-top:8px">下载地址：<a id="zip-link" href="#" target="_blank" rel="noreferrer">等待检测…</a></p>
+  </div>
+
+  <p class="msg warn" id="unsupported-note" style="display:none"></p>
+</div>
+<script src="update-config.js"></script>
+<script src="updater.js"></script>
+</body>
+</html>
