@@ -33,6 +33,8 @@
     const sweepLegendList=byId('elite-sweep-legend-list'),sweepLeagueList=byId('elite-sweep-league-list');
     const sweepLegendAll=byId('elite-sweep-legend-all'),sweepLegendClear=byId('elite-sweep-legend-clear');
     const sweepLeagueAll=byId('elite-sweep-league-all'),sweepLeagueClear=byId('elite-sweep-league-clear');
+    const dailyPanel=byId('elite-daily-panel'),dailyBtn=byId('elite-daily-btn'),dailyStatus=byId('elite-daily-status');
+    const dailyInfoBox=byId('elite-daily-candy-info'),dailyLog=byId('elite-daily-log');
     const exclusionsWrap=byId('elite-exclusions-wrap');
     const search=byId('elite-exclusion-search'),refresh=byId('elite-exclusion-refresh');
     const list=byId('elite-exclusion-list'),count=byId('elite-exclusion-count'),exclusions=byId('elite-exclusions');
@@ -64,6 +66,9 @@
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
+    let dailyRunning=false, dailyStop=false, dailyState=null, dailyRefreshTimer=null;
+    const DAILY_WAIT_TIMEOUT_MS=180000;
+    const DAILY_POLL_MS=2000;
     let searchTimer=null;
     const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
@@ -436,6 +441,7 @@
     function syncVisibility(){
       const isSimple=activeMode==='candy'||activeMode==='bloc';
       const isTowerClimb=activeMode==='tower'&&towerSubmode.value==='climb';
+      const isDaily=activeMode==='daily';
       for(const field of modeFields){
         const modes=field.dataset.modes.split(/\s+/);
         field.hidden=!modes.includes(activeMode);
@@ -446,20 +452,22 @@
         towerTheme2Label.hidden=isTowerClimb;
         towerMaxFloorLabel.hidden=!isTowerClimb;
       }
-      grid.hidden=isSimple||activeMode==='world_boss'||activeMode==='sweep';
-      exclusionsWrap.hidden=isSimple;
+      grid.hidden=isSimple||activeMode==='world_boss'||activeMode==='sweep'||isDaily;
+      exclusionsWrap.hidden=isSimple||isDaily;
+      actionRow.hidden=isDaily;
       actionRow.classList.toggle('is-simple',isSimple);
       runsLabel.hidden=isSimple||isTowerClimb;
-      const leftHidden=runsLabel.hidden&&hideClearedWrap.hidden&&activeMode!=='sweep';
+      const leftHidden=runsLabel.hidden&&hideClearedWrap.hidden&&activeMode!=='sweep'&&!isDaily;
       leftCol.hidden=leftHidden;
       actionRow.classList.toggle('is-single-col',leftHidden);
       const isTower=activeMode==='tower';
       const isSweep=activeMode==='sweep';
-      ignoreMining.closest('label').hidden=isSweep;
-      submitRow.hidden=isSweep;
+      ignoreMining.closest('label').hidden=isSweep||isDaily;
+      submitRow.hidden=isSweep||isDaily;
       applyBtn.hidden=isTower;
       submitRow.classList.toggle('is-single',isTower);
       if(isSweep)renderSweepLists();
+      if(isDaily)renderDailyPanel();
       renderDailyInfo();
     }
 
@@ -474,6 +482,10 @@
       resetApplyBtn();
       if((mode==='candy'&&!daily.candy?.type)||(mode==='bloc'&&(!daily.bloc?.boss||!daily.bloc?.taste))){
         void refreshChoices();
+      }
+      if(mode==='daily'){
+        void refreshDailyStatus(true);
+        if(!daily.candy?.type)void refreshChoices();
       }
     }
 
@@ -509,7 +521,7 @@
 
     async function readBox(sweepTarget){
       await saved;
-      const box=await send('mega-elite-box',{options:{includeMining:activeMode!=='sweep'&&!autoGoRunning&&ignoreMining.checked,sweepTarget}});
+      const box=await send('mega-elite-box',{options:{includeMining:activeMode!=='sweep'&&!autoGoRunning&&!dailyRunning&&ignoreMining.checked,sweepTarget}});
       if(!Array.isArray(box?.mons)||(!autoGoRunning&&!box.mons.length)){
         const error=Error(box?.error||'请打开游戏页，确认队伍或仓库有宝可梦。');
         error.retryable=!box||/暂未读到游戏数据|等待游戏载入仓库|游戏仓库暂不可用/.test(box.error||'');
@@ -774,7 +786,7 @@
 
     form.onsubmit=async event=>{
       event.preventDefault();
-      if(rosterBusy||simulating)return;
+      if(rosterBusy||simulating||dailyRunning)return;
       clearTimeout(dailyRetryTimer);
       simulating=true;
       const controls=[...form.querySelectorAll('button,select,input,fieldset')];
@@ -893,6 +905,232 @@
       return false;
     }
 
+    function setDailyStatus(text,tone=''){
+      if(!dailyStatus)return;
+      dailyStatus.textContent=text||'';
+      if(tone)dailyStatus.dataset.tone=tone;
+      else delete dailyStatus.dataset.tone;
+    }
+    function appendDailyLog(text,tone=''){
+      if(!dailyLog||!text)return;
+      const line=node('p',text,tone==='ok'?'is-ok':tone==='err'?'is-err':'');
+      dailyLog.append(line);
+      dailyLog.scrollTop=dailyLog.scrollHeight;
+    }
+    function dailyWhyText(st){
+      const why=st?.why||'';
+      if(st?.unlocked===false||why==='locked')return '尚未解锁（需先通关丰缘联盟）';
+      if(why==='day')return '今日数据尚未加载';
+      if(why==='team')return '未配置队伍';
+      if(st?.running||why==='running')return '进行中';
+      if(st?.playedToday||why==='played')return '今日已完成';
+      return '可开始';
+    }
+    function renderDailyPanel(){
+      if(!dailyPanel)return;
+      const st=dailyState||{};
+      const type=st.type||daily.candy?.type||'';
+      const typeZh=type&&catalog?.typeNames?.[type]?catalog.typeNames[type]:type;
+      if(dailyInfoBox){
+        const perDay=Math.max(1,Number(st.perDay)||1);
+        const runsToday=Math.max(0,Number(st.runsToday)||0);
+        const parts=['今日已用 '+runsToday+' / '+perDay+' 次'];
+        if(st.running)parts.push('当前 F'+(Number(st.floor)||0));
+        if(Number(st.best)>0)parts.push('历史最高 F'+Number(st.best));
+        parts.push('状态：'+dailyWhyText(st));
+        dailyInfoBox.replaceChildren(
+          node('strong','今日糖果工厂 · '+(type?typeZh+'属性日':'属性日读取中')),
+          node('span',parts.join(' · '))
+        );
+        dailyInfoBox.hidden=false;
+      }
+      if(dailyBtn&&!dailyRunning){
+        const locked=st.unlocked===false||st.why==='locked';
+        dailyBtn.textContent=locked?'尚未解锁糖果工厂':'开始一键扫荡';
+        dailyBtn.disabled=locked;
+      }
+    }
+    async function refreshDailyStatus(allowRetry=true){
+      if(dailyRunning)return;
+      const st=await send('mega-candy-auto-state');
+      if(dailyRunning)return;
+      dailyState=st||{};
+      if(st?.type&&!daily.candy?.type){
+        daily.candy={day:st.day||'',type:st.type};
+        renderDailyInfo();
+      }
+      renderDailyPanel();
+      if(!st||st.error){
+        setDailyStatus(st?.error||'暂未读到游戏数据，请刷新游戏页面后重试。','err');
+        if(allowRetry&&(!st||/暂未读到|等待游戏载入|无法读取/.test(st.error||''))){
+          clearTimeout(dailyRefreshTimer);
+          dailyRefreshTimer=setTimeout(()=>{void refreshDailyStatus(false);},1600);
+        }
+        return;
+      }
+      const perDay=Math.max(1,Number(st.perDay)||1);
+      const runsToday=Math.max(0,Number(st.runsToday)||0);
+      if(st.unlocked===false||st.why==='locked'){
+        setDailyStatus('尚未解锁糖果工厂（需先通关丰缘联盟）。','err');
+      }else if(st.running){
+        setDailyStatus('检测到糖果工厂正在进行中（F'+(Number(st.floor)||0)+'），点击下方按钮可接着等待并完成今日剩余次数。');
+      }else if(st.playedToday||runsToday>=perDay){
+        setDailyStatus('今日糖果工厂已完成 '+runsToday+'/'+perDay+' 次。','ok');
+      }else if(st.why==='day'){
+        setDailyStatus('今日糖果工厂数据尚未加载，正在重试读取…','');
+        if(allowRetry){
+          clearTimeout(dailyRefreshTimer);
+          dailyRefreshTimer=setTimeout(()=>{void refreshDailyStatus(false);},2000);
+        }
+      }else{
+        setDailyStatus('今日糖果工厂剩余 '+(perDay-runsToday)+'/'+perDay+' 次。点击下方按钮自动模拟队伍并出发。');
+      }
+    }
+    async function waitDailyCandyDone(){
+      const startedAt=Date.now();
+      while(!dailyStop){
+        await new Promise(r=>setTimeout(r,DAILY_POLL_MS));
+        if(dailyStop)return {stopped:true};
+        const st=await send('mega-candy-auto-state');
+        if(dailyStop)return {stopped:true};
+        if(!st||st.error){
+          if(Date.now()-startedAt>DAILY_WAIT_TIMEOUT_MS)return {timeout:true,error:(st&&st.error)||'等待糖果工厂完成超时（3 分钟），请保持游戏页面前台后重试。'};
+          continue;
+        }
+        dailyState=st;
+        renderDailyPanel();
+        if(st.running){
+          setDailyStatus('糖果工厂进行中 · F'+(Number(st.floor)||0)+'（每 2 秒检查一次，最多等待 3 分钟）');
+        }
+        if(!st.running&&st.advTower!=='candy')return {finished:true,state:st};
+        if(Date.now()-startedAt>DAILY_WAIT_TIMEOUT_MS){
+          return {timeout:true,state:st,error:'等待糖果工厂完成超时（3 分钟）：本轮可能仍在进行，下次点击会接着等待。'};
+        }
+      }
+      return {stopped:true};
+    }
+    async function startDailySweep(){
+      if(dailyRunning)return;
+      if(simulating||autoGoRunning||rosterBusy){
+        setDailyStatus('请先等待当前模拟或扫荡结束。','err');
+        return;
+      }
+      dailyRunning=true;
+      dailyStop=false;
+      dailyLog?.replaceChildren();
+      if(dailyBtn){
+        dailyBtn.classList.add('is-running');
+        dailyBtn.textContent='停止一键扫荡';
+        dailyBtn.disabled=false;
+      }
+      setDailyStatus('正在检查糖果工厂今日次数…');
+      renderDailyPanel();
+      try{
+        await saved;
+        if(!catalog&&load&&!load.disabled)await load.onclick();
+        if(!catalog)throw Error('本地模拟引擎尚未初始化，请稍后重试。');
+        while(!dailyStop){
+          let st=await send('mega-candy-auto-state');
+          if(dailyStop)break;
+          if(!st||st.error)throw Error(st?.error||'无法读取糖果工厂状态，请刷新游戏页后重试。');
+          dailyState=st;
+          renderDailyPanel();
+          if(st.unlocked===false||st.why==='locked')throw Error('尚未解锁糖果工厂（需先通关丰缘联盟）。');
+          if(st.running){
+            setDailyStatus('检测到糖果工厂正在进行中（F'+(Number(st.floor)||0)+'），等待本轮结束…');
+            appendDailyLog('接续当前进行中的糖果工厂本轮运行…');
+            const waited=await waitDailyCandyDone();
+            if(waited.stopped){appendDailyLog('已停止等待（当前这轮仍会在游戏里继续跑完）。');break;}
+            if(waited.timeout)throw Error(waited.error);
+            st=waited.state;
+            dailyState=st;
+            renderDailyPanel();
+            appendDailyLog('当前轮完成：结算 F'+(Number(st.lastFloor)||0)+'（今日 '+st.runsToday+'/'+st.perDay+'）','ok');
+            continue;
+          }
+          if(st.playedToday||Number(st.runsToday)>=Number(st.perDay)){
+            appendDailyLog('今日糖果工厂已完成 '+st.runsToday+'/'+st.perDay+' 次。','ok');
+            setDailyStatus('今日糖果工厂已完成 '+st.runsToday+'/'+st.perDay+' 次。','ok');
+            break;
+          }
+          let box=await readBox();
+          if(dailyStop)break;
+          let candyType=box.daily?.candy?.type||daily.candy?.type||st.type||'';
+          for(let tryRead=0;!candyType&&tryRead<5&&!dailyStop;tryRead++){
+            await new Promise(r=>setTimeout(r,1200));
+            if(dailyStop)break;
+            box=await readBox();
+            candyType=box.daily?.candy?.type||daily.candy?.type||'';
+          }
+          if(!candyType)throw Error('尚未读到今日糖果工厂属性日，请先在游戏内打开活动页后重试。');
+          const attempt=(Number(st.runsToday)||0)+1;
+          const total=Math.max(1,Number(st.perDay)||1);
+          setDailyStatus('第 '+attempt+'/'+total+' 次 · 正在模拟糖果工厂配队…');
+          const indices=box.mons.map((_,index)=>index);
+          if(!indices.length)throw Error('当前仓库没有可用于模拟的宝可梦。');
+          const groupMap=new Map();
+          const groups=indices.map(index=>{
+            const key=box.choices?.[index]?.key??index;
+            if(!groupMap.has(key))groupMap.set(key,groupMap.size);
+            return groupMap.get(key);
+          });
+          const value=await request('run',{mode:'candy',runs:100,candyType,mons:indices.map(index=>box.mons[index]),groups,bonus:box.bonus});
+          if(dailyStop)break;
+          const avgFloor=Number(value?.summary?.avgFloor)||0;
+          const teamNames=(value?.team||[]).map(mon=>(mon.shiny?'异色 ':'')+mon.name);
+          appendDailyLog('第 '+attempt+' 次模拟：平均通关 F'+avgFloor.toFixed(1)+'，队伍：'+(teamNames.join('、')||'—'));
+          const slots=(value?.team||[]).map(mon=>({index:Number.isInteger(mon.boxIndex)?indices[mon.boxIndex]:undefined,id:mon.id,shiny:!!mon.shiny,banKeys:Array.isArray(mon.banKeys)?mon.banKeys:[]}));
+          const uniqueKeys=new Set(slots.map(slot=>box.choices?.[slot.index]?.key??slot.index));
+          const matched=slots.length>0&&slots.length<=6&&uniqueKeys.size===slots.length&&slots.every(slot=>Number.isInteger(slot.index)&&box.mons[slot.index]?.id===slot.id&&box.mons[slot.index]?.shiny===slot.shiny);
+          if(!matched)throw Error('无法定位推荐队伍对应的仓库个体，请重试。');
+          setDailyStatus('第 '+attempt+'/'+total+' 次 · 正在写入糖果工厂队伍…');
+          const applied=await send('mega-elite-apply',{options:{rosterId:box.rosterId,slots,mode:'candy',silent:true,autoBan:false,manualRestore:true}});
+          if(dailyStop)break;
+          if(!applied?.applied)throw Error(applied?.error||'写入糖果工厂队伍失败。');
+          setDailyStatus('第 '+attempt+'/'+total+' 次 · 正在出发…');
+          const started=await send('mega-candy-auto-start',{options:{from:1}});
+          if(dailyStop)break;
+          if(started?.done){appendDailyLog('游戏提示今日糖果工厂次数已用完。');setDailyStatus('今日糖果工厂次数已用完。','ok');break;}
+          if(started?.running)appendDailyLog('检测到第 '+attempt+' 次已在运行中（F'+(Number(started.floor)||0)+'）。');
+          else if(started?.started)appendDailyLog('第 '+attempt+' 次已出发（今日 '+started.runsToday+'/'+started.perDay+'）。');
+          else throw Error(started?.error||'未能开始糖果工厂。');
+          setDailyStatus('第 '+attempt+'/'+total+' 次 · 已出发，等待本轮完成（最多 3 分钟）…','ok');
+          const waited=await waitDailyCandyDone();
+          if(dailyStop){appendDailyLog('已停止等待（当前这轮仍会在游戏里继续跑完）。');break;}
+          if(waited.stopped)break;
+          if(waited.timeout)throw Error(waited.error);
+          const done=waited.state||{};
+          dailyState=done;
+          renderDailyPanel();
+          appendDailyLog('第 '+attempt+' 次完成：结算 F'+(Number(done.lastFloor)||0)+'（今日 '+done.runsToday+'/'+done.perDay+'）','ok');
+          setDailyStatus('第 '+attempt+' 次完成（F'+(Number(done.lastFloor)||0)+'）','ok');
+        }
+      }catch(err){
+        const message=(err&&err.message)||String(err);
+        appendDailyLog(message,'err');
+        setDailyStatus(message,'err');
+      }finally{
+        dailyRunning=false;
+        dailyStop=false;
+        if(dailyBtn){
+          dailyBtn.classList.remove('is-running');
+          dailyBtn.textContent='开始一键扫荡';
+          dailyBtn.disabled=false;
+        }
+        void refreshDailyStatus(true);
+      }
+    }
+    if(dailyBtn){
+      dailyBtn.onclick=()=>{
+        if(dailyRunning){
+          dailyStop=true;
+          dailyBtn.textContent='正在停止…';
+          dailyBtn.disabled=true;
+          setDailyStatus('已请求停止：当前这轮仍会在游戏里继续跑完，不再自动开始下一次。');
+        }else void startDailySweep();
+      };
+    }
+
     let sweepLease=null;
     let startingSweep=false;
     const checkpoint=(op,data={})=>send('mega-sweep-resume',{op,...data});
@@ -905,7 +1143,7 @@
       };
     }
     async function startSweep(restored){
-        if(startingSweep||autoGoRunning||simulating||!catalog)return;
+        if(startingSweep||autoGoRunning||simulating||dailyRunning||!catalog)return;
         if(!restored&&(rosterBusy||activeMode!=='sweep'))return;
         startingSweep=true;
         let checkpointState;
@@ -1365,6 +1603,13 @@
         autoGoBtn.textContent='正在停止…';
         autoGoBtn.disabled=true;
       }
+      if(area==='local'&&changes.spiderStopAllTasksAt?.newValue&&dailyRunning){
+        dailyStop=true;
+        if(dailyBtn){
+          dailyBtn.textContent='正在停止…';
+          dailyBtn.disabled=true;
+        }
+      }
     });
     if(resume&&autoGoBtn)queueSweepResume(0);
 
@@ -1372,6 +1617,7 @@
       if(!catalog&&!load.disabled){
         await load.onclick();
       }
+      if(activeMode==='daily')void refreshDailyStatus(true);
       if(resume)queueSweepResume(0);
     }
     return { onOpen, resumeSweep:()=>queueSweepResume(0) };

@@ -3697,6 +3697,66 @@
     const throws=chroma?Number(NS.LegendZones?.cxOf?.(zone.id,zone.foe)?.tries)||0:0;
     return {inBattle:!!(zone||adv.league||adv.battle||adv.pending),zoneId:zone?.id||0,leagueReg:adv.league?.reg||'',chroma,throws};
   }
+  function candyAutoState(){
+    const cr=NS?.CandyRun, adv=NS?.Game?.S?.adv;
+    if(!cr)return {error:'当前游戏版本无法读取糖果工厂。'};
+    let today=null;
+    try{today=cr.today?.()||null;}catch{}
+    if(!today){try{void cr.loadDay?.();}catch{}}
+    const run=cr.run?.()||null;
+    const last=cr.last?.()||null;
+    let dayKey='';try{dayKey=typeof cr.dayKey==='function'?String(cr.dayKey()||''):'';}catch{}
+    let why=null;try{why=typeof cr.why==='function'?cr.why():null;}catch{}
+    let unlocked=false;try{unlocked=!!cr.unlocked?.();}catch{}
+    let perDay=1;try{perDay=Math.max(1,Number(cr.perDay?.())||1);}catch{}
+    let runsToday=0;try{runsToday=Math.max(0,Number(cr.runsToday?.())||0);}catch{}
+    let playedToday=false;try{playedToday=!!cr.playedToday?.();}catch{}
+    let best=0;try{best=Number(cr.best?.())||0;}catch{}
+    return {
+      unlocked,
+      day:today?.day||run?.day||(last?.day===dayKey?last.day:'')||dayKey||'',
+      type:today?.type||run?.type||(last?.day===dayKey?last.type:'')||'',
+      perDay,
+      runsToday,
+      playedToday,
+      why:why||'',
+      running:!!run,
+      floor:Number(run?.floor)||0,
+      best,
+      lastFloor:last&&last.day===dayKey?Number(last.floor)||0:0,
+      lastDay:last?.day||'',
+      advTower:String(adv?.tower?.kind||''),
+      inBattle:!!(adv?.zone||adv?.league||adv?.battle||adv?.pending||adv?.tower),
+    };
+  }
+  function candyAutoStart(options){
+    const game=NS?.Game, cr=NS?.CandyRun;
+    if(!cr)return {error:'当前游戏版本无法读取糖果工厂。'};
+    if(!game?.S)return {error:'暂未读到游戏运行数据，请刷新游戏页。'};
+    if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页开始糖果工厂。'};
+    let why=null;try{why=typeof cr.why==='function'?cr.why():null;}catch{}
+    const run=cr.run?.();
+    if(run)return {started:false,running:true,floor:Number(run.floor)||0,type:run.type,runsToday:Number(cr.runsToday?.())||1,perDay:Number(cr.perDay?.())||1};
+    if(why==='played')return {done:true,runsToday:Number(cr.runsToday?.())||0,perDay:Number(cr.perDay?.())||1,error:'今日糖果工厂次数已用完'};
+    if(why==='team')return {error:'糖果工厂专属队伍为空，请先应用推荐队伍。'};
+    if(why==='locked')return {error:'尚未解锁糖果工厂（需先通关丰缘联盟）。'};
+    if(why==='day')return {error:'今日糖果工厂数据尚未加载，请先在游戏内打开活动页。'};
+    if(why)return {error:'当前无法开始糖果工厂：'+String(why)};
+    const from=Math.max(1,Math.floor(Number(options?.from)||1));
+    try{
+      const advScreen=NS?.Screens?.adventure;
+      if(advScreen?.goCandy){
+        advScreen.goCandy(from);
+      }else{
+        try{NS.App?.show?.('adventure');}catch{}
+        if(!NS.Adventure?.startTower?.(false,'candy',from))return {error:'无法开始糖果工厂：'+String(cr.why?.()||'未知原因')};
+      }
+    }catch(e){return {error:'开始糖果工厂失败：'+String(e?.message||e)};}
+    const next=cr.run?.();
+    if(!next)return {error:'未能开始糖果工厂：'+String(cr.why?.()||'未知原因')};
+    try{game.save?.();}catch{}
+    return {started:true,runsToday:Math.max(1,Number(cr.runsToday?.())||1),perDay:Math.max(1,Number(cr.perDay?.())||1),from,floor:Number(next.floor)||from,type:next.type};
+  }
   function eliteLeaveChromaCatch(options){
     const adv=NS?.Game?.S?.adv;
     if(!adv?.zone||Number(adv.zone.chroma)!==2||Number(adv.zone.id)!==Number(options?.zoneId))return {left:false};
@@ -3712,7 +3772,7 @@
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
   const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);
-  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -3745,6 +3805,8 @@
       else if(op==='candy-stop'){candyFeedCancelled=true;rememberMine('candy',null);data={cancelled:true};}
       else if(!nativeReady())data={error:isCalculation?'计算版尚未读到游戏数据，请刷新官网并打开游戏内的地下通道。':'暂未读到游戏运行数据，请刷新游戏页。'};
       else if(op==='candy-state')data=candyState();
+      else if(op==='candy-auto-state')data=candyAutoState();
+      else if(op==='candy-auto-start')data=candyAutoStart(options);
       else if(op==='ban-list')data=banList();
       else if(op==='ban-open')data=banOpen(options);
       else if(op==='ban-clear-all')data=banClearAll();

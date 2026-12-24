@@ -488,6 +488,13 @@ body.embedded .raid-strip{padding-right:134px}
 .elite-rate-btn[aria-pressed="true"]{background:linear-gradient(145deg,#dc2626,#b91c1c);color:#fff;border-color:#991b1b}
 .elite-mode-tab.elite-mode-sweep{background:linear-gradient(145deg,#dc2626,#b91c1c);color:#fff;border-color:#991b1b;font-weight:700}
 .elite-mode-tab.elite-mode-sweep[aria-pressed="true"]{background:linear-gradient(145deg,#b91c1c,#7f1d1d);color:#fff;border-color:#7f1d1d;box-shadow:0 0 0 2px rgba(220,38,38,.3),0 2px 8px rgba(185,28,28,.3)}
+.elite-mode-tab.elite-mode-daily{background:linear-gradient(145deg,#d97706,#b45309);color:#fff;border-color:#92400e;font-weight:700}
+.elite-mode-tab.elite-mode-daily[aria-pressed="true"]{background:linear-gradient(145deg,#b45309,#78350f);color:#fff;border-color:#78350f;box-shadow:0 0 0 2px rgba(217,119,6,.3),0 2px 8px rgba(180,83,9,.3)}
+.elite-daily-log{display:grid;gap:3px;max-height:140px;overflow-y:auto;font-size:11.5px;line-height:1.45;color:var(--muted)}
+.elite-daily-log:empty{display:none}
+.elite-daily-log p{margin:0;white-space:pre-wrap}
+.elite-daily-log p.is-ok{color:#1e6645}
+.elite-daily-log p.is-err{color:#9e1e1e}
 .elite-sweep-panel{display:grid;gap:8px;padding:9px 10px}
 .elite-sweep-panel[hidden]{display:none}
 .elite-sweep-hint{margin:0;padding:4px 8px;border-radius:8px;background:rgba(15,23,42,.05);font-size:11px;color:var(--muted);line-height:1.35}
