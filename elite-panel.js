@@ -67,8 +67,8 @@
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
     let dailyRunning=false, dailyStop=false, dailyState=null, dailyRefreshTimer=null;
-    const DAILY_WAIT_TIMEOUT_MS=180000;
-    const DAILY_POLL_MS=2000;
+    const DAILY_WAIT_TIMEOUT_MS=30*60*1000;
+    const DAILY_POLL_MS=3*60*1000;
     let searchTimer=null;
     const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
@@ -986,25 +986,31 @@
         setDailyStatus('今日糖果工厂剩余 '+(perDay-runsToday)+'/'+perDay+' 次。点击下方按钮自动模拟队伍并出发。');
       }
     }
+    async function waitDailyDelay(ms){
+      const end=Date.now()+ms;
+      while(!dailyStop&&Date.now()<end){
+        await new Promise(r=>setTimeout(r,Math.min(1000,end-Date.now())));
+      }
+    }
     async function waitDailyCandyDone(){
       const startedAt=Date.now();
       while(!dailyStop){
-        await new Promise(r=>setTimeout(r,DAILY_POLL_MS));
+        await waitDailyDelay(DAILY_POLL_MS);
         if(dailyStop)return {stopped:true};
         const st=await send('mega-candy-auto-state');
         if(dailyStop)return {stopped:true};
         if(!st||st.error){
-          if(Date.now()-startedAt>DAILY_WAIT_TIMEOUT_MS)return {timeout:true,error:(st&&st.error)||'等待糖果工厂完成超时（3 分钟），请保持游戏页面前台后重试。'};
+          if(Date.now()-startedAt>DAILY_WAIT_TIMEOUT_MS)return {timeout:true,error:(st&&st.error)||'等待糖果工厂完成超时（30 分钟），请保持游戏页面前台后重试。'};
           continue;
         }
         dailyState=st;
         renderDailyPanel();
         if(st.running){
-          setDailyStatus('糖果工厂进行中 · F'+(Number(st.floor)||0)+'（每 2 秒检查一次，最多等待 3 分钟）');
+          setDailyStatus('糖果工厂进行中 · F'+(Number(st.floor)||0)+'（每 3 分钟检查一次，最多等待 30 分钟）');
         }
         if(!st.running&&st.advTower!=='candy')return {finished:true,state:st};
         if(Date.now()-startedAt>DAILY_WAIT_TIMEOUT_MS){
-          return {timeout:true,state:st,error:'等待糖果工厂完成超时（3 分钟）：本轮可能仍在进行，下次点击会接着等待。'};
+          return {timeout:true,state:st,error:'等待糖果工厂完成超时（30 分钟）：本轮可能仍在进行，下次点击会接着等待。'};
         }
       }
       return {stopped:true};
@@ -1094,7 +1100,7 @@
           if(started?.running)appendDailyLog('检测到第 '+attempt+' 次已在运行中（F'+(Number(started.floor)||0)+'）。');
           else if(started?.started)appendDailyLog('第 '+attempt+' 次已出发（今日 '+started.runsToday+'/'+started.perDay+'）。');
           else throw Error(started?.error||'未能开始糖果工厂。');
-          setDailyStatus('第 '+attempt+'/'+total+' 次 · 已出发，等待本轮完成（最多 3 分钟）…','ok');
+          setDailyStatus('第 '+attempt+'/'+total+' 次 · 已出发，等待本轮完成（每 3 分钟检查一次，最多等待 30 分钟）…','ok');
           const waited=await waitDailyCandyDone();
           if(dailyStop){appendDailyLog('已停止等待（当前这轮仍会在游戏里继续跑完）。');break;}
           if(waited.stopped)break;
