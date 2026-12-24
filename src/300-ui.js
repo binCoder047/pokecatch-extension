@@ -402,6 +402,7 @@
       if (e.target.closest('[data-cast-auto-toggle]')) { castAutoToggle(); render(true); return; }
       if (e.target.closest('[data-cast-auto-start]')) { setOpen(false); castAutoStartCurrent(); return; }
       if (e.target.closest('[data-cast-auto-stop]')) { castAutoStop(); render(true); return; }
+      if (e.target.closest('[data-cast-auto-clear]')) { store.del('castAutoHistory'); render(true); return; }
       const tryo = e.target.closest('[data-try-open]');
       if (tryo) { tryToggle(tryo.dataset.tryOpen); render(true); return; }
       const trb = e.target.closest('[data-try]');

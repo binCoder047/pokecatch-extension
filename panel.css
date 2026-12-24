@@ -1326,6 +1326,7 @@ body.embedded .raid-strip{padding-right:134px}
 .shiny-master-switch { position: absolute; inset-block-start: 10px; inset-inline-end: 12px; }
 .road-custom-sorts .total-plan-stop { border: 0; box-shadow: none; color: #a42620; }
 .total-plan-status { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; }
+.total-plan-hint { margin: 7px 0 0; color: #4f6057; font-size: 12px; line-height: 1.5; }
 .road-auto-card { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 12px; }
 .road-auto-status { color: #235f46; font-size: 13px; font-weight: 650; }
 .update-history > summary,

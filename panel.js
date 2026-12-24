@@ -138,24 +138,40 @@
   const eggPanel=window.SpiderEggPanel.setup(send);
   const elitePanel=window.SpiderElitePanel.setup(send,{resume:floating});
   const resumeTasks=byId('total-plan-resume');
+  const keepAliveTasks=byId('total-plan-keepalive');
+  const keepAwakeTasks=byId('total-plan-keepawake');
   const stopTasks=byId('total-plan-stop');
   const planStatus=byId('total-plan-status');
   const resumeKey='spiderRefreshResume';
+  const keepAliveKey='spiderKeepTabAlive';
+  const keepAwakeKey='spiderKeepSystemAwake';
   const stopKey='spiderStopAllTasksAt';
   function showPlanStatus(text){
     planStatus.textContent=text;
   }
-  void chrome.storage.local.get(resumeKey).then(values=>{
+  void chrome.storage.local.get([resumeKey,keepAliveKey,keepAwakeKey]).then(values=>{
     resumeTasks.checked=values[resumeKey]===true;
     resumeTasks.disabled=false;
-  }).catch(()=>showPlanStatus('暂时无法读取刷新接续设置'));
+    keepAliveTasks.checked=values[keepAliveKey]===true;
+    keepAliveTasks.disabled=false;
+    keepAwakeTasks.checked=values[keepAwakeKey]===true;
+    keepAwakeTasks.disabled=false;
+  }).catch(()=>showPlanStatus('暂时无法读取总计划设置'));
   chrome.storage.onChanged.addListener((changes,area)=>{
-    if(area==='local'&&changes[resumeKey])resumeTasks.checked=changes[resumeKey].newValue===true;
+    if(area!=='local')return;
+    if(changes[resumeKey])resumeTasks.checked=changes[resumeKey].newValue===true;
+    if(changes[keepAliveKey])keepAliveTasks.checked=changes[keepAliveKey].newValue===true;
+    if(changes[keepAwakeKey])keepAwakeTasks.checked=changes[keepAwakeKey].newValue===true;
   });
-  resumeTasks.onchange=async()=>{
-    try{await chrome.storage.local.set({[resumeKey]:resumeTasks.checked});}
-    catch{resumeTasks.checked=!resumeTasks.checked;showPlanStatus('刷新接续设置未保存');}
+  const bindPlanSwitch=(input,key,label)=>{
+    input.onchange=async()=>{
+      try{await chrome.storage.local.set({[key]:input.checked});}
+      catch{input.checked=!input.checked;showPlanStatus(label+'设置未保存');}
+    };
   };
+  bindPlanSwitch(resumeTasks,resumeKey,'刷新接续');
+  bindPlanSwitch(keepAliveTasks,keepAliveKey,'标签页保活');
+  bindPlanSwitch(keepAwakeTasks,keepAwakeKey,'系统唤醒');
   stopTasks.onclick=async()=>{
     stopTasks.animate(
       [{backgroundColor:'#f5c4bf'}, {backgroundColor:getComputedStyle(stopTasks).backgroundColor}],

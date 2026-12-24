@@ -12,6 +12,17 @@ var GAME_PATTERNS = [
   'https://pokecatch-online.pages.dev/*',
   'https://pokecatch-online.netlify.app/*'
 ];
+var GAME_URL_RE = /^https:\/\/(pokecatch-online\.app|pokecatch-online\.pages\.dev|pokecatch-online\.netlify\.app)\//;
+var KEEP_ALIVE_KEY = 'spiderKeepTabAlive';
+var KEEP_AWAKE_KEY = 'spiderKeepSystemAwake';
+var keepSettings = { tabAlive: false, systemAwake: false };
+var systemAwakeActive = false;
+
+var sweepStorage = chrome.storage.local;
+var sweepStorageKey = function (tabId) { return 'spiderSweepCheckpoint:' + tabId; };
+chrome.tabs.onRemoved.addListener(function (tabId) {
+  void sweepStorage.remove(sweepStorageKey(tabId)).catch(function () {});
+});
 
 var inFlightCheck = null;
 
@@ -137,6 +148,67 @@ function queryGameTabs() {
   });
 }
 
+function applyAutoDiscardable(tab, keepAlive) {
+  if (!tab || typeof tab.id !== 'number') return;
+  var desired = !keepAlive;
+  if (tab.autoDiscardable === desired) return;
+  try {
+    chrome.tabs.update(tab.id, { autoDiscardable: desired }, function () {
+      void chrome.runtime.lastError;
+    });
+  } catch (e) { /* ignore */ }
+}
+
+function applyTabKeepAlive(keepAlive) {
+  queryGameTabs().then(function (tabs) {
+    tabs.forEach(function (tab) { applyAutoDiscardable(tab, keepAlive); });
+  });
+}
+
+function applySystemAwake(on) {
+  if (on === systemAwakeActive) return;
+  try {
+    if (on) {
+      chrome.power.requestKeepAwake('system');
+      systemAwakeActive = true;
+    } else {
+      chrome.power.releaseKeepAwake();
+      systemAwakeActive = false;
+    }
+  } catch (e) { /* ignore */ }
+}
+
+function syncKeepSettings() {
+  try {
+    chrome.storage.local.get([KEEP_ALIVE_KEY, KEEP_AWAKE_KEY], function (o) {
+      void chrome.runtime.lastError;
+      keepSettings.tabAlive = !!(o && o[KEEP_ALIVE_KEY] === true);
+      keepSettings.systemAwake = !!(o && o[KEEP_AWAKE_KEY] === true);
+      applyTabKeepAlive(keepSettings.tabAlive);
+      applySystemAwake(keepSettings.systemAwake);
+    });
+  } catch (e) { /* ignore */ }
+}
+
+chrome.storage.onChanged.addListener(function (changes, area) {
+  if (area !== 'local') return;
+  if (changes[KEEP_ALIVE_KEY]) {
+    keepSettings.tabAlive = changes[KEEP_ALIVE_KEY].newValue === true;
+    applyTabKeepAlive(keepSettings.tabAlive);
+  }
+  if (changes[KEEP_AWAKE_KEY]) {
+    keepSettings.systemAwake = changes[KEEP_AWAKE_KEY].newValue === true;
+    applySystemAwake(keepSettings.systemAwake);
+  }
+});
+
+chrome.tabs.onUpdated.addListener(function (tabId, changeInfo, tab) {
+  if (!keepSettings.tabAlive || !tab) return;
+  if (changeInfo.autoDiscardable !== undefined) return;
+  if (!GAME_URL_RE.test(tab.url || changeInfo.url || '')) return;
+  applyAutoDiscardable(tab, true);
+});
+
 function setReloadFlag(tabIds) {
   return new Promise(function (resolve) {
     try {
@@ -199,6 +271,16 @@ chrome.alarms.onAlarm.addListener(function (alarm) {
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   if (!msg || !msg.type) return;
 
+  if (msg.type === 'spider-sweep-checkpoint') {
+    if (!Number.isInteger(sender.tab?.id) || sender.frameId !== 0) return;
+    var key = sweepStorageKey(sender.tab.id);
+    var operation = Object.hasOwn(msg, 'run')
+      ? (msg.run ? sweepStorage.set({ [key]: msg.run }) : sweepStorage.remove(key)).then(function () { return { ok: true }; })
+      : sweepStorage.get(key).then(function (values) { return { ok: true, run: values[key] || null }; });
+    operation.then(sendResponse, function () { sendResponse({ ok: false }); });
+    return true;
+  }
+
   if (msg.type === 'pcg-update-state') {
     readState().then(function (state) {
       sendResponse({ ok: true, state: Object.assign({}, state, { current: currentVersion() }) });
@@ -234,3 +316,4 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 
 ensureAlarm();
 flushReloadFlag();
+syncKeepSettings();

@@ -83,7 +83,7 @@
     let dailyRetryTimer=null;
     let choices=[], rosterBusy=false, simulating=false;
     let autoGoRunning=false, autoGoStop=false, autoGoThreshold=0.75;
-    let dailyRunning=false, dailyStop=false, dailyState=null, dailyRaidState=null, dailyRefreshTimer=null, dailyDragKey=null;
+    let dailyRunning=false, dailyStop=false, dailyState=null, dailyRaidState=null, dailyRefreshTimer=null, dailyDragKey=null, dailyActiveTimer=null;
     let simBox={entries:[],nextId:1,bonus:{kanto:0,johto:0,hoenn:0,sinnoh:0,unova:0,kalos:0},active:false,ignoreLegality:false,autoTeamLv100:false,autoTeamAllowUnequipMega:false,autoTeamSearchMode:'standard'};
     const simExpandedTastes=new Set();
     const DAILY_WAIT_TIMEOUT_MS=30*60*1000;
@@ -1538,6 +1538,19 @@
         }
       }
     }
+    function markDailyActive(active){
+      void Promise.resolve(send('mega-daily-active',{active})).catch(()=>{});
+    }
+    function startDailyHeartbeat(){
+      markDailyActive(true);
+      clearInterval(dailyActiveTimer);
+      dailyActiveTimer=setInterval(()=>markDailyActive(true),60000);
+    }
+    function stopDailyHeartbeat(){
+      clearInterval(dailyActiveTimer);
+      dailyActiveTimer=null;
+      markDailyActive(false);
+    }
     async function startDailySweep(){
       if(dailyRunning)return;
       if(simulating||autoGoRunning||rosterBusy){
@@ -1551,6 +1564,7 @@
       }
       dailyRunning=true;
       dailyStop=false;
+      startDailyHeartbeat();
       dailyLog?.replaceChildren();
       if(dailyBtn){
         dailyBtn.classList.add('is-running');
@@ -1654,6 +1668,7 @@
       }finally{
         dailyRunning=false;
         dailyStop=false;
+        stopDailyHeartbeat();
         if(dailyBtn)dailyBtn.classList.remove('is-running');
         updateDailyButton();
         void refreshDailyStatus(true);
@@ -2124,7 +2139,7 @@
           void refreshChoices(false);
           await checkpoint(retry?'release':'finish',{lease:sweepLease}).catch(()=>{});
           sweepLease=null;
-          if(retry&&resume)queueSweepResume();
+          if(retry&&(resume||autoResumePending))queueSweepResume();
         }
     }
 
@@ -2140,12 +2155,37 @@
     }
     let resumeTimer;
     let resumingSweep=false;
+    let autoResumePending=false;
+    let autoResumeTimer=null;
+    let autoResumeMisses=0;
     function queueSweepResume(delay=1000){
-      if(resumeTimer||!resume)return;
+      if(resumeTimer||!(resume||autoResumePending))return;
       resumeTimer=setTimeout(()=>{
         resumeTimer=null;
         void resumeSweep().catch(error=>setApplyMsg(error.message,'err'));
       },delay);
+    }
+    async function watchAutoSweepResume(){
+      autoResumeTimer=null;
+      if(autoGoRunning)return;
+      if(startingSweep||dailyRunning||resumingSweep){
+        autoResumeTimer=setTimeout(()=>void watchAutoSweepResume(),2000);
+        return;
+      }
+      const state=await checkpoint('state');
+      if(!state||state.ready===false){
+        if(++autoResumeMisses<20)autoResumeTimer=setTimeout(()=>void watchAutoSweepResume(),3000);
+        return;
+      }
+      autoResumeMisses=0;
+      if(!state.armed){autoResumePending=false;return;}
+      if(state.pending){
+        autoResumePending=true;
+        queueSweepResume(0);
+        autoResumeTimer=setTimeout(()=>void watchAutoSweepResume(),10000);
+        return;
+      }
+      autoResumeTimer=setTimeout(()=>void watchAutoSweepResume(),4000);
     }
     async function resumeSweep(){
       if(resumingSweep||startingSweep||autoGoRunning)return;
@@ -2206,13 +2246,14 @@
       }
     });
     if(resume&&autoGoBtn)queueSweepResume(0);
+    setTimeout(()=>void watchAutoSweepResume(),1200);
 
     async function onOpen(){
       if(!catalog&&!load.disabled){
         await load.onclick();
       }
       if(activeMode==='daily')void refreshDailyStatus(true);
-      if(resume)queueSweepResume(0);
+      if(resume||autoResumePending)queueSweepResume(0);
     }
     return { onOpen, resumeSweep:()=>queueSweepResume(0) };
   }

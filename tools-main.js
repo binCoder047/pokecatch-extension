@@ -475,7 +475,11 @@
       castAutoCaught: (name) => `已捕获${name ? ` ${name}` : ''}，等待下一场`, castAutoFailed: (why) => `已停止本次自动：${why}`,
       castAutoStart: '自动抓', castAutoRunning: (n, max) => `自动中 · 重抽 ${n}/${max}`,
       castAutoCut: '预测上限', castAutoMin: '分钟', castAutoRolls: '重抽次数',
-      castAutoNote: '开启后，进入可捕获的神兽 / 异色 / 今日团体战 / 阿尔宙斯 / 超级团体战战斗时自动刷新到标题页做离线预测：预测时间在上限内就倒计时自动点「继续」，超过上限或抓不到就自动刷新换种子重抽（最多重抽次数）；捕获成功自动记录。不会改存档。',
+      castAutoHistory: (ok, bad) => `捕获记录：成功 ${ok} · 失败 ${bad}`,
+      castAutoHistOk: (name, rolls, dur) => `${name || '未命名目标'} · 成功${rolls ? ` · 重抽 ${rolls} 次` : ''} · 耗时 ${dur}`,
+      castAutoHistFail: (name, rolls, dur, why) => `${name || '未命名目标'} · 失败${rolls ? ` · 重抽 ${rolls} 次` : ''} · 耗时 ${dur}${why ? `：${why}` : ''}`,
+      castAutoHistClear: '清空记录', castAutoHistEmpty: '暂无记录',
+      castAutoNote: '开启后，进入可捕获的神兽 / 异色 / 今日团体战 / 阿尔宙斯 / 超级团体战战斗时自动刷新到标题页做离线预测：预测时间在上限内就倒计时自动点「继续」，超过上限或抓不到就自动刷新换种子重抽（最多重抽次数）；捕获或失败都会记录，捕获后自动续跑被刷新打断的一键扫荡。不会改存档。',
       castAutoNeedRules: '请先在工具箱里阅读并接受使用规则，离线预测才会生效。',
       castAutoNoFight: '没有找到可预测的捕获战斗', castAutoTargetChanged: '战斗目标已变化', castAutoNoPredict: '离线预测失败',
       castAutoCutWhy: (m) => `预测超过 ${m} 分钟上限`, castAutoLate: '离开超过 8 小时，离线预测算不准', castAutoShut: '关门前抓不到或已关门',
@@ -896,7 +900,11 @@
       castAutoCaught: (name) => `Caught${name ? ` ${name}` : ''}; waiting for the next fight`, castAutoFailed: (why) => `Auto stopped: ${why}`,
       castAutoStart: 'Auto catch', castAutoRunning: (n, max) => `Auto on · reroll ${n}/${max}`,
       castAutoCut: 'Forecast limit', castAutoMin: 'min', castAutoRolls: 'Rerolls',
-      castAutoNote: 'When on, entering a capturable legend / shiny / daily raid / Arceus / legendary mega raid fight reloads to the title screen for an offline forecast: if the catch is within the limit it waits and clicks Continue; otherwise it refreshes for a new seed and retries (up to the reroll limit). The save is never modified.',
+      castAutoHistory: (ok, bad) => `Catch history: ${ok} succeeded · ${bad} failed`,
+      castAutoHistOk: (name, rolls, dur) => `${name || 'Unnamed target'} · caught${rolls ? ` · ${rolls} rerolls` : ''} · ${dur}`,
+      castAutoHistFail: (name, rolls, dur, why) => `${name || 'Unnamed target'} · failed${rolls ? ` · ${rolls} rerolls` : ''} · ${dur}${why ? `: ${why}` : ''}`,
+      castAutoHistClear: 'Clear history', castAutoHistEmpty: 'No records yet',
+      castAutoNote: 'When on, entering a capturable legend / shiny / daily raid / Arceus / legendary mega raid fight reloads to the title screen for an offline forecast: if the catch is within the limit it waits and clicks Continue; otherwise it refreshes for a new seed and retries (up to the reroll limit). Catches and failures are recorded, and after a catch the interrupted one-click sweep resumes automatically. The save is never modified.',
       castAutoNeedRules: 'Accept the usage rules in the toolbox first.',
       castAutoNoFight: 'No capturable fight found to forecast', castAutoTargetChanged: 'The fight target changed', castAutoNoPredict: 'Offline forecast failed',
       castAutoCutWhy: (m) => `Predicted catch exceeds ${m} min`, castAutoLate: 'Away over 8 hours: forecast not reliable', castAutoShut: 'No catch before closing / closed',
@@ -13302,6 +13310,13 @@
 .cc-castauto-state{flex:1 1 180px;min-width:160px;color:var(--text,#fff)}
 .cc-castauto-note{margin:0;font-size:var(--fs-micro,13px);line-height:1.45;color:var(--muted,#9aa3bb)}
 .cc-castauto-tag{display:inline-flex;align-items:center;font-size:var(--fs-micro,13px);color:var(--yellow,#ffcb05)}
+.cc-castauto-hist{font-size:var(--fs-micro,13px);color:var(--muted,#9aa3bb)}
+.cc-castauto-hist-head{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--text,#fff);font-size:var(--fs-caption,14px)}
+.cc-castauto-hist>ol{display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto;margin:6px 0 0;padding:0;list-style:none}
+.cc-castauto-hist li{display:flex;gap:6px;line-height:1.4}
+.cc-castauto-hist li time{flex:none;opacity:.75;font-variant-numeric:tabular-nums}
+.cc-castauto-hist li.is-ok span{color:#58d68d}
+.cc-castauto-hist li.is-bad span{color:#ff8a8a}
 .ot>.cc-mkt{padding:8px}
 .cc-mkt>div{display:flex;flex-wrap:wrap;align-items:center;gap:3px;box-sizing:border-box;width:fit-content;max-width:100%;margin:auto;padding:4px 6px;border:1px solid rgba(255,255,255,.12);border-radius:15px;background:#0c0e1699;color:#fff}
 .cc-mkt span{display:flex;align-items:center}
@@ -13800,6 +13815,7 @@
       if (e.target.closest('[data-cast-auto-toggle]')) { castAutoToggle(); render(true); return; }
       if (e.target.closest('[data-cast-auto-start]')) { setOpen(false); castAutoStartCurrent(); return; }
       if (e.target.closest('[data-cast-auto-stop]')) { castAutoStop(); render(true); return; }
+      if (e.target.closest('[data-cast-auto-clear]')) { store.del('castAutoHistory'); render(true); return; }
       const tryo = e.target.closest('[data-try-open]');
       if (tryo) { tryToggle(tryo.dataset.tryOpen); render(true); return; }
       const trb = e.target.closest('[data-try]');
@@ -14763,6 +14779,37 @@
   // 配置与运行状态存 localStorage（store 的 cc- 前缀），刷新页面后仍可继续；只读取/操作本地存档，不联网。
   let castAutoMissingTicks = 0;
   const CAST_AUTO_GO_TXT = /^(继续|繼續|Continuer|Continue)$/i;
+  const CAST_AUTO_RESUME_KEY = 'ccCastAutoResumeSweep';
+  function castAutoMarkResumeSweep() {
+    try { localStorage.setItem(CAST_AUTO_RESUME_KEY, '1'); } catch {}
+  }
+  function castAutoHistoryList() {
+    const raw = store.get('castAutoHistory', []);
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((r) => r && typeof r === 'object' && typeof r.ok === 'boolean').slice(0, 20);
+  }
+  function castAutoRecord(rec) {
+    const list = castAutoHistoryList();
+    list.unshift({ ...rec, at: Date.now() });
+    if (list.length > 20) list.length = 20;
+    store.set('castAutoHistory', list);
+  }
+  function castAutoWhen(ms) {
+    const d = new Date(Number(ms) || Date.now()), p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function castAutoHistoryHTML() {
+    const t = T(), list = castAutoHistoryList();
+    const ok = list.filter((r) => r.ok).length, bad = list.length - ok;
+    const rows = list.map((r) => {
+      const name = r.name || '', rolls = Number(r.rolls) || 0, dur = castAutoClock(r.elapsedMs || 0);
+      const text = r.ok ? t.castAutoHistOk(name, rolls, dur) : t.castAutoHistFail(name, rolls, dur, r.reason || '');
+      return `<li class="${r.ok ? 'is-ok' : 'is-bad'}"><time>${esc(castAutoWhen(r.at))}</time><span>${esc(text)}</span></li>`;
+    }).join('');
+    return `<div class="cc-castauto-hist"><div class="cc-castauto-hist-head"><span>${esc(t.castAutoHistory(ok, bad))}</span>` +
+      (rows ? `<button type="button" class="cc-radd" data-cast-auto-clear>${esc(t.castAutoHistClear)}</button>` : '') + '</div>' +
+      (rows ? `<ol>${rows}</ol>` : `<p class="cc-castauto-note">${esc(t.castAutoHistEmpty)}</p>`) + '</div>';
+  }
 
   function castAutoCfg() {
     const raw = store.get('castAuto', null);
@@ -14808,6 +14855,8 @@
   }
   function castAutoTarget() {
     try {
+      const dailyAt = Number(localStorage.getItem('ccDailyActive') || 0);
+      if (dailyAt && Date.now() - dailyAt < 120000) return null;
       if (!NS?.Game?.S?.adv || !rulesAccepted || !ownsGameLock()) return null;
       const at = castAt();
       if (!at || at.kind !== 'catch' || at.shut || !at.id) return null;
@@ -14901,6 +14950,7 @@
       `<div class="cc-castauto-row"><label>${esc(t.castAutoCut)}<input class="cc-num" type="number" min="1" max="480" step="1" data-cast-cut value="${cfg.cutMin}"><span>${esc(t.castAutoMin)}</span></label>` +
       `<label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
       `<span class="cc-castauto-state">${esc(status)}</span></div>` +
+      `${castAutoHistoryHTML()}` +
       `<p class="cc-castauto-note">${esc(t.castAutoNote)}</p>${rule}</div>`;
   }
   function castAutoCardHTML(f, here, kind) {
@@ -14921,8 +14971,12 @@
   }
   function castAutoFail(reason) {
     const run = castAutoRun();
-    if (!run) return;
+    if (!run || run.phase === 'failed') return;
     if (run.key) store.set('castAutoBlocked', run.key);
+    castAutoRecord({
+      ok: false, name: run.name || run.target?.name || '', rolls: run.roll || 0,
+      elapsedMs: Date.now() - (run.startedAt || run.updatedAt || Date.now()), reason: String(reason || ''),
+    });
     setCastAutoRun({ ...run, phase: 'failed', reason: String(reason || ''), failedAt: Date.now(), updatedAt: Date.now() });
   }
   function castAutoToggle() {
@@ -14938,6 +14992,7 @@
     setCastAutoCfg({ on: false });
     setCastAutoRun(null);
     store.del('castAutoBlocked');
+    try { localStorage.removeItem(CAST_AUTO_RESUME_KEY); } catch {}
     castAutoMissingTicks = 0;
   }
   function castAutoStartCurrent() {
@@ -14953,6 +15008,7 @@
       phase: 'away', target, key: target.key, sig: target.sig, roll: 0,
       limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
     });
+    castAutoMarkResumeSweep();
     location.reload();
     return true;
   }
@@ -15031,6 +15087,10 @@
     let cur = run;
     if (cur && cur.phase === 'entering') {
       if (castAutoCaptured(cur.target)) {
+        castAutoRecord({
+          ok: true, name: cur.name || cur.target?.name || '', rolls: cur.roll || 0,
+          elapsedMs: Date.now() - (cur.startedAt || cur.updatedAt || Date.now()),
+        });
         setCastAutoRun({ ...cur, phase: 'caught', caughtAt: Date.now(), updatedAt: Date.now() });
         try { if (typeof showToast === 'function') showToast(t.castAutoCaught(cur.name || '')); } catch {}
         return;
@@ -15042,6 +15102,7 @@
         ...cur, phase: 'away', roll: (cur.roll || 0) + 1, target, key: target.key, sig: target.sig,
         limit: cfg.rolls, cutMs: cfg.cutMin * 60000, dueAt: null, updatedAt: Date.now(),
       });
+      castAutoMarkResumeSweep();
       return 'reload';
     }
     if (cur && cur.phase === 'failed') {
@@ -15062,6 +15123,7 @@
     }
     if (cur && (cur.phase === 'away' || cur.phase === 'rerolling')) {
       if (cur.phase === 'rerolling') setCastAutoRun({ ...cur, phase: 'away', dueAt: null, updatedAt: Date.now() });
+      castAutoMarkResumeSweep();
       return 'reload';
     }
     const target = castAutoTarget();
@@ -15076,9 +15138,13 @@
         phase: 'away', target, key: target.key, sig: target.sig, roll: 0,
         limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
       });
+      castAutoMarkResumeSweep();
       return 'reload';
     }
-    if (cur.phase === 'away' || cur.phase === 'rerolling') return 'reload';
+    if (cur.phase === 'away' || cur.phase === 'rerolling') {
+      castAutoMarkResumeSweep();
+      return 'reload';
+    }
   }
   document.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target.closest('[data-cast-auto-stop]') : null;

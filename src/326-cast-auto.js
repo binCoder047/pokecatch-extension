@@ -3,6 +3,37 @@
   // 配置与运行状态存 localStorage（store 的 cc- 前缀），刷新页面后仍可继续；只读取/操作本地存档，不联网。
   let castAutoMissingTicks = 0;
   const CAST_AUTO_GO_TXT = /^(继续|繼續|Continuer|Continue)$/i;
+  const CAST_AUTO_RESUME_KEY = 'ccCastAutoResumeSweep';
+  function castAutoMarkResumeSweep() {
+    try { localStorage.setItem(CAST_AUTO_RESUME_KEY, '1'); } catch {}
+  }
+  function castAutoHistoryList() {
+    const raw = store.get('castAutoHistory', []);
+    if (!Array.isArray(raw)) return [];
+    return raw.filter((r) => r && typeof r === 'object' && typeof r.ok === 'boolean').slice(0, 20);
+  }
+  function castAutoRecord(rec) {
+    const list = castAutoHistoryList();
+    list.unshift({ ...rec, at: Date.now() });
+    if (list.length > 20) list.length = 20;
+    store.set('castAutoHistory', list);
+  }
+  function castAutoWhen(ms) {
+    const d = new Date(Number(ms) || Date.now()), p = (n) => String(n).padStart(2, '0');
+    return `${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
+  }
+  function castAutoHistoryHTML() {
+    const t = T(), list = castAutoHistoryList();
+    const ok = list.filter((r) => r.ok).length, bad = list.length - ok;
+    const rows = list.map((r) => {
+      const name = r.name || '', rolls = Number(r.rolls) || 0, dur = castAutoClock(r.elapsedMs || 0);
+      const text = r.ok ? t.castAutoHistOk(name, rolls, dur) : t.castAutoHistFail(name, rolls, dur, r.reason || '');
+      return `<li class="${r.ok ? 'is-ok' : 'is-bad'}"><time>${esc(castAutoWhen(r.at))}</time><span>${esc(text)}</span></li>`;
+    }).join('');
+    return `<div class="cc-castauto-hist"><div class="cc-castauto-hist-head"><span>${esc(t.castAutoHistory(ok, bad))}</span>` +
+      (rows ? `<button type="button" class="cc-radd" data-cast-auto-clear>${esc(t.castAutoHistClear)}</button>` : '') + '</div>' +
+      (rows ? `<ol>${rows}</ol>` : `<p class="cc-castauto-note">${esc(t.castAutoHistEmpty)}</p>`) + '</div>';
+  }
 
   function castAutoCfg() {
     const raw = store.get('castAuto', null);
@@ -48,6 +79,8 @@
   }
   function castAutoTarget() {
     try {
+      const dailyAt = Number(localStorage.getItem('ccDailyActive') || 0);
+      if (dailyAt && Date.now() - dailyAt < 120000) return null;
       if (!NS?.Game?.S?.adv || !rulesAccepted || !ownsGameLock()) return null;
       const at = castAt();
       if (!at || at.kind !== 'catch' || at.shut || !at.id) return null;
@@ -141,6 +174,7 @@
       `<div class="cc-castauto-row"><label>${esc(t.castAutoCut)}<input class="cc-num" type="number" min="1" max="480" step="1" data-cast-cut value="${cfg.cutMin}"><span>${esc(t.castAutoMin)}</span></label>` +
       `<label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
       `<span class="cc-castauto-state">${esc(status)}</span></div>` +
+      `${castAutoHistoryHTML()}` +
       `<p class="cc-castauto-note">${esc(t.castAutoNote)}</p>${rule}</div>`;
   }
   function castAutoCardHTML(f, here, kind) {
@@ -161,8 +195,12 @@
   }
   function castAutoFail(reason) {
     const run = castAutoRun();
-    if (!run) return;
+    if (!run || run.phase === 'failed') return;
     if (run.key) store.set('castAutoBlocked', run.key);
+    castAutoRecord({
+      ok: false, name: run.name || run.target?.name || '', rolls: run.roll || 0,
+      elapsedMs: Date.now() - (run.startedAt || run.updatedAt || Date.now()), reason: String(reason || ''),
+    });
     setCastAutoRun({ ...run, phase: 'failed', reason: String(reason || ''), failedAt: Date.now(), updatedAt: Date.now() });
   }
   function castAutoToggle() {
@@ -178,6 +216,7 @@
     setCastAutoCfg({ on: false });
     setCastAutoRun(null);
     store.del('castAutoBlocked');
+    try { localStorage.removeItem(CAST_AUTO_RESUME_KEY); } catch {}
     castAutoMissingTicks = 0;
   }
   function castAutoStartCurrent() {
@@ -193,6 +232,7 @@
       phase: 'away', target, key: target.key, sig: target.sig, roll: 0,
       limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
     });
+    castAutoMarkResumeSweep();
     location.reload();
     return true;
   }
@@ -271,6 +311,10 @@
     let cur = run;
     if (cur && cur.phase === 'entering') {
       if (castAutoCaptured(cur.target)) {
+        castAutoRecord({
+          ok: true, name: cur.name || cur.target?.name || '', rolls: cur.roll || 0,
+          elapsedMs: Date.now() - (cur.startedAt || cur.updatedAt || Date.now()),
+        });
         setCastAutoRun({ ...cur, phase: 'caught', caughtAt: Date.now(), updatedAt: Date.now() });
         try { if (typeof showToast === 'function') showToast(t.castAutoCaught(cur.name || '')); } catch {}
         return;
@@ -282,6 +326,7 @@
         ...cur, phase: 'away', roll: (cur.roll || 0) + 1, target, key: target.key, sig: target.sig,
         limit: cfg.rolls, cutMs: cfg.cutMin * 60000, dueAt: null, updatedAt: Date.now(),
       });
+      castAutoMarkResumeSweep();
       return 'reload';
     }
     if (cur && cur.phase === 'failed') {
@@ -302,6 +347,7 @@
     }
     if (cur && (cur.phase === 'away' || cur.phase === 'rerolling')) {
       if (cur.phase === 'rerolling') setCastAutoRun({ ...cur, phase: 'away', dueAt: null, updatedAt: Date.now() });
+      castAutoMarkResumeSweep();
       return 'reload';
     }
     const target = castAutoTarget();
@@ -316,9 +362,13 @@
         phase: 'away', target, key: target.key, sig: target.sig, roll: 0,
         limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
       });
+      castAutoMarkResumeSweep();
       return 'reload';
     }
-    if (cur.phase === 'away' || cur.phase === 'rerolling') return 'reload';
+    if (cur.phase === 'away' || cur.phase === 'rerolling') {
+      castAutoMarkResumeSweep();
+      return 'reload';
+    }
   }
   document.addEventListener('click', (e) => {
     const el = e.target instanceof Element ? e.target.closest('[data-cast-auto-stop]') : null;

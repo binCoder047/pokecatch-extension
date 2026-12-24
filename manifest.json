@@ -7,7 +7,9 @@
   "minimum_chrome_version": "111",
   "permissions": [
     "storage",
-    "alarms"
+    "alarms",
+    "tabs",
+    "power"
   ],
   "host_permissions": [
     "https://pokecatch-online.app/*",

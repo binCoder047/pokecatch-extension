@@ -700,12 +700,21 @@
   <div class="casino-scroll">
     <section class="casino-block">
       <div class="road-custom-sorts">
-        <label class="total-plan-resume">
+        <label class="total-plan-resume" title="页面刷新后自动接续上次未完成的扫荡">
           <span>刷新接续</span>
           <input id="total-plan-resume" class="filter-toggle filter-toggle-sm" type="checkbox" role="switch" disabled>
         </label>
+        <label class="total-plan-keepalive" title="防止浏览器在内存紧张时自动丢弃游戏标签页">
+          <span>标签页保活</span>
+          <input id="total-plan-keepalive" class="filter-toggle filter-toggle-sm" type="checkbox" role="switch" disabled>
+        </label>
+        <label class="total-plan-keepawake" title="开启期间阻止电脑自动休眠">
+          <span>系统唤醒</span>
+          <input id="total-plan-keepawake" class="filter-toggle filter-toggle-sm" type="checkbox" role="switch" disabled>
+        </label>
         <button id="total-plan-stop" class="total-plan-stop" type="button">全任务中止</button>
       </div>
+      <p class="total-plan-hint">标签页保活：防止游戏标签页被浏览器自动丢弃；系统唤醒：开启期间阻止电脑休眠。开启自动离线等待或一键扫荡时建议同时打开。</p>
       <span id="total-plan-status" class="total-plan-status" role="status"></span>
     </section>
   </div>

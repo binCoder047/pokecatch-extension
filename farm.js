@@ -224,6 +224,23 @@
         ...queueSort,giant:giantEnabled,cycleInterleave:cycleInterleaveEnabled,interleave:interleaveEnabled
       }}});
   }
+  function autoSweepFlag(){
+    try{return localStorage.getItem('ccCastAutoResumeSweep')==='1';}catch{return false;}
+  }
+  function clearAutoSweepFlag(){
+    try{localStorage.removeItem('ccCastAutoResumeSweep');}catch{}
+  }
+  function autoOfflineRunning(){
+    try{
+      const cfg=JSON.parse(localStorage.getItem('cc-castAuto')||'null');
+      if(cfg?.on!==true)return false;
+      const run=JSON.parse(localStorage.getItem('cc-castAutoRun')||'null');
+      return !!run&&['away','waiting','rerolling','entering'].includes(run.phase);
+    }catch{return false;}
+  }
+  function autoSweepResume(){
+    return autoSweepFlag()&&!autoOfflineRunning();
+  }
   async function loadSweepRun(){
     if(sweepRunLoaded)return true;
     if(!sweepStoreReady){
@@ -231,7 +248,7 @@
         const response=await chrome.runtime.sendMessage({type:'spider-sweep-checkpoint'});
         if(!response?.ok)return false;
         sweepRun=response.run||loadResume(LEGACY_SWEEP_KEY);
-        if(response.run?.savedAt<=stopAllAt||sweepRun?.savedAt<=stopAllAt||(!refreshResume&&sweepRun)){
+        if(response.run?.savedAt<=stopAllAt||sweepRun?.savedAt<=stopAllAt||(!refreshResume&&!autoSweepFlag()&&sweepRun)){
           await commitSweepRun(null);
         }else if(!response.run&&sweepRun){
           await commitSweepRun(sweepRun);
@@ -266,19 +283,30 @@
       if(sweepRun)return {ready:false};
       run=null;
     }
+    const autoFlag=autoSweepFlag();
+    const autoRunning=autoOfflineRunning();
+    const autoResume=autoFlag&&!autoRunning;
+    const allowResume=(refreshResume&&!autoRunning)||autoResume;
     if(request.op==='start'){
       if(sweepLease)return {error:'当前已有扫荡任务'};
+      clearAutoSweepFlag();
       run={account,plan:request.plan,done:[]};
     }else if(request.op==='claim'){
-      if(!refreshResume||!run||sweepLease)return {ready:true,plan:null};
+      if(!allowResume||!run||sweepLease)return {ready:true,plan:null};
     }else if(request.op==='state'){
-      return {ready:true,plan:refreshResume?run?.plan:null,pending:refreshResume&&!!run};
+      if(!run){
+        if(autoFlag)clearAutoSweepFlag();
+        return {ready:true,plan:null,pending:false,armed:false};
+      }
+      return {ready:true,plan:allowResume?run.plan:null,pending:allowResume,armed:autoFlag};
     }else{
       if(!sweepLease||request.lease!==sweepLease)return {error:'原扫荡页面已刷新'};
       if(request.op==='stop'){
+        clearAutoSweepFlag();
         return {ok:await commitSweepRun(null)};
       }
       if(request.op==='finish'){
+        clearAutoSweepFlag();
         sweepLease=null;
         return {ok:await commitSweepRun(null)};
       }
@@ -287,9 +315,11 @@
         return {ok:true};
       }
       if(request.op==='settings'&&run&&request.plan){
+        if(autoFlag)clearAutoSweepFlag();
         return {ok:await commitSweepRun({...run,plan:request.plan})};
       }
       if(request.op==='progress'&&run&&typeof request.key==='string'){
+        if(autoFlag)clearAutoSweepFlag();
         return {ok:await commitSweepRun({...run,done:[...new Set([...run.done,request.key])]})};
       }
       return {ok:true};
@@ -2332,6 +2362,13 @@
     if(request.type==='mega-slot-start')return {slotExecution:startSlotRun(request)};
     if(request.type==='mega-slot-stop')return {slotExecution:stopSlotRun('已手动停止。')};
     if(request.type==='mega-sweep-resume')return sweepResume(request);
+    if(request.type==='mega-daily-active'){
+      try{
+        if(request.active)localStorage.setItem('ccDailyActive',String(Date.now()));
+        else localStorage.removeItem('ccDailyActive');
+      }catch{}
+      return {ok:true};
+    }
     if(request.sweepLease&&(request.sweepLease!==sweepLease||sweepAccount!==accountOf(read()||{}))){
       return {error:'原扫荡已停止或页面已刷新'};
     }
@@ -2551,9 +2588,10 @@
   });
   window.SpiderSweepPending=async()=>{
     await resumeSettings;
-    if(!refreshResume){await loadSweepRun();return false;}
+    if(!refreshResume&&!autoSweepFlag()){await loadSweepRun();return false;}
     while(!await loadSweepRun())await new Promise(resolve=>setTimeout(resolve,1500));
-    return !!sweepRun;
+    while(autoOfflineRunning())await new Promise(resolve=>setTimeout(resolve,3000));
+    return !!sweepRun&&(refreshResume||autoSweepResume());
   };
   window.MegaFarmHandle=handle;
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
