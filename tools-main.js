@@ -13887,7 +13887,7 @@
     const setOpen = (on, byKey = false) => {
       if (!on && matchMedia(PHONE).matches && toastEl?.classList.contains('cc-undo')) hideToast();
       if (byKey) btn.focus({ preventScroll: true });
-      panel.classList.toggle('cc-open', on); store.set('open', on); if (on) { toFront(); resetFolds(); } render(true); keepOnScreen();
+      panel.classList.toggle('cc-open', on); store.set('open', on); if (on) toFront(); render(true); keepOnScreen();
     };
     // The button drags too: a press that moves 5px or more moves it instead of opening the panel
     let btnMoved = false;
@@ -17994,30 +17994,32 @@ ${manual}
     decorateFolds(tpl.content);
     patch(el, tpl.content);
   }
-  let foldStateCache = {}, foldContextAt = '';
+  let foldOpenCache = null;
   function foldContext() {
     return tab === 'dex' ? `dex:${dexView}` : tab === 'battle' ? `battle:${btView}` : tab === 'slots' ? `slots:${casinoView}` : tab;
   }
-  function syncFoldContext() {
-    const c = foldContext();
-    if (c !== foldContextAt) { foldStateCache = {}; foldContextAt = c; }
+  function foldOpenState() {
+    if (foldOpenCache) return foldOpenCache;
+    const raw = store.get('foldOpenSections', {});
+    foldOpenCache = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
+    return foldOpenCache;
   }
-  function resetFolds() { foldStateCache = {}; foldContextAt = foldContext(); }
   function toggleFold(key) {
     if (!key) return;
-    if (foldStateCache[key]) delete foldStateCache[key]; else foldStateCache[key] = true;
+    const state = foldOpenState();
+    if (state[key]) delete state[key]; else state[key] = true;
+    store.set('foldOpenSections', state);
     render(true);
   }
   function decorateFolds(root) {
-    syncFoldContext();
-    const state = foldStateCache, t = T();
+    const state = foldOpenState(), t = T();
     const seen = new Map();
     const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().replace(/[0-9]+/g, '#');
     const keyOf = (base) => { const n = seen.get(base) || 0; seen.set(base, n + 1); return n ? `${base}#${n}` : base; };
-    const context = foldContextAt;
+    const context = foldContext();
     const add = (card, head, base) => {
       if (!card || !head || head.querySelector('.cc-fold-toggle')) return;
-      const key = keyOf(base), open = !state[key];
+      const key = keyOf(base), open = state[key] === true;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'cc-fold-toggle';
