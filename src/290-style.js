@@ -783,6 +783,20 @@
 #cc-panel .cc-grab::after{content:"";position:absolute;top:0;left:50%;width:120px;height:32px;margin-left:-60px}
 .dexcard .cc-dexadd{min-height:32px}
 }
+/* 可折叠区块：标题左侧箭头按钮，折叠时隐藏该卡片除标题外的内容 */
+#cc-panel .cc-fold-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;width:20px;height:20px;margin:0 2px 0 -4px;padding:0;border:0;border-radius:6px;background:none;color:var(--dim);cursor:pointer}
+#cc-panel .cc-fold-toggle:hover{background:rgba(255,255,255,.08);color:var(--text)}
+#cc-panel .cc-fold-toggle .cc-ico{width:13px;height:13px;transition:transform .15s}
+#cc-panel .cc-fold-toggle[aria-expanded="false"] .cc-ico{transform:rotate(-90deg)}
+#cc-panel .cc-label.cc-fold-head>span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cc-panel .cc-label.cc-fold-head.cc-wrapl>span:first-of-type{white-space:normal}
+#cc-panel .cc-sec.cc-folded>.cc-label{margin-bottom:0}
+#cc-panel .cc-sec.cc-folded>:not(.cc-label){display:none!important}
+#cc-panel .cc-ugs.cc-folded>:not(.cc-ughd){display:none!important}
+#cc-panel .cc-ugauto-hd{justify-content:flex-start}
+#cc-panel .cc-ugauto-hd>b{flex:1;min-width:0}
+#cc-panel .cc-ugauto.cc-folded>:not(.cc-ugauto-hd):not(.cc-ugauto-msg){display:none!important}
+#cc-panel .cc-castauto-panel.cc-folded>:not(.cc-castauto-head){display:none!important}
 @media (prefers-reduced-motion:reduce){#cc-panel,#cc-panel *,#cc-toast{transition:none!important}}
 ` + PCG_EXTRA_CSS;
 

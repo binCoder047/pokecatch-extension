@@ -441,6 +441,8 @@
     document.addEventListener('click', pushClick, true);
     document.addEventListener('pointerdown', pushPointer, true);
     body.addEventListener('click', (e) => {
+      const fold = e.target.closest('[data-fold-key]');
+      if (fold) { e.preventDefault(); e.stopPropagation(); toggleFold(fold.dataset.foldKey); return; }
       const go = e.target.closest('[data-goto]');
       if (go) { if (go.dataset.goview) setDexView(go.dataset.goview); goTab(go.dataset.goto); return; }
       // The 自动 card: 重玩本章 picks the replay condition last used; the paused choice resumes; 关 is a real off

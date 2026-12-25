@@ -3,7 +3,7 @@
   const TEXT = {
     zh: {
       title: 'Pokémon', tabChapter: '本章', tabHunt: '追捕', tabDex: '图鉴', tabShiny: '路闪', tabSlots: '游戏城', tabMine: '地下', tabBattle: '对战', tabCultivate: '培育', tabOptimize: '优化',
-      aHelp: '说明', aClose: '关闭', aSheet: '上下拖动移动，点按切换全高', aRemove: '移除', undo: '撤销',
+      aHelp: '说明', aClose: '关闭', aSheet: '上下拖动移动，点按切换全高', aRemove: '移除', undo: '撤销', fold: '折叠', unfold: '展开',
       indoor: '室内', other: '其他时段或天气', uncaught: '未收录', unknown: '无法推算',
       last: (s, n) => `最后目标在第 ${s} 步，还剩 ${n} 步`, lastHere: '本步即最后目标',
       noneAhead: '后续没有目标', noneChapter: '当前时段与天气下本章没有目标', noPicks: '还没选目标：点本章的宝可梦选',
@@ -452,7 +452,7 @@
     },
     en: {
       title: 'Pokémon', tabChapter: 'Chapter', tabHunt: 'Hunt', tabDex: 'Dex', tabShiny: 'Route Shinies', tabSlots: 'Casino', tabMine: 'Mining', tabBattle: 'Battles', tabCultivate: 'Train', tabOptimize: 'Optimize',
-      aHelp: 'Help', aClose: 'Close', aSheet: 'Drag to move it up or down; tap for full height', aRemove: 'Remove', undo: 'Undo',
+      aHelp: 'Help', aClose: 'Close', aSheet: 'Drag to move it up or down; tap for full height', aRemove: 'Remove', undo: 'Undo', fold: 'Collapse', unfold: 'Expand',
       indoor: 'Indoors', other: 'Needs another time or weather', uncaught: 'Not caught', unknown: 'Unavailable',
       last: (s, n) => `Last target at step ${s}, ${n} to go`, lastHere: 'This is the last target step',
       noneAhead: 'No targets ahead', noneChapter: 'No targets here at this time and weather', noPicks: 'No targets yet: tap a Pokémon of this chapter',

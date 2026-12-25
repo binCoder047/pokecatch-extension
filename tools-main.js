@@ -108,7 +108,7 @@
   const TEXT = {
     zh: {
       title: 'Pokémon', tabChapter: '本章', tabHunt: '追捕', tabDex: '图鉴', tabShiny: '路闪', tabSlots: '游戏城', tabMine: '地下', tabBattle: '对战', tabCultivate: '培育', tabOptimize: '优化',
-      aHelp: '说明', aClose: '关闭', aSheet: '上下拖动移动，点按切换全高', aRemove: '移除', undo: '撤销',
+      aHelp: '说明', aClose: '关闭', aSheet: '上下拖动移动，点按切换全高', aRemove: '移除', undo: '撤销', fold: '折叠', unfold: '展开',
       indoor: '室内', other: '其他时段或天气', uncaught: '未收录', unknown: '无法推算',
       last: (s, n) => `最后目标在第 ${s} 步，还剩 ${n} 步`, lastHere: '本步即最后目标',
       noneAhead: '后续没有目标', noneChapter: '当前时段与天气下本章没有目标', noPicks: '还没选目标：点本章的宝可梦选',
@@ -557,7 +557,7 @@
     },
     en: {
       title: 'Pokémon', tabChapter: 'Chapter', tabHunt: 'Hunt', tabDex: 'Dex', tabShiny: 'Route Shinies', tabSlots: 'Casino', tabMine: 'Mining', tabBattle: 'Battles', tabCultivate: 'Train', tabOptimize: 'Optimize',
-      aHelp: 'Help', aClose: 'Close', aSheet: 'Drag to move it up or down; tap for full height', aRemove: 'Remove', undo: 'Undo',
+      aHelp: 'Help', aClose: 'Close', aSheet: 'Drag to move it up or down; tap for full height', aRemove: 'Remove', undo: 'Undo', fold: 'Collapse', unfold: 'Expand',
       indoor: 'Indoors', other: 'Needs another time or weather', uncaught: 'Not caught', unknown: 'Unavailable',
       last: (s, n) => `Last target at step ${s}, ${n} to go`, lastHere: 'This is the last target step',
       noneAhead: 'No targets ahead', noneChapter: 'No targets here at this time and weather', noPicks: 'No targets yet: tap a Pokémon of this chapter',
@@ -13656,6 +13656,20 @@
 #cc-panel .cc-grab::after{content:"";position:absolute;top:0;left:50%;width:120px;height:32px;margin-left:-60px}
 .dexcard .cc-dexadd{min-height:32px}
 }
+/* 可折叠区块：标题左侧箭头按钮，折叠时隐藏该卡片除标题外的内容 */
+#cc-panel .cc-fold-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;width:20px;height:20px;margin:0 2px 0 -4px;padding:0;border:0;border-radius:6px;background:none;color:var(--dim);cursor:pointer}
+#cc-panel .cc-fold-toggle:hover{background:rgba(255,255,255,.08);color:var(--text)}
+#cc-panel .cc-fold-toggle .cc-ico{width:13px;height:13px;transition:transform .15s}
+#cc-panel .cc-fold-toggle[aria-expanded="false"] .cc-ico{transform:rotate(-90deg)}
+#cc-panel .cc-label.cc-fold-head>span:first-of-type{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+#cc-panel .cc-label.cc-fold-head.cc-wrapl>span:first-of-type{white-space:normal}
+#cc-panel .cc-sec.cc-folded>.cc-label{margin-bottom:0}
+#cc-panel .cc-sec.cc-folded>:not(.cc-label){display:none!important}
+#cc-panel .cc-ugs.cc-folded>:not(.cc-ughd){display:none!important}
+#cc-panel .cc-ugauto-hd{justify-content:flex-start}
+#cc-panel .cc-ugauto-hd>b{flex:1;min-width:0}
+#cc-panel .cc-ugauto.cc-folded>:not(.cc-ugauto-hd):not(.cc-ugauto-msg){display:none!important}
+#cc-panel .cc-castauto-panel.cc-folded>:not(.cc-castauto-head){display:none!important}
 @media (prefers-reduced-motion:reduce){#cc-panel,#cc-panel *,#cc-toast{transition:none!important}}
 ` + PCG_EXTRA_CSS;
 
@@ -14102,6 +14116,8 @@
     document.addEventListener('click', pushClick, true);
     document.addEventListener('pointerdown', pushPointer, true);
     body.addEventListener('click', (e) => {
+      const fold = e.target.closest('[data-fold-key]');
+      if (fold) { e.preventDefault(); e.stopPropagation(); toggleFold(fold.dataset.foldKey); return; }
       const go = e.target.closest('[data-goto]');
       if (go) { if (go.dataset.goview) setDexView(go.dataset.goview); goTab(go.dataset.goto); return; }
       // The 自动 card: 重玩本章 picks the replay condition last used; the paused choice resumes; 关 is a real off
@@ -17952,7 +17968,66 @@ ${manual}
     const tpl = document.createElement('template');
     tpl.innerHTML = html;
     markPressed(tpl.content);
+    decorateFolds(tpl.content);
     patch(el, tpl.content);
+  }
+  let foldStateCache = null;
+  function foldState() {
+    if (foldStateCache) return foldStateCache;
+    const raw = store.get('foldedSections', {});
+    foldStateCache = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
+    return foldStateCache;
+  }
+  function toggleFold(key) {
+    if (!key) return;
+    const state = foldState();
+    if (state[key]) delete state[key]; else state[key] = true;
+    store.set('foldedSections', state);
+    render(true);
+  }
+  function decorateFolds(root) {
+    const state = foldState(), t = T();
+    const seen = new Map();
+    const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().replace(/[0-9]+/g, '#');
+    const keyOf = (base) => { const n = seen.get(base) || 0; seen.set(base, n + 1); return n ? `${base}#${n}` : base; };
+    const context = tab === 'dex' ? `dex:${dexView}` : tab === 'battle' ? `battle:${btView}` : tab === 'slots' ? `slots:${casinoView}` : tab;
+    const add = (card, head, base) => {
+      if (!card || !head || head.querySelector('.cc-fold-toggle')) return;
+      const key = keyOf(base), open = !state[key];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cc-fold-toggle';
+      btn.dataset.foldKey = key;
+      btn.setAttribute('aria-expanded', String(open));
+      btn.setAttribute('aria-label', open ? t.fold : t.unfold);
+      btn.title = open ? t.fold : t.unfold;
+      btn.innerHTML = ico('down');
+      head.insertBefore(btn, head.firstChild);
+      head.classList.add('cc-fold-head');
+      card.classList.add('cc-foldable');
+      card.classList.toggle('cc-folded', !open);
+    };
+    root.querySelectorAll('.cc-sec').forEach((card) => {
+      if (card.classList.contains('cc-empty')) return;
+      const head = card.firstElementChild;
+      if (!head || !head.classList.contains('cc-label') || head.querySelector('[data-drops-toggle], .cc-fold-toggle')) return;
+      const title = norm(head.querySelector('span')?.textContent || head.textContent);
+      add(card, head, `sec:${context}:${title}`);
+    });
+    root.querySelectorAll('.cc-ugs').forEach((card) => {
+      const head = card.querySelector(':scope > .cc-ughd');
+      if (!head) return;
+      const raw = head.querySelector('b')?.textContent || head.textContent;
+      add(card, head, `bay:${context}:${norm(raw.split('·')[0])}`);
+    });
+    root.querySelectorAll('.cc-ugauto').forEach((card) => {
+      const head = card.querySelector(':scope > .cc-ugauto-hd');
+      if (head) add(card, head, 'ugauto');
+    });
+    root.querySelectorAll('.cc-castauto-panel').forEach((card) => {
+      const head = card.querySelector(':scope > .cc-castauto-head');
+      if (head) add(card, head, 'castauto');
+    });
   }
   // A button lit by its class among others, or a target's, says so to a screen reader too, unless its page already does
   function markPressed(root) {

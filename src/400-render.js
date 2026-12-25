@@ -5,7 +5,66 @@
     const tpl = document.createElement('template');
     tpl.innerHTML = html;
     markPressed(tpl.content);
+    decorateFolds(tpl.content);
     patch(el, tpl.content);
+  }
+  let foldStateCache = null;
+  function foldState() {
+    if (foldStateCache) return foldStateCache;
+    const raw = store.get('foldedSections', {});
+    foldStateCache = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
+    return foldStateCache;
+  }
+  function toggleFold(key) {
+    if (!key) return;
+    const state = foldState();
+    if (state[key]) delete state[key]; else state[key] = true;
+    store.set('foldedSections', state);
+    render(true);
+  }
+  function decorateFolds(root) {
+    const state = foldState(), t = T();
+    const seen = new Map();
+    const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().replace(/[0-9]+/g, '#');
+    const keyOf = (base) => { const n = seen.get(base) || 0; seen.set(base, n + 1); return n ? `${base}#${n}` : base; };
+    const context = tab === 'dex' ? `dex:${dexView}` : tab === 'battle' ? `battle:${btView}` : tab === 'slots' ? `slots:${casinoView}` : tab;
+    const add = (card, head, base) => {
+      if (!card || !head || head.querySelector('.cc-fold-toggle')) return;
+      const key = keyOf(base), open = !state[key];
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cc-fold-toggle';
+      btn.dataset.foldKey = key;
+      btn.setAttribute('aria-expanded', String(open));
+      btn.setAttribute('aria-label', open ? t.fold : t.unfold);
+      btn.title = open ? t.fold : t.unfold;
+      btn.innerHTML = ico('down');
+      head.insertBefore(btn, head.firstChild);
+      head.classList.add('cc-fold-head');
+      card.classList.add('cc-foldable');
+      card.classList.toggle('cc-folded', !open);
+    };
+    root.querySelectorAll('.cc-sec').forEach((card) => {
+      if (card.classList.contains('cc-empty')) return;
+      const head = card.firstElementChild;
+      if (!head || !head.classList.contains('cc-label') || head.querySelector('[data-drops-toggle], .cc-fold-toggle')) return;
+      const title = norm(head.querySelector('span')?.textContent || head.textContent);
+      add(card, head, `sec:${context}:${title}`);
+    });
+    root.querySelectorAll('.cc-ugs').forEach((card) => {
+      const head = card.querySelector(':scope > .cc-ughd');
+      if (!head) return;
+      const raw = head.querySelector('b')?.textContent || head.textContent;
+      add(card, head, `bay:${context}:${norm(raw.split('·')[0])}`);
+    });
+    root.querySelectorAll('.cc-ugauto').forEach((card) => {
+      const head = card.querySelector(':scope > .cc-ugauto-hd');
+      if (head) add(card, head, 'ugauto');
+    });
+    root.querySelectorAll('.cc-castauto-panel').forEach((card) => {
+      const head = card.querySelector(':scope > .cc-castauto-head');
+      if (head) add(card, head, 'castauto');
+    });
   }
   // A button lit by its class among others, or a target's, says so to a screen reader too, unless its page already does
   function markPressed(root) {
