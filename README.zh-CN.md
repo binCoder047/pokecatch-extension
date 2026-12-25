@@ -6,9 +6,9 @@
 
 **在 [Poke'Catch](https://pokecatch-online.app/) 页面中提供图鉴、路闪、游戏城、地下、对战、培育与优化等功能的 Chrome / Edge 扩展。**
 
-[![下载 Pokémon v0.0.3](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Pok%C3%A9mon%20v0.0.3-f4c430?style=for-the-badge&logo=github&logoColor=f4c430&labelColor=1c2030)](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.3/Pokemon-v0.0.3.zip)
+[![下载 Pokémon v0.0.4](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Pok%C3%A9mon%20v0.0.4-f4c430?style=for-the-badge&logo=github&logoColor=f4c430&labelColor=1c2030)](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.4/Pokemon-v0.0.4.zip)
 
-[直接下载 v0.0.3 安装包](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.3/Pokemon-v0.0.3.zip) · [查看全部 Releases](https://github.com/binCoder047/pokecatch-extension/releases)
+[直接下载 v0.0.4 安装包](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.4/Pokemon-v0.0.4.zip) · [查看全部 Releases](https://github.com/binCoder047/pokecatch-extension/releases)
 
 </div>
 
@@ -17,9 +17,9 @@
 
 ## 安装
 
-1. 点击上方的 **[下载 Pokémon v0.0.3](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.3/Pokemon-v0.0.3.zip)**，得到 `Pokemon-v0.0.3.zip` 并解压。
+1. 点击上方的 **[下载 Pokémon v0.0.4](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.4/Pokemon-v0.0.4.zip)**，得到 `Pokemon-v0.0.4.zip` 并解压。
 2. Chrome / Edge 打开 `chrome://extensions`，开启右上角 **开发者模式**。
-3. 点击 **加载已解压的扩展程序**，选择解压后的 `Pokemon-v0.0.3` 文件夹。
+3. 点击 **加载已解压的扩展程序**，选择解压后的 `Pokemon-v0.0.4` 文件夹。
 4. 打开或刷新 [Poke'Catch](https://pokecatch-online.app/)，页面右侧会出现 Pokémon 竖牌按钮，点击即可打开面板。
 
 ## 更新

@@ -1,10 +1,11 @@
 {
-  "version": "0.0.3",
-  "tag": "v0.0.3",
-  "releasedAt": "2026-12-25T18:00:04Z",
-  "zipName": "Pokemon-v0.0.3.zip",
-  "zipUrl": "https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.3/Pokemon-v0.0.3.zip",
+  "version": "0.0.4",
+  "tag": "v0.0.4",
+  "releasedAt": "2026-12-25T18:20:00Z",
+  "zipName": "Pokemon-v0.0.4.zip",
+  "zipUrl": "https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.4/Pokemon-v0.0.4.zip",
   "changelog": [
+    "修复 0.0.3 中侧边按钮在未填写自定义名字时被整块隐藏，导致页面不显示插件入口的问题。",
     "主面板改为左侧侧边栏，各区块支持折叠并记住展开状态。",
     "对战页新增「一键日常」「一键扫荡」「模拟」「循环」管理；嵌入面板改为常驻后台轮询，切换页面不中断任务。",
     "自动离线支持限时换种子与等待上限配置；自动异色团体战优先使用模拟器最优阵容，失败时回退游戏一键优化。",

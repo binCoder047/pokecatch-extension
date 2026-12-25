@@ -17,7 +17,7 @@
 #cc-btn:hover{border-color:transparent;filter:drop-shadow(-5px 8px 10px #0009) brightness(1.06);transform:translateX(-2px)}
 #cc-btn>img{display:none}
 #cc-btn::before{content:attr(data-pcg-name);position:absolute;left:50%;top:15%;transform:translate(-50%,-50%);max-width:calc(100% - 12px);box-sizing:border-box;padding:1px 6px;border-radius:7px;background:rgba(10,12,18,.78);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);color:#fff4d2;font:800 var(--pcg-btn-name-size,13px)/1.25 system-ui,"Microsoft YaHei UI",sans-serif;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:2;text-align:center;text-shadow:0 1px 2px #000}
-#cc-btn[data-pcg-name=""],#cc-btn:not([data-pcg-name])::before{display:none}
+#cc-btn[data-pcg-name=""]::before,#cc-btn:not([data-pcg-name])::before{display:none}
 #cc-btn.cc-on{border-color:transparent;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008) brightness(1.05)}
 #cc-btn.cc-on::after{top:10px;right:12px}
 html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:center;border-radius:18px;overflow:hidden;border:2px solid #c8a63c;box-sizing:border-box;background-color:#12101a}
