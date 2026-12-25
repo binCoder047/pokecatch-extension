@@ -885,9 +885,10 @@
     }
     if(pcgEmbed){
       openModule(pcgMod || (pcgAllowed && pcgAllowed[0]) || 'filter');
-      if(pcgSub==='sweep'){
-        const title=byId('elite-title'); if(title) title.textContent='一键扫荡';
-        requestAnimationFrame(()=>{ const tab=document.querySelector('.elite-mode-tab[data-mode="sweep"]'); if(tab&&tab.getAttribute('aria-pressed')!=='true') tab.click(); });
+      if(pcgSub==='sweep'||pcgSub==='daily'){
+        const isDaily=pcgSub==='daily';
+        const title=byId('elite-title'); if(title) title.textContent=isDaily?'一键日常':'一键扫荡';
+        requestAnimationFrame(()=>{ const tab=document.querySelector(`.elite-mode-tab[data-mode="${pcgSub}"]`); if(tab&&tab.getAttribute('aria-pressed')!=='true') tab.click(); });
       }
     }
     else if(!moduleChanged&&modules.some(m=>m.key===data.megaOpenModule))openModule(data.megaOpenModule);

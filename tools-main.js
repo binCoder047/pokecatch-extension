@@ -413,7 +413,7 @@
       ugAheadBestTip: (f) => `未点「计算」时按从该出发层向下约 50 层估算到第 ${f} 层；点「计算」后按推荐队伍模拟到的层数准确列出全部掉落`,
       ugFossilOut: (n) => `探险中的队伍带回的 ${n} 只里就有`,
       btLegends: '传说', btElite: '精英·传说', btLeague: '精英·联盟', btGyms: '接下来要打的', btMega: '超级团体战',
-      btTabs: { raid: '活动', zone: '传说', elite: '精英', mega: '超级', league: '联盟', gym: '开荒', sweep: '扫荡' },
+      btTabs: { raid: '活动', zone: '传说', elite: '精英', mega: '超级', league: '联盟', gym: '开荒', sweep: '扫荡', daily: '日常' },
       btCalc: '计算', btRecalc: '重新计算', btStop: '停止', btApply: '应用', btNow: '当前', btBest: '最佳',
       btWorking: (p) => `模拟中 ${p}%`, btWon: (w, n) => `${n} 场赢 ${w} 场`, btWonSecs: (w, n, s) => `${n} 场赢 ${w} 场，赢一场约 ${s} 秒`,
       btSecs: (s) => `约 ${s < 60 ? `${s} 秒` : s % 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s / 60} 分钟`}`, btTurns: (n) => `约 ${n} 回合`,
@@ -549,7 +549,7 @@
         ugIncome: '按今天的出发编号与计算结果统计收益：预计今日总收益＝今日已领取（记录里的已完成趟次，全部掉落按编号固定序列还原）＋探险中或已回来待领取的队伍（掉落已由编号定好）＋计算结果里今天剩余计划趟次的预计掉落；今日已获取＝今日已领取趟次的实际掉落。点击「计算」后，计划剩余部分按计算结果准确统计。',
         ugFossil: '复活的化石是不是异色，由存档里的化石计数事先定好，所以能算出往后第几只是异色。',
         ugGeode: '晶洞开出哪颗宝石，由存档里这一档已开的数量事先定好，所以能列出接下来每一颗。宝石从你拥有的宝可梦的属性里抽，抓到新属性后可能会变。金框比晶洞高一档，蓝框还会掉超级进化石，绿框是手上的晶洞现在开就会得到的。',
-        ugPlan: '用照搬游戏代码的多核模拟（Web Worker 池并行，不存档）按蛛的「十次排班」排出今天最多十趟的派遣：每趟派哪个栏位、哪条矿道、哪支队伍、从第几层出发，并按实际时间排好先派后派、归来领取的顺序。\n幽暗/远古矿道采用「自动判断」：能打穿这一趟的至尊（或半数以上传说）就照常派，收益太低就自动跳过并在这里提示，把队伍留给普通矿道。\n计分按每次出发能带回的全部掉落（各档晶洞、金币、碎片、道具、化石、石板）和层数统一算分；计分权重可在上方「评分配置」中修改、保存自定义或切换预设，界面显示、透视剪枝和排班共用同一套权重；同等收益下优先选总战力更省、耗时更短的队伍。\n每趟都会显示队伍图标、矿道图标、预计到达层数与带回的掉落；轮到这一趟时点「一键应用」写入队伍和起始层（不会派出）。领取归来的队伍后，如果矿道重抽了，点「核验本趟」按实际矿道重排剩余趟次。',
+        ugPlan: '用照搬游戏代码的多核模拟（Web Worker 池并行，不存档）按「十次排班」排出今天最多十趟的派遣：每趟派哪个栏位、哪条矿道、哪支队伍、从第几层出发，并按实际时间排好先派后派、归来领取的顺序。\n幽暗/远古矿道采用「自动判断」：能打穿这一趟的至尊（或半数以上传说）就照常派，收益太低就自动跳过并在这里提示，把队伍留给普通矿道。\n计分按每次出发能带回的全部掉落（各档晶洞、金币、碎片、道具、化石、石板）和层数统一算分；计分权重可在上方「评分配置」中修改、保存自定义或切换预设，界面显示、透视剪枝和排班共用同一套权重；同等收益下优先选总战力更省、耗时更短的队伍。\n每趟都会显示队伍图标、矿道图标、预计到达层数与带回的掉落；轮到这一趟时点「一键应用」写入队伍和起始层（不会派出）。领取归来的队伍后，如果矿道重抽了，点「核验本趟」按实际矿道重排剩余趟次。',
         battle: '「计算」在存档副本上模拟这场对战，找出 PC 里胜率最高的队伍；队伍里有向好友借的宝可梦，也算在内。团体战还会从好友能借给你的宝可梦里挑最多 4 只，空位由训练家补上；借来的一开打，当天就不能再借。「应用」像在游戏里选队一样换上它，道馆和游荡神兽换的是主队伍，点「还原原来的队伍」就换回来。胜率旁边是模拟的局数和赢的局数，下面是赢一场的用时（按现在的游戏速度；团体战是打倒首领的回合数），胜率一样时选赢得更快的；写着「差不多」的，不比现在的队伍明显更好。天气和昼夜会影响伤害，卡片上写着胜率按哪种算，变了会提示重新计算。传说区域的天气跟着你进去时所在的章节走；没进去时，按点「计算」那一刻所在的章节算。传说超级团体战在游戏预告下一场后就会列出，按开放时计算；卡片上可以点选要算的阶（捕获、精英 I 到 V、✦），打过的带 ✓。还没抓到的游荡神兽也列在「传说」里：在它现在所在的章节、它带来的天气下，队伍满血时遇到它来算，路上的对战不算在内。传说区域、章节的超级团体战和阿尔宙斯的捕获战要反复打：首领的血量不随上场的数量变，每只宝可梦都要轮流出手，弱的那只只会拖慢，所以推荐的队伍可能不满 6 只。传说区域、游荡神兽、精英和超级团体战还会试禁用招式（只留能让对手中毒、灼伤或麻痹的招式），明显更好、另测 120 场仍然更好才列出，胜率按那 120 场算。「应用禁用」换上队伍并设一次禁用，和在招式界面手动设一样；之后它们在所有对战里都不用这些招式，工具不会再自动改动，「还原禁用」改回原来的设置（之后手动改过的不动）。对战塔会试让等阶 II 及以下的宝可梦攻击招式只用能让对手中毒或灼伤的，同样的局数平均高 1 层以上才列出；对战塔每一局按开始时的禁用打到底，所以新的一局开始前「应用禁用」，开始后就可以「还原禁用」。追捕队列换队时不设禁用。',
       },
     },
@@ -860,7 +860,7 @@
       ugAheadBestTip: (f) => `Without the plan worked out, estimates down to about 50 floors below the start (floor ${f}); run the plan for the exact floor from the recommended team and the full loot`,
       ugFossilOut: (n) => `among the ${n} the expeditions out bring back`,
       btLegends: 'Legends', btElite: 'Elite legends', btLeague: 'Elite leagues', btGyms: 'Next to beat', btMega: 'Mega Raids',
-      btTabs: { raid: 'Events', zone: 'Legends', elite: 'Elite', mega: 'Mega', league: 'Leagues', gym: 'Gyms', sweep: 'Sweep' },
+      btTabs: { raid: 'Events', zone: 'Legends', elite: 'Elite', mega: 'Mega', league: 'Leagues', gym: 'Gyms', sweep: 'Sweep', daily: 'Daily' },
       btCalc: 'Work it out', btRecalc: 'Again', btStop: 'Stop', btApply: 'Apply', btNow: 'Current', btBest: 'Best',
       btWorking: (p) => `Playing it out ${p}%`, btWon: (w, n) => `Won ${w} of ${n}`, btWonSecs: (w, n, s) => `Won ${w} of ${n}; a win takes about ${s} s`,
       btSecs: (s) => `~${s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`}`, btTurns: (n) => `~${n} turns`,
@@ -993,7 +993,7 @@
         ugIncome: 'Today’s income from the run numbers and the worked-out plan: expected total today = collected runs today (loot rebuilt from the fixed sequence of each number) + teams out or back and not yet collected (their loot is fixed by their numbers) + the remaining planned runs from the calculation; obtained today = the actual loot of the runs collected today.',
         ugFossil: 'Whether a revived fossil is shiny is fixed in advance by the fossil count in your save, so the next shiny is known.',
         ugGeode: 'Which gem a geode gives is fixed in advance by how many of that kind you have opened, so each one to come is listed. Gems are drawn from the types of the Pokémon you own, so a new type caught can change them. Gold: a tier above its geode; blue: a Mega Stone too; green: what the geodes you hold give now.',
-        ugPlan: 'Uses a multi-core port of the game’s own simulation (a Web Worker pool, nothing saved) to build 蛛’s ten-run schedule for the rest of today: which bay, tunnel, team and start floor for each of up to ten trips, in the order they leave and come back.\nDark/Ancient tunnels are judged automatically: a trip is included when the team can reach its Supreme geodes (or at least half its Legendary ones), and skipped with a note here when the haul is too low, leaving the team for an ordinary tunnel.\nEvery trip is scored with one consistent scoring config across all loot (geodes, money, shards, items, fossils and plates) and floors — edit the weights or pick a preset in Scoring weights above; the UI, xray pruning and schedule all share the same weights, and ties prefer the cheaper team and the shorter run.\nEach trip shows its team sprites, tunnel icon, expected floors and loot; when a trip is due, Apply puts its team and start floor in the bay (it does not send them). After collecting a returning team, verify the trip if a tunnel was redrawn to reschedule the rest.',
+        ugPlan: 'Uses a multi-core port of the game’s own simulation (a Web Worker pool, nothing saved) to build the ten-run schedule for the rest of today: which bay, tunnel, team and start floor for each of up to ten trips, in the order they leave and come back.\nDark/Ancient tunnels are judged automatically: a trip is included when the team can reach its Supreme geodes (or at least half its Legendary ones), and skipped with a note here when the haul is too low, leaving the team for an ordinary tunnel.\nEvery trip is scored with one consistent scoring config across all loot (geodes, money, shards, items, fossils and plates) and floors — edit the weights or pick a preset in Scoring weights above; the UI, xray pruning and schedule all share the same weights, and ties prefer the cheaper team and the shorter run.\nEach trip shows its team sprites, tunnel icon, expected floors and loot; when a trip is due, Apply puts its team and start floor in the bay (it does not send them). After collecting a returning team, verify the trip if a tunnel was redrawn to reschedule the rest.',
         battle: 'Work it out simulates the fight on a copy of your save and finds the best team in your PC, with a friend’s Pokémon the team has borrowed. For a raid it also picks up to 4 of those your friends can lend, trainers taking the places left; once the raid starts, the borrowed are used up for the day. Apply puts it in as the game’s team picker does; for a gym or a roaming legendary, as your main team, and Put team back undoes that. Beside each chance are the runs won and played; under it, the time a win takes (at the game speed set; for a raid, the turns to bring the boss down). Of teams winning as often the faster is picked; About the same marks one not clearly better than the team you have. Weather and night change some damage: a card says which its chance was worked out for, and when that has changed. A legend’s zone has the weather of the chapter you go in from; until you are in it, it is worked out for the chapter you are in as you press the button. The Legendary Mega Raid is listed once the game names the next one, worked out as when it opens; its card picks the step to work out (Capture, Elite I to V, ✦), those beaten ticked. The roaming legendaries still free are under Legends too: each met by a team at full health in the chapter it is in, in the weather it brings, the fights on the way there left out. Legend zones, the chapters’ Mega Raids and Arceus’s capture fight are played again and again: the boss has the same health however many come and each Pokémon takes its turn, so a much weaker one only slows the win, and the best team may be short of six. For legend zones, roaming legendaries, Elite and Mega Raids it also tries banning moves (keeping only those that can poison, burn or paralyse the foe) and lists the bans when they clearly help and still do on 120 other runs, with the chances on those runs. Apply bans puts the team in and sets the bans once, as the game’s moves screen does; from then on those Pokémon leave the moves out of every fight, and the panel never changes them on its own. Put back gives them the bans they had (unless you changed them since). For the Battle Tower it tries cutting the damaging moves of Pokémon of rank II or below to those that can poison or burn, listed when the same runs go a floor higher on average; a Tower run keeps the bans its Pokémon held as it started, to its end, so Apply bans before a run starts, and once it has you can Put back. The hunt queue puts teams in without bans.',
       },
     },
@@ -8737,7 +8737,7 @@
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
   // version (the daily modes' or the Tower's own) to the Events one (kept as 'raid').
-  const BT_VIEWS = ['raid', 'zone', 'elite', 'mega', 'league', 'gym', 'sweep'];
+  const BT_VIEWS = ['raid', 'zone', 'elite', 'mega', 'league', 'gym', 'sweep', 'daily'];
   let btView = oneOf(store.get('btView', 'raid'), BT_VIEWS, 'raid'), btReg = String(store.get('btReg', '') || '');
   // Fought as the game fights a legend zone: legend zones, Elite tiers, the week's Legendary Mega Raid (tier by tier, as
   // an Elite area), the Mega Raids of the chapters and Arceus's capture fight (the game's legend zone of it, wbz); the
@@ -17600,14 +17600,14 @@ ${manual}
   // Today's draw heads the Events tab, there with it alone before the game has drawn.
   function battleHTML() {
     const t = T(), fights = btFights(), kindOf = (f) => (btHub(f) ? 'raid' : f.kind === 'mch' ? 'mega' : f.kind === 'roam' ? 'zone' : f.kind);
-    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
+    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
     const lone = mainLone(fights), was = lone ? `<div class="cc-bt"><div class="cc-btg">${btBackRow(lone.team, btBackHTML(''))}</div></div>` : '';
     const autoPanel = castAutoPanelHTML();
     if (!views.length) return `${autoPanel}${was && `<div class="cc-sec">${was}</div>`}<div class="cc-sec cc-empty">${t.btNone}</div>`;
     const view = views.includes(btView) ? btView : views[0], job = btJob ? fights.find((f) => f.key === btJob.key) : null;
-    if (view === 'sweep') {
+    if (view === 'sweep' || view === 'daily') {
       const seg = `<div class="cc-seg cc-wide cc-turns cc-views" role="group">${views.map((v) => `<button type="button" data-bt-view="${v}"${v === view ? ' class="cc-sel"' : ''}>${t.btTabs[v]}</button>`).join('')}</div>`;
-      return `${autoPanel}<div class="cc-btviews">${seg}${helpBtn('battle')}</div>${pcgEmbedHTML('elite', { sub: 'sweep', fill: true, height: '560px', title: '一键扫荡' })}`;
+      return `${autoPanel}<div class="cc-btviews">${seg}${helpBtn('battle')}</div>${pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' })}`;
     }
     const seg = (cls, attr, items, sel) => `<div class="cc-seg cc-wide cc-turns${cls}" role="group">${items.map(([k, label, busy]) => `<button type="button" ${attr}="${esc(k)}"${k === sel ? ' class="cc-sel"' : ''}${busy ? ' data-busy' : ''}>${label}</button>`).join('')}</div>`;
     let list = fights.filter((f) => kindOf(f) === view), regs = '';

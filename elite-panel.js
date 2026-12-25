@@ -68,14 +68,14 @@
     const dailyTasksKey='spiderDailyTasks';
     const dailyOrderKey='spiderDailyOrder';
     const simBoxKey='spiderSimBoxV1';
-    const isFloating=new URLSearchParams(location.search).has('floating');
     const excluded=new Set();
     const sweepSelectedLegends=new Set();
     const sweepSelectedLeagues=new Set();
     const dailyTasks=new Set(['candy','raid']);
     let dailyOrder=['candy','raid'];
-    const forceSweep=new URLSearchParams(location.search).get('sub')==='sweep';
-  let activeMode=forceSweep?'sweep':'legend_elite';
+    const forceSub=new URLSearchParams(location.search).get('sub')||'';
+    const forcedMode=forceSub==='sweep'?'sweep':forceSub==='daily'?'daily':'';
+  let activeMode=forcedMode||'legend_elite';
     let catalog=null;
     let cleared={elite:{},league:{},shinyCaught:{},openElite:{},openChroma:{},chromaStage:{},normalState:{},isRoam:{},openLeague:{}};
     let pendingApply=null;
@@ -147,7 +147,7 @@
       if(sweepCatchShiny)sweepCatchShiny.checked=!!data[sweepCatchShinyKey];
       if(autoBanToggle)autoBanToggle.checked=!!data[autoBanKey];
       if(skipGemToggle)skipGemToggle.checked=!!data[skipGemKey];
-      if(!forceSweep&&typeof data[activeModeKey]==='string'&&modeTabs.some(t=>t.dataset.mode===data[activeModeKey])){
+      if(!forcedMode&&typeof data[activeModeKey]==='string'&&modeTabs.some(t=>t.dataset.mode===data[activeModeKey])){
         activeMode=data[activeModeKey];
       }
       if([50,75,90].includes(Number(data[sweepRateKey]))){
@@ -293,9 +293,7 @@
         ?'已开启捕捉异色：扫荡完精英 1–6 阶后，将继续重复捕捉该神兽异色精灵直到捕获'
         :'关闭捕捉异色：仅扫荡精英 1–5 阶与第 6 阶闪光挑战，不继续抓异色精灵');
       const base=parts.join('；')+'。';
-      sweepShinyHint.textContent=isFloating
-        ?base+'（收起悬浮窗后后台持续运行）'
-        :base+'（请用网页「蛛」悬浮窗开启，收起后后台不中断）';
+      sweepShinyHint.textContent=base+'（扫荡过程中请保持 Pokémon 面板和游戏页打开）';
       sweepShinyHint.classList.toggle('is-on',shinyOn||normalOn);
     }
 

@@ -71,5 +71,6 @@ body.pcg-sub-slots .casino-tabs{display:none!important}
 body.pcg-embed .module-header{padding:5px 8px;margin-bottom:4px}
 body.pcg-embed .module-header h2{font-size:14px}
 
-body.pcg-sub-sweep .elite-mode-tabs, body.pcg-sub-sweep .elite-intro { display:none!important; }
-body.pcg-sub-sweep .elite-form { gap:6px; }
+body.pcg-sub-sweep .elite-mode-tabs, body.pcg-sub-sweep .elite-intro,
+body.pcg-sub-daily .elite-mode-tabs, body.pcg-sub-daily .elite-intro { display:none!important; }
+body.pcg-sub-sweep .elite-form, body.pcg-sub-daily .elite-form { gap:6px; }
