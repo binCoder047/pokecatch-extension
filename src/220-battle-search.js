@@ -29,7 +29,7 @@
     let slice = Date.now();
     for (const m of box || [...G.allMons(), ...btAwayMons(), ...btLent(f)]) {
       if (job.stop) throw new Error('stopped');
-      if (!m || uids.has(m.uid) || !btCan(f, m)) continue;
+      if (!m || uids.has(m.uid) || !btCan(f, m) || (!btIgnoreMining && away.has(m.uid))) continue;
       uids.add(m.uid);
       const p = btParts(btAtTier(f, m), foes);
       out.push({ mon: m, out: away.has(m.uid), value: +p.value || 0, dot: +p.dot || 0, para: +p.para || 0, legend: !!G.isLegend(m.id) });
@@ -126,8 +126,7 @@
     const clock = when ?? G.now(), { mons, play, score } = use.play || btPlayer(f, job, base, null, clock);
     const cost = use.cost || null, costOf = (team) => (cost ? team.reduce((s, u) => s + (cost.get(u) || 0), 0) : 0);
     // With home, only those in the box now: a team to put in at once (the queue's for a legend zone, zoneTeamTick)
-    // 糖果工厂同样只从可立即上场的宝可梦里选，避免算出含地下探险成员的队伍却无法应用
-    const pool = (await btPool(f, btFoes(f), job, box || (f.kind === 'candy' ? NS.Game.allMons() : null), cost)).filter((p) => !(use.home && p.out)), size = Math.min(btSize(f), pool.length);
+    const pool = (await btPool(f, btFoes(f), job, box, cost)).filter((p) => !(use.home && p.out)), size = Math.min(btSize(f), pool.length);
     const now = btTeamNow(f).filter((u) => mons.has(u)), held = btHeld(f).filter((u) => mons.has(u));
     if (!size) return { none: true, at: Date.now() };
     // Filled up to a full team with the strongest that fit the rules, the given ones first while they fit; with home,
@@ -238,7 +237,7 @@
     // in the box only). For any plain one in the team: the one in place too, which the pool leaves out once a shiny one
     // of its kind is as strong (btPool), and one the game tells apart from its shiny ones (beingOf: a kind each)
     const foes = btFoes(f), outs = new Set(btAwayMons().map((m) => m?.uid)), worth = new Map();
-    const shinies = (box || [...G.allMons(), ...btAwayMons()]).filter((m) => m?.shiny && mons.has(m.uid) && btCan(f, m));
+    const shinies = (box || [...G.allMons(), ...(btIgnoreMining ? btAwayMons() : [])]).filter((m) => m?.shiny && mons.has(m.uid) && btCan(f, m));
     const copyOf = (u, team) => {
       const m = mons.get(u);
       let pick = null;

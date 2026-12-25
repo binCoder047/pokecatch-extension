@@ -415,6 +415,7 @@
       ugAheadBestTip: (f) => `未点「计算」时按从该出发层向下约 50 层估算到第 ${f} 层；点「计算」后按推荐队伍模拟到的层数准确列出全部掉落`,
       ugFossilOut: (n) => `探险中的队伍带回的 ${n} 只里就有`,
       btLegends: '传说', btElite: '精英·传说', btLeague: '精英·联盟', btGyms: '接下来要打的', btMega: '超级团体战',
+      btIgnoreMining: '忽略挖矿', btIgnoreMiningTip: '开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算',
       btTabs: { raid: '活动', zone: '传说', elite: '精英', mega: '超级', league: '联盟', gym: '开荒', sweep: '扫荡', daily: '日常', sim: '模拟', loop: '循环' },
       btCalc: '计算', btRecalc: '重新计算', btStop: '停止', btApply: '应用', btNow: '当前', btBest: '最佳',
       btWorking: (p) => `模拟中 ${p}%`, btWon: (w, n) => `${n} 场赢 ${w} 场`, btWonSecs: (w, n, s) => `${n} 场赢 ${w} 场，赢一场约 ${s} 秒`,
@@ -864,6 +865,7 @@
       ugAheadBestTip: (f) => `Without the plan worked out, estimates down to about 50 floors below the start (floor ${f}); run the plan for the exact floor from the recommended team and the full loot`,
       ugFossilOut: (n) => `among the ${n} the expeditions out bring back`,
       btLegends: 'Legends', btElite: 'Elite legends', btLeague: 'Elite leagues', btGyms: 'Next to beat', btMega: 'Mega Raids',
+      btIgnoreMining: 'Ignore mining', btIgnoreMiningTip: 'Include Pokémon currently out mining in the Underground in battle simulations',
       btTabs: { raid: 'Events', zone: 'Legends', elite: 'Elite', mega: 'Mega', league: 'Leagues', gym: 'Gyms', sweep: 'Sweep', daily: 'Daily', sim: 'Sim', loop: 'Loop' },
       btCalc: 'Work it out', btRecalc: 'Again', btStop: 'Stop', btApply: 'Apply', btNow: 'Current', btBest: 'Best',
       btWorking: (p) => `Playing it out ${p}%`, btWon: (w, n) => `Won ${w} of ${n}`, btWonSecs: (w, n, s) => `Won ${w} of ${n}; a win takes about ${s} s`,
@@ -8742,6 +8744,14 @@
   // The step picked on a Legendary Mega Raid's card, by its zone, for the page's life: its fight is worked out at that
   // step, else at the one the game has it at
   const btMegaPick = {}, btElitePick = {};
+  let btIgnoreMining = store.get('btIgnoreMining', false) === true;
+  function btToggleIgnoreMining() {
+    if (btJob || btAll) return;
+    btIgnoreMining = !btIgnoreMining;
+    store.set('btIgnoreMining', btIgnoreMining);
+    btRes = {};
+    render(true);
+  }
   // The tab picked on the Battles page: a kind of fight (the game's Event page as one: Arceus, the raids, the daily
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
@@ -9450,7 +9460,7 @@
     let slice = Date.now();
     for (const m of box || [...G.allMons(), ...btAwayMons(), ...btLent(f)]) {
       if (job.stop) throw new Error('stopped');
-      if (!m || uids.has(m.uid) || !btCan(f, m)) continue;
+      if (!m || uids.has(m.uid) || !btCan(f, m) || (!btIgnoreMining && away.has(m.uid))) continue;
       uids.add(m.uid);
       const p = btParts(btAtTier(f, m), foes);
       out.push({ mon: m, out: away.has(m.uid), value: +p.value || 0, dot: +p.dot || 0, para: +p.para || 0, legend: !!G.isLegend(m.id) });
@@ -9547,8 +9557,7 @@
     const clock = when ?? G.now(), { mons, play, score } = use.play || btPlayer(f, job, base, null, clock);
     const cost = use.cost || null, costOf = (team) => (cost ? team.reduce((s, u) => s + (cost.get(u) || 0), 0) : 0);
     // With home, only those in the box now: a team to put in at once (the queue's for a legend zone, zoneTeamTick)
-    // 糖果工厂同样只从可立即上场的宝可梦里选，避免算出含地下探险成员的队伍却无法应用
-    const pool = (await btPool(f, btFoes(f), job, box || (f.kind === 'candy' ? NS.Game.allMons() : null), cost)).filter((p) => !(use.home && p.out)), size = Math.min(btSize(f), pool.length);
+    const pool = (await btPool(f, btFoes(f), job, box, cost)).filter((p) => !(use.home && p.out)), size = Math.min(btSize(f), pool.length);
     const now = btTeamNow(f).filter((u) => mons.has(u)), held = btHeld(f).filter((u) => mons.has(u));
     if (!size) return { none: true, at: Date.now() };
     // Filled up to a full team with the strongest that fit the rules, the given ones first while they fit; with home,
@@ -9659,7 +9668,7 @@
     // in the box only). For any plain one in the team: the one in place too, which the pool leaves out once a shiny one
     // of its kind is as strong (btPool), and one the game tells apart from its shiny ones (beingOf: a kind each)
     const foes = btFoes(f), outs = new Set(btAwayMons().map((m) => m?.uid)), worth = new Map();
-    const shinies = (box || [...G.allMons(), ...btAwayMons()]).filter((m) => m?.shiny && mons.has(m.uid) && btCan(f, m));
+    const shinies = (box || [...G.allMons(), ...(btIgnoreMining ? btAwayMons() : [])]).filter((m) => m?.shiny && mons.has(m.uid) && btCan(f, m));
     const copyOf = (u, team) => {
       const m = mons.get(u);
       let pick = null;
@@ -11262,8 +11271,7 @@
   // game's team rules let in beside the rest (btFits: no pair it keeps apart, as Reshiram and White Kyurem), and the
   // places swap, as the order sets when each strikes and the attack's dice.
   async function btBlocSearch(f, job) {
-    // 只从当前可立即上场的仓库宝可梦（不含地下探险中的）里选队，保证算出来的最佳队伍能直接应用
-    const BB = NS.BlocBoss, pool = await btPool(f, btFoes(f), job, NS.Game.allMons()), size = Math.min(btSize(f), pool.length), now = btTeamNow(f);
+    const BB = NS.BlocBoss, pool = await btPool(f, btFoes(f), job), size = Math.min(btSize(f), pool.length), now = btTeamNow(f);
     if (!size) return { none: true, at: Date.now() };
     const done = new Map();
     let slice = Date.now();
@@ -11513,7 +11521,7 @@
   // or with one that attacked today in it.
   async function btWbSearch(f) {
     const G = NS.Game, WB = NS.WorldBoss, C = NS.CONFIG.WORLDBOSS, S = G.S, boost = f.st.boost || 1, used = new Set(f.used);
-    const box = (S.mons || []).filter((m) => m && !used.has(m.uid)), pw = new Map(box.map((m) => [m.uid, +WB.power(m) || 0]));
+    const box = [...new Map([...(S.mons || []), ...(btIgnoreMining ? btAwayMons() : [])].filter((m) => m && !used.has(m.uid)).map((m) => [m.uid, m])).values()], pw = new Map(box.map((m) => [m.uid, +WB.power(m) || 0]));
     const sorted = [...box].sort((a, b) => pw.get(b.uid) - pw.get(a.uid));
     const dmg = (t) => (t.length ? WB.plan(t, boost, 0.5).dmg : 0), sum = (ts) => ts.reduce((s, t) => s + dmg(t), 0);
     const ok = (t) => t.every((m, i) => t.slice(0, i).every((x) => G.beingOf(x) !== G.beingOf(m) && !G.teamApart(m, x)));
@@ -13370,6 +13378,7 @@
 #cc-panel .cc-btbar>.cc-radd{flex:none}
 #cc-panel .cc-btviews{display:flex;align-items:center;gap:8px;min-width:0}
 #cc-panel .cc-btviews>.cc-seg{flex:1;min-width:0}
+#cc-panel .cc-btviews>.cc-ptog{flex:none;height:26px;padding:0 8px;font-size:11px}
 #cc-panel .cc-btviews>.cc-help{margin:0}
 #cc-panel .cc-bttr{width:auto;height:18px;margin:-3px 0;vertical-align:middle;image-rendering:pixelated}
 #cc-panel .cc-bttype .type{display:inline-block;min-width:0;margin:0;vertical-align:1px;line-height:15px}
@@ -14265,6 +14274,7 @@
       if (btm) { const [id, step] = btm.dataset.btMstep.split(':').map(Number); btMegaPick[id] = step; render(true); return; }
       const bte = e.target.closest('[data-bt-etier]');
       if (bte) { const [id, tier] = bte.dataset.btEtier.split(':').map(Number); btElitePick[id] = tier; render(true); return; }
+      if (e.target.closest('[data-bt-mining]')) { btToggleIgnoreMining(); return; }
       const casino = e.target.closest('[data-casino]');
       if (casino) { casinoView = oneOf(casino.dataset.casino, ['slots', 'spin', 'pachi', 'push'], 'slots'); store.set('casinoView', casinoView); render(true); return; }
       if (e.target.closest('[data-push-qty]')) { cyclePushQty(); render(true); return; }
@@ -17786,7 +17796,8 @@ ${manual}
     }
     // The kind of fight is the one gold choice, "?" beside it; the regions under it are quieter. Work out all shares the
     // card's first row: the regions', else the least share of wins', else the title's
-    const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${helpBtn('battle')}</div>` : '';
+    const miningToggle = `<button type="button" class="cc-ptog cc-mining-toggle${btIgnoreMining ? ' cc-on' : ''}" data-bt-mining aria-pressed="${btIgnoreMining}"${btJob || btAll ? ' disabled' : ''} title="${esc(t.btIgnoreMiningTip)}">${esc(t.btIgnoreMining)}</button>`;
+    const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${miningToggle}${helpBtn('battle')}</div>` : '';
     const title = { raid: t.btRaids, zone: t.btLegends, elite: t.btElite, mega: t.btMega, league: t.btLeague, gym: t.btGyms }[view];
     // Work out all: the fights of this tab that can be worked out, in the list's order; while it runs, the one at and Stop
     const keys = list.filter((f) => !btOff(f)).map((f) => f.key);

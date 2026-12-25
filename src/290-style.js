@@ -487,6 +487,7 @@
 #cc-panel .cc-btbar>.cc-radd{flex:none}
 #cc-panel .cc-btviews{display:flex;align-items:center;gap:8px;min-width:0}
 #cc-panel .cc-btviews>.cc-seg{flex:1;min-width:0}
+#cc-panel .cc-btviews>.cc-ptog{flex:none;height:26px;padding:0 8px;font-size:11px}
 #cc-panel .cc-btviews>.cc-help{margin:0}
 #cc-panel .cc-bttr{width:auto;height:18px;margin:-3px 0;vertical-align:middle;image-rendering:pixelated}
 #cc-panel .cc-bttype .type{display:inline-block;min-width:0;margin:0;vertical-align:1px;line-height:15px}

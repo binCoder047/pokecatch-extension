@@ -4,8 +4,7 @@
   // game's team rules let in beside the rest (btFits: no pair it keeps apart, as Reshiram and White Kyurem), and the
   // places swap, as the order sets when each strikes and the attack's dice.
   async function btBlocSearch(f, job) {
-    // 只从当前可立即上场的仓库宝可梦（不含地下探险中的）里选队，保证算出来的最佳队伍能直接应用
-    const BB = NS.BlocBoss, pool = await btPool(f, btFoes(f), job, NS.Game.allMons()), size = Math.min(btSize(f), pool.length), now = btTeamNow(f);
+    const BB = NS.BlocBoss, pool = await btPool(f, btFoes(f), job), size = Math.min(btSize(f), pool.length), now = btTeamNow(f);
     if (!size) return { none: true, at: Date.now() };
     const done = new Map();
     let slice = Date.now();
@@ -255,7 +254,7 @@
   // or with one that attacked today in it.
   async function btWbSearch(f) {
     const G = NS.Game, WB = NS.WorldBoss, C = NS.CONFIG.WORLDBOSS, S = G.S, boost = f.st.boost || 1, used = new Set(f.used);
-    const box = (S.mons || []).filter((m) => m && !used.has(m.uid)), pw = new Map(box.map((m) => [m.uid, +WB.power(m) || 0]));
+    const box = [...new Map([...(S.mons || []), ...(btIgnoreMining ? btAwayMons() : [])].filter((m) => m && !used.has(m.uid)).map((m) => [m.uid, m])).values()], pw = new Map(box.map((m) => [m.uid, +WB.power(m) || 0]));
     const sorted = [...box].sort((a, b) => pw.get(b.uid) - pw.get(a.uid));
     const dmg = (t) => (t.length ? WB.plan(t, boost, 0.5).dmg : 0), sum = (ts) => ts.reduce((s, t) => s + dmg(t), 0);
     const ok = (t) => t.every((m, i) => t.slice(0, i).every((x) => G.beingOf(x) !== G.beingOf(m) && !G.teamApart(m, x)));

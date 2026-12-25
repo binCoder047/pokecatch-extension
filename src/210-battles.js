@@ -46,6 +46,14 @@
   // The step picked on a Legendary Mega Raid's card, by its zone, for the page's life: its fight is worked out at that
   // step, else at the one the game has it at
   const btMegaPick = {}, btElitePick = {};
+  let btIgnoreMining = store.get('btIgnoreMining', false) === true;
+  function btToggleIgnoreMining() {
+    if (btJob || btAll) return;
+    btIgnoreMining = !btIgnoreMining;
+    store.set('btIgnoreMining', btIgnoreMining);
+    btRes = {};
+    render(true);
+  }
   // The tab picked on the Battles page: a kind of fight (the game's Event page as one: Arceus, the raids, the daily
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier

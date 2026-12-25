@@ -429,7 +429,8 @@
     }
     // The kind of fight is the one gold choice, "?" beside it; the regions under it are quieter. Work out all shares the
     // card's first row: the regions', else the least share of wins', else the title's
-    const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${helpBtn('battle')}</div>` : '';
+    const miningToggle = `<button type="button" class="cc-ptog cc-mining-toggle${btIgnoreMining ? ' cc-on' : ''}" data-bt-mining aria-pressed="${btIgnoreMining}"${btJob || btAll ? ' disabled' : ''} title="${esc(t.btIgnoreMiningTip)}">${esc(t.btIgnoreMining)}</button>`;
+    const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${miningToggle}${helpBtn('battle')}</div>` : '';
     const title = { raid: t.btRaids, zone: t.btLegends, elite: t.btElite, mega: t.btMega, league: t.btLeague, gym: t.btGyms }[view];
     // Work out all: the fights of this tab that can be worked out, in the list's order; while it runs, the one at and Stop
     const keys = list.filter((f) => !btOff(f)).map((f) => f.key);
