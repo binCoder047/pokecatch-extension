@@ -41,8 +41,8 @@
   const defaultLang = /^zh/.test(gameLang || navigator.language) ? 'zh' : 'en';
   let lang = oneOf(store.get('lang', defaultLang), ['zh', 'en'], defaultLang);
   // Up to v4.3 roaming legendaries and eggs had tabs of their own; they live under the hunt and shiny tabs now
-  const savedTab = store.get('tab', 'chapter');
-  let tab = oneOf({ roam: 'chapter', queue: 'chapter', eggs: 'shiny' }[savedTab] || savedTab, ['chapter', 'dex', 'shiny', 'slots', 'mine', 'battle', 'cultivate', 'optimize'], 'chapter');
+  const savedTab = store.get('tab', 'dex');
+  let tab = oneOf({ roam: 'dex', queue: 'dex', chapter: 'dex', eggs: 'shiny' }[savedTab] || savedTab, ['dex', 'shiny', 'slots', 'mine', 'battle', 'cultivate', 'optimize'], 'dex');
   let picks = new Set(idList(store.get('picks', [])));
   let queue = queueList(store.get('queue', []));
   // One automatic mode at a time (the mode bar). A saved pair from before it keeps the queue, then the item, then the
@@ -50,7 +50,8 @@
   let qauto = store.get('qauto', false) === true;
   let itemAuto = store.get('itemAuto', false) === true && !qauto;
   let stepAuto = store.get('stepAuto', false) === true && !qauto && !itemAuto;
-  let auto = store.get('auto', false) === true && !qauto && !itemAuto && !stepAuto;
+  if (store.get('auto', false)) store.del('auto');
+  let auto = false;
   const replayModes = ['chapter', 'items', 'steps'];
   // The replay condition last picked, for 重玩本章; and what Pause stopped, for Resume: the hunt mode, steering and the
   // pusher's automatic drops (push)

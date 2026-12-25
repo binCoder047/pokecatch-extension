@@ -1042,8 +1042,8 @@
   const defaultLang = /^zh/.test(gameLang || navigator.language) ? 'zh' : 'en';
   let lang = oneOf(store.get('lang', defaultLang), ['zh', 'en'], defaultLang);
   // Up to v4.3 roaming legendaries and eggs had tabs of their own; they live under the hunt and shiny tabs now
-  const savedTab = store.get('tab', 'chapter');
-  let tab = oneOf({ roam: 'chapter', queue: 'chapter', eggs: 'shiny' }[savedTab] || savedTab, ['chapter', 'dex', 'shiny', 'slots', 'mine', 'battle', 'cultivate', 'optimize'], 'chapter');
+  const savedTab = store.get('tab', 'dex');
+  let tab = oneOf({ roam: 'dex', queue: 'dex', chapter: 'dex', eggs: 'shiny' }[savedTab] || savedTab, ['dex', 'shiny', 'slots', 'mine', 'battle', 'cultivate', 'optimize'], 'dex');
   let picks = new Set(idList(store.get('picks', [])));
   let queue = queueList(store.get('queue', []));
   // One automatic mode at a time (the mode bar). A saved pair from before it keeps the queue, then the item, then the
@@ -1051,7 +1051,8 @@
   let qauto = store.get('qauto', false) === true;
   let itemAuto = store.get('itemAuto', false) === true && !qauto;
   let stepAuto = store.get('stepAuto', false) === true && !qauto && !itemAuto;
-  let auto = store.get('auto', false) === true && !qauto && !itemAuto && !stepAuto;
+  if (store.get('auto', false)) store.del('auto');
+  let auto = false;
   const replayModes = ['chapter', 'items', 'steps'];
   // The replay condition last picked, for 重玩本章; and what Pause stopped, for Resume: the hunt mode, steering and the
   // pusher's automatic drops (push)
@@ -12727,7 +12728,7 @@
   const GAME_PX = { egg: 'assets/items/mystery-egg.png', spark: 'assets/ui/sparkle.svg', mine: 'assets/ui/explorer-kit.png', mega: 'assets/ui/mega-symbol.png' };
   // The game's icons for a step's kind: its timeline's grass and Pokémon Center, and its icon set's other kinds
   const STEP_PX = { wild: 'assets/ui/tallgrass-icon.png', heal: 'assets/ui/pokecenter.png', item: 'assets/ui/calcium.png', static: 'assets/ui/shiny-charm.png', berry: 'assets/ui/berry-leppa.png', gift: 'assets/items/premier-ball.png' };
-  const TABS = [['chapter', 'tabChapter', PX.map], ['dex', 'tabDex', PX.dex], ['shiny', 'tabShiny', PX.shiny], ['slots', 'tabSlots', PX.slots], ['mine', 'tabMine', GAME_PX.mine], ['battle', 'tabBattle', PX.battle], ['cultivate', 'tabCultivate', PX.ball], ['optimize', 'tabOptimize', PX.xp]];
+  const TABS = [['dex', 'tabDex', PX.dex], ['shiny', 'tabShiny', PX.shiny], ['slots', 'tabSlots', PX.slots], ['mine', 'tabMine', GAME_PX.mine], ['battle', 'tabBattle', PX.battle], ['cultivate', 'tabCultivate', PX.ball], ['optimize', 'tabOptimize', PX.xp]];
   // Control glyphs: 24-unit line drawings in the text colour
   const SVG = {
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -13853,7 +13854,7 @@
     // before the game's own handler (on the Underground screen's root) acts
     const onCollect = (e) => { if (e.target instanceof Element && e.target.closest('[data-ug-take]')) { try { ugRecord(); } catch {} } };
     document.addEventListener('click', onCollect, true);
-    const goTab = (k) => { tab = k; store.set('tab', tab); shSearchOpen = false; closeTip(); body.scrollTop = 0; render(true); };
+    const goTab = (k) => { if (k === 'chapter' || k === 'roam') k = 'dex'; tab = k; store.set('tab', tab); shSearchOpen = false; closeTip(); body.scrollTop = 0; render(true); };
     panel.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => goTab(b.dataset.tab)));
     // The status bar's text opens the tab that owns what it says: steering's shiny tab, the chapter a replay runs in, or
     // the Hunt tab with its 自动 card; a warning shows whole in a tip too
@@ -17976,7 +17977,7 @@ ${manual}
     if (!NS) html = `<div class="cc-sec cc-empty">${document.readyState === 'complete' ? t.noHook : t.loading}</div>`;
     else if (!ADV() || !NS.STORY?.CHAPTERS) html = `<div class="cc-sec cc-empty">${t.loading}</div>`;
     else {
-      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? (dexView === 'stones' ? stoneHTML() : dexView === 'shiny' ? shinyDexHTML() : dexHTML()) : tab === 'shiny' ? shinyTabHTML() : tab === 'slots' ? casinoHTML() : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : chapterHTML()))
+      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? (dexView === 'stones' ? stoneHTML() : dexView === 'shiny' ? shinyDexHTML() : dexHTML()) : tab === 'shiny' ? shinyTabHTML() : tab === 'slots' ? casinoHTML() : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : dexHTML()))
         ?? `<div class="cc-sec cc-empty">${t.tabFault}</div>`;
     }
     if (force || html !== lastHtml) { morph(body, html); lastHtml = html; hydrate(body); }

@@ -31,7 +31,7 @@
   const GAME_PX = { egg: 'assets/items/mystery-egg.png', spark: 'assets/ui/sparkle.svg', mine: 'assets/ui/explorer-kit.png', mega: 'assets/ui/mega-symbol.png' };
   // The game's icons for a step's kind: its timeline's grass and Pokémon Center, and its icon set's other kinds
   const STEP_PX = { wild: 'assets/ui/tallgrass-icon.png', heal: 'assets/ui/pokecenter.png', item: 'assets/ui/calcium.png', static: 'assets/ui/shiny-charm.png', berry: 'assets/ui/berry-leppa.png', gift: 'assets/items/premier-ball.png' };
-  const TABS = [['chapter', 'tabChapter', PX.map], ['dex', 'tabDex', PX.dex], ['shiny', 'tabShiny', PX.shiny], ['slots', 'tabSlots', PX.slots], ['mine', 'tabMine', GAME_PX.mine], ['battle', 'tabBattle', PX.battle], ['cultivate', 'tabCultivate', PX.ball], ['optimize', 'tabOptimize', PX.xp]];
+  const TABS = [['dex', 'tabDex', PX.dex], ['shiny', 'tabShiny', PX.shiny], ['slots', 'tabSlots', PX.slots], ['mine', 'tabMine', GAME_PX.mine], ['battle', 'tabBattle', PX.battle], ['cultivate', 'tabCultivate', PX.ball], ['optimize', 'tabOptimize', PX.xp]];
   // Control glyphs: 24-unit line drawings in the text colour
   const SVG = {
     x: '<path d="M6 6l12 12M18 6 6 18"/>',

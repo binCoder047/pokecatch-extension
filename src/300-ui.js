@@ -197,7 +197,7 @@
     // before the game's own handler (on the Underground screen's root) acts
     const onCollect = (e) => { if (e.target instanceof Element && e.target.closest('[data-ug-take]')) { try { ugRecord(); } catch {} } };
     document.addEventListener('click', onCollect, true);
-    const goTab = (k) => { tab = k; store.set('tab', tab); shSearchOpen = false; closeTip(); body.scrollTop = 0; render(true); };
+    const goTab = (k) => { if (k === 'chapter' || k === 'roam') k = 'dex'; tab = k; store.set('tab', tab); shSearchOpen = false; closeTip(); body.scrollTop = 0; render(true); };
     panel.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => goTab(b.dataset.tab)));
     // The status bar's text opens the tab that owns what it says: steering's shiny tab, the chapter a replay runs in, or
     // the Hunt tab with its 自动 card; a warning shows whole in a tip too
