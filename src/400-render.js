@@ -170,6 +170,7 @@
       if (k === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     }
     panel.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t[el.dataset.t]; });
+    panel.querySelectorAll('[data-ph]').forEach((el) => { el.placeholder = t[el.dataset.ph] || ''; });
     panel.querySelectorAll('[data-ta]').forEach((el) => { const v = t[el.dataset.ta]; if (el.getAttribute('aria-label') !== v) el.setAttribute('aria-label', v); });
     panel.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(tab); });
     panel.querySelector('[data-risk]').hidden = rulesAccepted && !showingRules;

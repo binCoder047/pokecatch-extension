@@ -122,7 +122,7 @@
       setReport: '反馈', reportCopy: (n) => (n ? `复制诊断信息（${n} 处出错）` : '复制诊断信息'), reportCopied: '已复制：版本、开关和出错位置，不含存档。贴到反馈里即可', reportFail: '浏览器不让复制，请换个浏览器试试',
       setVer: '版本', setAuthor: '原作者', setStar: '去 GitHub 点个 Star', updLatest: '已是最新', updNotes: '更新内容', updNow: '检查更新', updAsking: '检查中…',
       setUpdater: '自有更新器', updOpen: '打开更新页', setKeepTab: '标签页保活', setKeepAwake: '系统唤醒', setResume: '刷新接续', setStopAll: '全部任务',
-      setSideBtn: '侧边按钮图片', sideBtnUpload: '上传图片', sideBtnReset: '恢复默认', sideBtnUploaded: '已更新侧边按钮图片', sideBtnResetDone: '已恢复默认侧边按钮图片', sideBtnFail: '图片读取或保存失败，请重试', sideBtnScale: '侧边按钮大小',
+      setSideBtn: '侧边按钮图片', sideBtnUpload: '上传图片', sideBtnReset: '恢复默认', sideBtnUploaded: '已更新侧边按钮图片', sideBtnResetDone: '已恢复默认侧边按钮图片', sideBtnFail: '图片读取或保存失败，请重试', sideBtnScale: '侧边按钮大小', sideBtnName: '侧边按钮名字', sideBtnNamePh: '留空不显示',
       keepOn: '已开启', keepOff: '已关闭', stopAllBtn: '全任务中止', stopAllDone: '已发送全任务中止', keepSaveFail: '设置失败，请重试',
       secBerries: '果子', keepBerries: '保持生效', renewLeft: (m) => `生效中，剩 ${m} 分钟`, renewOff: '没在生效', renewHave: (n) => `背包 ${n} 个`,
       renewRest: '已暂停，点「继续」后再吃', renewPlace: '这里没有野生对战，野外用的果子先不吃',
@@ -573,7 +573,7 @@
       setReport: 'Report', reportCopy: (n) => (n ? `Copy details (${n} error${n === 1 ? '' : 's'})` : 'Copy details'), reportCopied: 'Copied: version, switches and errors, nothing of your save. Paste it into your report', reportFail: 'The browser would not copy it; try another browser',
       setVer: 'Version', setAuthor: 'Original author', setStar: 'Star it on GitHub', updLatest: 'Up to date', updNotes: "What's new", updNow: 'Check now', updAsking: 'Checking…',
       setUpdater: 'Own updater', updOpen: 'Open updater', setKeepTab: 'Tab keep-alive', setKeepAwake: 'Keep system awake', setResume: 'Resume after refresh', setStopAll: 'All tasks',
-      setSideBtn: 'Side button image', sideBtnUpload: 'Upload', sideBtnReset: 'Default', sideBtnUploaded: 'Side button image updated', sideBtnResetDone: 'Default side button image restored', sideBtnFail: 'Could not read or save the image; try again', sideBtnScale: 'Side button size',
+      setSideBtn: 'Side button image', sideBtnUpload: 'Upload', sideBtnReset: 'Default', sideBtnUploaded: 'Side button image updated', sideBtnResetDone: 'Default side button image restored', sideBtnFail: 'Could not read or save the image; try again', sideBtnScale: 'Side button size', sideBtnName: 'Side button name', sideBtnNamePh: 'Leave empty to hide',
       keepOn: 'On', keepOff: 'Off', stopAllBtn: 'Stop all tasks', stopAllDone: 'Stop signal sent to all tasks', keepSaveFail: 'Could not save; try again',
       secBerries: 'Berries', keepBerries: 'Keep on', renewLeft: (m) => `working, ${m} min left`, renewOff: 'not working now', renewHave: (n) => `${n} in the bag`,
       renewRest: 'Paused: eats again after Resume', renewPlace: 'No wild battles here, so the berries for them wait',
@@ -12937,6 +12937,8 @@
 #cc-btn{right:var(--pcg-btn-right,6px);top:var(--pcg-btn-top,calc(50% - 108px));bottom:auto;width:var(--pcg-btn-w,86px);height:var(--pcg-btn-h,216px);padding:0;border:0;border-radius:0;background:transparent var(--pcg-btn-image,linear-gradient(180deg,#1d2335,#131826)) center/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008);transition:filter .15s,transform .15s}
 #cc-btn:hover{border-color:transparent;filter:drop-shadow(-5px 8px 10px #0009) brightness(1.06);transform:translateX(-2px)}
 #cc-btn>img{display:none}
+#cc-btn::before{content:attr(data-pcg-name);position:absolute;left:50%;top:15%;transform:translate(-50%,-50%);max-width:calc(100% - 12px);box-sizing:border-box;padding:1px 6px;border-radius:7px;background:rgba(10,12,18,.78);box-shadow:inset 0 0 0 1px rgba(255,255,255,.12);color:#fff4d2;font:800 var(--pcg-btn-name-size,13px)/1.25 system-ui,"Microsoft YaHei UI",sans-serif;letter-spacing:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;pointer-events:none;z-index:2;text-align:center;text-shadow:0 1px 2px #000}
+#cc-btn[data-pcg-name=""],#cc-btn:not([data-pcg-name])::before{display:none}
 #cc-btn.cc-on{border-color:transparent;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008) brightness(1.05)}
 #cc-btn.cc-on::after{top:10px;right:12px}
 html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:center;border-radius:18px;overflow:hidden;border:2px solid #c8a63c;box-sizing:border-box;background-color:#12101a}
@@ -13107,6 +13109,9 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 #cc-panel .cc-pop>b{font-size:12px;color:var(--dim)}
 #cc-panel .cc-poprow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--soft)}
 #cc-panel .cc-poprow>span:last-child{display:inline-flex;align-items:center;gap:6px}
+#cc-panel .cc-name{width:130px;height:28px;padding:0 8px;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--text);font:12px system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+#cc-panel .cc-name::placeholder{color:var(--faint)}
+#cc-panel .cc-name:focus{outline:none;border-color:var(--acc)}
 #cc-panel .cc-renew{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}
 #cc-panel .cc-renew>button{position:relative;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;opacity:.45}
 #cc-panel .cc-renew>button:hover,#cc-panel .cc-renew>button.cc-on{opacity:.85}
@@ -13914,7 +13919,15 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume' };
   const PCG_SIDE_BTN_KEY = 'spiderSideBtnImage';
   const PCG_SIDE_BTN_SCALE_KEY = 'spiderSideBtnScale';
+  const PCG_SIDE_BTN_NAME_KEY = 'spiderSideBtnName';
   let pcgSideBtnScale = 100;
+  let pcgSideBtnName = '';
+  function pcgApplySideBtnName(name) {
+    pcgSideBtnName = String(name == null ? '' : name).trim().slice(0, 12);
+    try { if (btn) btn.setAttribute('data-pcg-name', pcgSideBtnName); } catch (_) {}
+    const input = panel && panel.querySelector('[data-sidebtn-name]');
+    if (input && document.activeElement !== input) input.value = pcgSideBtnName;
+  }
   function pcgNormalizeSideBtnScale(v) {
     const n = Number(v);
     return Number.isFinite(n) && n > 0 ? Math.max(50, Math.min(180, Math.round(n))) : 100;
@@ -13931,6 +13944,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       doc.style.setProperty('--pcg-btn-h', h + 'px');
       doc.style.setProperty('--pcg-btn-top', 'calc(50% - ' + (h / 2) + 'px)');
       doc.style.setProperty('--pcg-btn-right', mobile ? '4px' : '6px');
+      doc.style.setProperty('--pcg-btn-name-size', Math.max(9, Math.round(13 * s * 10) / 10) + 'px');
     } catch (_) {}
     const input = panel && panel.querySelector('[data-sidebtn-scale]');
     if (input) input.value = String(pcgSideBtnScale);
@@ -13985,12 +13999,13 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     });
   }
   function pcgLoadKeep() {
-    pcgExtRequest('storage-get', { keys: [...Object.values(PCG_KEEP_KEYS), PCG_SIDE_BTN_KEY, PCG_SIDE_BTN_SCALE_KEY] }).then((res) => {
+    pcgExtRequest('storage-get', { keys: [...Object.values(PCG_KEEP_KEYS), PCG_SIDE_BTN_KEY, PCG_SIDE_BTN_SCALE_KEY, PCG_SIDE_BTN_NAME_KEY] }).then((res) => {
       const v = res?.ok ? res.value : null;
       if (v) {
         for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = v[key] === true;
         if (typeof v[PCG_SIDE_BTN_KEY] === 'string') pcgApplySideBtnImage(v[PCG_SIDE_BTN_KEY]);
         if (v[PCG_SIDE_BTN_SCALE_KEY] != null) pcgApplySideBtnScale(v[PCG_SIDE_BTN_SCALE_KEY]);
+        if (typeof v[PCG_SIDE_BTN_NAME_KEY] === 'string') pcgApplySideBtnName(v[PCG_SIDE_BTN_NAME_KEY]);
       }
       pcgRenderKeep();
     }).catch(() => pcgRenderKeep());
@@ -14024,6 +14039,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   <div class="cc-poprow"><span data-t="setKeepTab"></span><button type="button" class="cc-link" data-keep="tab"></button></div>
   <div class="cc-poprow"><span data-t="setKeepAwake"></span><button type="button" class="cc-link" data-keep="awake"></button></div>
   <div class="cc-poprow"><span data-t="setSideBtn"></span><span><button type="button" class="cc-link" data-sidebtn-upload data-t="sideBtnUpload"></button><button type="button" class="cc-link" data-sidebtn-reset data-t="sideBtnReset"></button></span></div>
+  <div class="cc-poprow"><span data-t="sideBtnName"></span><input class="cc-name" type="text" maxlength="12" autocomplete="off" data-sidebtn-name value="" data-ph="sideBtnNamePh"></div>
   <div class="cc-poprow"><span data-t="sideBtnScale"></span><span><input class="cc-num" type="number" min="50" max="180" step="5" inputmode="numeric" data-sidebtn-scale value="100"><span class="cc-dim">%</span></span></div>
   <div class="cc-poprow"><span data-t="setStopAll"></span><button type="button" class="cc-link" data-stopall data-t="stopAllBtn"></button></div>
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
@@ -14247,6 +14263,18 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
         const pct = raw === '' ? pcgSideBtnScale : pcgNormalizeSideBtnScale(raw);
         pcgApplySideBtnScale(pct);
         const res = await pcgExtRequest('storage-set', { items: { [PCG_SIDE_BTN_SCALE_KEY]: pct } });
+        if (!res?.ok) showToast(T().sideBtnFail);
+      };
+    }
+    const sideBtnNameInput = panel.querySelector('[data-sidebtn-name]');
+    if (sideBtnNameInput) {
+      pcgApplySideBtnName(pcgSideBtnName);
+      sideBtnNameInput.oninput = () => pcgApplySideBtnName(sideBtnNameInput.value);
+      sideBtnNameInput.onchange = async () => {
+        const clean = String(sideBtnNameInput.value || '').trim().slice(0, 12);
+        sideBtnNameInput.value = clean;
+        pcgApplySideBtnName(clean);
+        const res = await pcgExtRequest('storage-set', { items: { [PCG_SIDE_BTN_NAME_KEY]: clean } });
         if (!res?.ok) showToast(T().sideBtnFail);
       };
     }
@@ -18437,6 +18465,7 @@ ${manual}
       if (k === tab) b.setAttribute('aria-current', 'page'); else b.removeAttribute('aria-current');
     }
     panel.querySelectorAll('[data-t]').forEach((el) => { el.textContent = t[el.dataset.t]; });
+    panel.querySelectorAll('[data-ph]').forEach((el) => { el.placeholder = t[el.dataset.ph] || ''; });
     panel.querySelectorAll('[data-ta]').forEach((el) => { const v = t[el.dataset.ta]; if (el.getAttribute('aria-label') !== v) el.setAttribute('aria-label', v); });
     panel.querySelectorAll('[data-for]').forEach((el) => { el.hidden = !el.dataset.for.split(' ').includes(tab); });
     panel.querySelector('[data-risk]').hidden = rulesAccepted && !showingRules;

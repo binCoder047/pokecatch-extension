@@ -96,7 +96,15 @@
   const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume' };
   const PCG_SIDE_BTN_KEY = 'spiderSideBtnImage';
   const PCG_SIDE_BTN_SCALE_KEY = 'spiderSideBtnScale';
+  const PCG_SIDE_BTN_NAME_KEY = 'spiderSideBtnName';
   let pcgSideBtnScale = 100;
+  let pcgSideBtnName = '';
+  function pcgApplySideBtnName(name) {
+    pcgSideBtnName = String(name == null ? '' : name).trim().slice(0, 12);
+    try { if (btn) btn.setAttribute('data-pcg-name', pcgSideBtnName); } catch (_) {}
+    const input = panel && panel.querySelector('[data-sidebtn-name]');
+    if (input && document.activeElement !== input) input.value = pcgSideBtnName;
+  }
   function pcgNormalizeSideBtnScale(v) {
     const n = Number(v);
     return Number.isFinite(n) && n > 0 ? Math.max(50, Math.min(180, Math.round(n))) : 100;
@@ -113,6 +121,7 @@
       doc.style.setProperty('--pcg-btn-h', h + 'px');
       doc.style.setProperty('--pcg-btn-top', 'calc(50% - ' + (h / 2) + 'px)');
       doc.style.setProperty('--pcg-btn-right', mobile ? '4px' : '6px');
+      doc.style.setProperty('--pcg-btn-name-size', Math.max(9, Math.round(13 * s * 10) / 10) + 'px');
     } catch (_) {}
     const input = panel && panel.querySelector('[data-sidebtn-scale]');
     if (input) input.value = String(pcgSideBtnScale);
@@ -167,12 +176,13 @@
     });
   }
   function pcgLoadKeep() {
-    pcgExtRequest('storage-get', { keys: [...Object.values(PCG_KEEP_KEYS), PCG_SIDE_BTN_KEY, PCG_SIDE_BTN_SCALE_KEY] }).then((res) => {
+    pcgExtRequest('storage-get', { keys: [...Object.values(PCG_KEEP_KEYS), PCG_SIDE_BTN_KEY, PCG_SIDE_BTN_SCALE_KEY, PCG_SIDE_BTN_NAME_KEY] }).then((res) => {
       const v = res?.ok ? res.value : null;
       if (v) {
         for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = v[key] === true;
         if (typeof v[PCG_SIDE_BTN_KEY] === 'string') pcgApplySideBtnImage(v[PCG_SIDE_BTN_KEY]);
         if (v[PCG_SIDE_BTN_SCALE_KEY] != null) pcgApplySideBtnScale(v[PCG_SIDE_BTN_SCALE_KEY]);
+        if (typeof v[PCG_SIDE_BTN_NAME_KEY] === 'string') pcgApplySideBtnName(v[PCG_SIDE_BTN_NAME_KEY]);
       }
       pcgRenderKeep();
     }).catch(() => pcgRenderKeep());
@@ -206,6 +216,7 @@
   <div class="cc-poprow"><span data-t="setKeepTab"></span><button type="button" class="cc-link" data-keep="tab"></button></div>
   <div class="cc-poprow"><span data-t="setKeepAwake"></span><button type="button" class="cc-link" data-keep="awake"></button></div>
   <div class="cc-poprow"><span data-t="setSideBtn"></span><span><button type="button" class="cc-link" data-sidebtn-upload data-t="sideBtnUpload"></button><button type="button" class="cc-link" data-sidebtn-reset data-t="sideBtnReset"></button></span></div>
+  <div class="cc-poprow"><span data-t="sideBtnName"></span><input class="cc-name" type="text" maxlength="12" autocomplete="off" data-sidebtn-name value="" data-ph="sideBtnNamePh"></div>
   <div class="cc-poprow"><span data-t="sideBtnScale"></span><span><input class="cc-num" type="number" min="50" max="180" step="5" inputmode="numeric" data-sidebtn-scale value="100"><span class="cc-dim">%</span></span></div>
   <div class="cc-poprow"><span data-t="setStopAll"></span><button type="button" class="cc-link" data-stopall data-t="stopAllBtn"></button></div>
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
@@ -429,6 +440,18 @@
         const pct = raw === '' ? pcgSideBtnScale : pcgNormalizeSideBtnScale(raw);
         pcgApplySideBtnScale(pct);
         const res = await pcgExtRequest('storage-set', { items: { [PCG_SIDE_BTN_SCALE_KEY]: pct } });
+        if (!res?.ok) showToast(T().sideBtnFail);
+      };
+    }
+    const sideBtnNameInput = panel.querySelector('[data-sidebtn-name]');
+    if (sideBtnNameInput) {
+      pcgApplySideBtnName(pcgSideBtnName);
+      sideBtnNameInput.oninput = () => pcgApplySideBtnName(sideBtnNameInput.value);
+      sideBtnNameInput.onchange = async () => {
+        const clean = String(sideBtnNameInput.value || '').trim().slice(0, 12);
+        sideBtnNameInput.value = clean;
+        pcgApplySideBtnName(clean);
+        const res = await pcgExtRequest('storage-set', { items: { [PCG_SIDE_BTN_NAME_KEY]: clean } });
         if (!res?.ok) showToast(T().sideBtnFail);
       };
     }

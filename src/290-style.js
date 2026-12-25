@@ -98,6 +98,9 @@
 #cc-panel .cc-pop>b{font-size:12px;color:var(--dim)}
 #cc-panel .cc-poprow{display:flex;align-items:center;justify-content:space-between;gap:10px;font-size:12.5px;color:var(--soft)}
 #cc-panel .cc-poprow>span:last-child{display:inline-flex;align-items:center;gap:6px}
+#cc-panel .cc-name{width:130px;height:28px;padding:0 8px;background:var(--card);border:1px solid var(--line);border-radius:8px;color:var(--text);font:12px system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+#cc-panel .cc-name::placeholder{color:var(--faint)}
+#cc-panel .cc-name:focus{outline:none;border-color:var(--acc)}
 #cc-panel .cc-renew{display:flex;flex-wrap:wrap;gap:5px;margin:6px 0 2px}
 #cc-panel .cc-renew>button{position:relative;display:inline-flex;align-items:center;justify-content:center;width:30px;height:30px;padding:0;border:1px solid var(--line);border-radius:8px;background:var(--card);cursor:pointer;opacity:.45}
 #cc-panel .cc-renew>button:hover,#cc-panel .cc-renew>button.cc-on{opacity:.85}

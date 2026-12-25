@@ -11,8 +11,10 @@
   }
   var SIDE_BTN_IMAGE_KEY = 'spiderSideBtnImage';
   var SIDE_BTN_SCALE_KEY = 'spiderSideBtnScale';
+  var SIDE_BTN_NAME_KEY = 'spiderSideBtnName';
   var sideBtnImage = '';
   var sideBtnScale = 1;
+  var sideBtnName = '';
   function applySideBtnImage(data) {
     if (data !== undefined) sideBtnImage = typeof data === 'string' ? data : '';
     try {
@@ -39,24 +41,35 @@
       doc.style.setProperty('--pcg-btn-h', h + 'px');
       doc.style.setProperty('--pcg-btn-top', 'calc(50% - ' + (h / 2) + 'px)');
       doc.style.setProperty('--pcg-btn-right', mobile ? '4px' : '6px');
+      doc.style.setProperty('--pcg-btn-name-size', Math.max(9, Math.round(13 * sideBtnScale * 10) / 10) + 'px');
+    } catch (_) {}
+  }
+  function applySideBtnName(data) {
+    if (data !== undefined) sideBtnName = typeof data === 'string' ? data.trim().slice(0, 12) : '';
+    try {
+      var btn = document.getElementById('cc-btn');
+      if (btn) btn.setAttribute('data-pcg-name', sideBtnName);
     } catch (_) {}
   }
   applyPcStatTags(true);
   applySideBtnImage('');
   applySideBtnScale(100);
+  applySideBtnName('');
   try { window.addEventListener('resize', function () { applySideBtnScale(); }); } catch (_) {}
   try {
-    chrome.storage.local.get([PC_STAT_TAGS_KEY, SIDE_BTN_IMAGE_KEY, SIDE_BTN_SCALE_KEY], function (values) {
+    chrome.storage.local.get([PC_STAT_TAGS_KEY, SIDE_BTN_IMAGE_KEY, SIDE_BTN_SCALE_KEY, SIDE_BTN_NAME_KEY], function (values) {
       if (chrome.runtime.lastError) return;
       applyPcStatTags(values && values[PC_STAT_TAGS_KEY] !== false);
       applySideBtnImage((values && values[SIDE_BTN_IMAGE_KEY]) || '');
       applySideBtnScale(values && values[SIDE_BTN_SCALE_KEY] != null ? values[SIDE_BTN_SCALE_KEY] : 100);
+      applySideBtnName((values && values[SIDE_BTN_NAME_KEY]) || '');
     });
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (area !== 'local') return;
       if (changes[PC_STAT_TAGS_KEY]) applyPcStatTags(changes[PC_STAT_TAGS_KEY].newValue !== false);
       if (changes[SIDE_BTN_IMAGE_KEY]) applySideBtnImage(changes[SIDE_BTN_IMAGE_KEY].newValue || '');
       if (changes[SIDE_BTN_SCALE_KEY]) applySideBtnScale(changes[SIDE_BTN_SCALE_KEY].newValue != null ? changes[SIDE_BTN_SCALE_KEY].newValue : 100);
+      if (changes[SIDE_BTN_NAME_KEY]) applySideBtnName(changes[SIDE_BTN_NAME_KEY].newValue || '');
     });
   } catch (_) {}
   function apply() {
@@ -74,6 +87,7 @@
       doc.style.setProperty('--pcg-panel-bg', 'url("' + chrome.runtime.getURL('assets/panel-back2.jpg') + '")');
       applySideBtnImage();
       applySideBtnScale();
+      applySideBtnName();
       return true;
     } catch (_) { return false; }
   }
