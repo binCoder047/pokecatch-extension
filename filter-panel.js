@@ -18,6 +18,7 @@
     penItems: 'spiderPenFilterItems',
     berry: 'spiderBerryEffectEnabled',
     familyCaught: 'spiderFamilyCaughtEnabled',
+    pcStatTags: 'spiderPcStatTagsEnabled',
     megaTeamScale: 'spiderMegaTeamScale',
     megaPcScale: 'spiderMegaPcScale',
     megaAllyScale: 'spiderMegaAllyScale',
@@ -52,6 +53,7 @@
     const penItemToggles = [...document.querySelectorAll('[data-pen-item]')];
     const berryToggle = byId('filter-berry-toggle');
     const familyToggle = byId('filter-family-caught-toggle');
+    const pcStatTagsToggle = byId('filter-pc-stat-tags-toggle');
     const megaTeamSel = byId('filter-mega-team-scale');
     const megaPcSel = byId('filter-mega-pc-scale');
     const megaAllySel = byId('filter-mega-ally-scale');
@@ -108,6 +110,7 @@
 
       berryToggle.checked = data?.[KEYS.berry] !== false;
       familyToggle.checked = data?.[KEYS.familyCaught] !== false;
+      if (pcStatTagsToggle) pcStatTagsToggle.checked = data?.[KEYS.pcStatTags] !== false;
       const legacyBox = clampScale(data?.[KEYS.legacyMegaBoxScale]);
       const legacyBattle = clampScale(data?.[KEYS.legacyMegaBattleScale]);
       megaTeamSel.value = String(data?.[KEYS.megaTeamScale] != null ? clampScale(data[KEYS.megaTeamScale]) : legacyBox);
@@ -238,6 +241,13 @@
       await chrome.storage.local.set({ [KEYS.familyCaught]: familyToggle.checked }).catch(() => {});
       note.textContent = (familyToggle.checked ? '已开启' : '已关闭') + '精灵页面家族获得标记。';
     };
+
+    if (pcStatTagsToggle) {
+      pcStatTagsToggle.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.pcStatTags]: pcStatTagsToggle.checked }).catch(() => {});
+        note.textContent = (pcStatTagsToggle.checked ? '已开启' : '已关闭') + ' BOX 图标属性加减显示。';
+      };
+    }
 
     const bindMegaScale = (sel, key, label) => {
       sel.onchange = async () => {

@@ -3,6 +3,22 @@
 (function () {
   'use strict';
   try { if (document.documentElement) document.documentElement.dataset.pcgMisaka = '1'; } catch (_) {}
+  var PC_STAT_TAGS_KEY = 'spiderPcStatTagsEnabled';
+  var pcStatTagsOn = true;
+  function applyPcStatTags(on) {
+    pcStatTagsOn = on !== false;
+    try { if (document.documentElement) document.documentElement.dataset.pcgPcStatTags = pcStatTagsOn ? '1' : '0'; } catch (_) {}
+  }
+  applyPcStatTags(true);
+  try {
+    chrome.storage.local.get([PC_STAT_TAGS_KEY], function (values) {
+      if (chrome.runtime.lastError) return;
+      applyPcStatTags(values && values[PC_STAT_TAGS_KEY] !== false);
+    });
+    chrome.storage.onChanged.addListener(function (changes, area) {
+      if (area === 'local' && changes[PC_STAT_TAGS_KEY]) applyPcStatTags(changes[PC_STAT_TAGS_KEY].newValue !== false);
+    });
+  } catch (_) {}
   function apply() {
     try {
       var doc = document.documentElement;
@@ -10,6 +26,7 @@
       var base = chrome.runtime.getURL('');
       doc.dataset.pcgMisaka = '1';
       doc.dataset.pcgExtBase = base;
+      doc.dataset.pcgPcStatTags = pcStatTagsOn ? '1' : '0';
       try {
         var manifest = chrome.runtime.getManifest();
         doc.dataset.pcgExtVersion = String(manifest.version || manifest.version_name || '');

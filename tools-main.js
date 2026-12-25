@@ -12992,13 +12992,14 @@
 @media(max-width:600px){#cc-panel{right:8px;left:8px;width:auto}#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c}#cc-panel .cc-tabs button{height:44px;font-size:10.5px}#cc-btn{right:4px;top:calc(50% - 99px);width:79px;height:198px;border-radius:0}}
 /* v4.3 游戏「队伍/电脑」BOX：宝可梦图标上的性格加成与进阶宝石 */
 .pc-cell.pcg-has-tags{position:relative}
-/* v4.4：性格加成上移到图标中段；借出角标仍留在左下角 */
-.pcg-box-tags{position:absolute;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:1px;pointer-events:none;z-index:4;line-height:1.1;font-family:system-ui,"Microsoft YaHei UI",sans-serif}
-.pcg-tt-taste{display:flex;flex-direction:column;align-items:center;gap:2px;max-width:100%;pointer-events:none}
-.pcg-tt-up,.pcg-tt-dn{display:block;padding:0 5px;border-radius:4px;background:rgba(10,12,18,.84);font:700 11px/1.35 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:11px!important;line-height:1.35!important;white-space:nowrap;letter-spacing:0}
+/* v4.5：性格加减移到图标左下角，不再居中遮挡；借出角标仍留在左下角最底部 */
+.pcg-box-tags{position:absolute;inset:0;pointer-events:none;z-index:4;line-height:1.1;font-family:system-ui,"Microsoft YaHei UI",sans-serif}
+.pcg-tt-taste{position:absolute;left:2px;bottom:38%;display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:calc(100% - 4px);pointer-events:none}
+.pcg-tt-up,.pcg-tt-dn{display:block;padding:0 3px;border-radius:3px;background:rgba(10,12,18,.84);font:700 10px/1.2 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:10px!important;line-height:1.2!important;white-space:nowrap;letter-spacing:0}
 .pcg-tt-up{color:rgba(255,123,123,.82)}
 .pcg-tt-dn{color:rgba(126,217,87,.82)}
 .pcg-tt-lent{position:absolute;left:1px;bottom:1px;display:inline-flex;align-items:center;padding:0 4px;border-radius:4px;background:rgba(18,56,86,.88);box-shadow:inset 0 0 0 1px rgba(127,211,255,.55);color:#bfe8ff;font-size:11px;font-weight:800;line-height:1.35;white-space:nowrap}
+html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 @media(max-width:640px){#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c;overflow:visible}#cc-panel .cc-tabs button{height:44px}}
 `;
   // The game's own breakpoint: below it, its menu becomes a bar along the bottom
