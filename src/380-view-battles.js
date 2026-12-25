@@ -283,10 +283,10 @@
   // or raid under way and for Pokémon out on an expedition, saying why on hover
   function btApplyHTML(f, uids, which = 'best', label = T().btApply, bans = false) {
     const t = T(), busy = btBusy(f), away = btAwayNote(uids), why = busy ? (f.kind === 'candy' ? t.btRunning : f.kind === 'raid' ? t.btRaidBusy : t.btFighting) : away, dis = busy || away || btJob;
-    const apply = `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}"${which === 'best' ? '' : ` data-bt-which="${which}"`}${bans ? ' data-bt-bans="1"' : ''}${dis ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${label}</button>`;
-    if (which !== 'best' || bans || !btCanStart(f)) return apply;
-    const go = `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}" data-bt-go="1"${dis ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${t.btApplyGo}</button>`;
-    return apply + go;
+    if (which === 'best' && !bans && btCanStart(f)) {
+      return `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}" data-bt-go="1"${dis ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${t.btApplyGo}</button>`;
+    }
+    return `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}"${which === 'best' ? '' : ` data-bt-which="${which}"`}${bans ? ' data-bt-bans="1"' : ''}${dis ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${label}</button>`;
   }
   // Apply is done: a button that goes straight into the fight, where the game lets it be started from here
   function btGoBtn(f) {
