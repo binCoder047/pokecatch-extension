@@ -11,6 +11,21 @@
   // one tunnel per bay is known ahead.
   const UGC = () => NS.CONFIG?.UNDERGROUND;
   const UG_GEODES = ['common', 'uncommon', 'rare', 'legendary', 'mega'];
+  const UG_SCORE_DEFAULT = { preset: 'balanced', geode: [108.14, 181.39, 359.8, 1000, 5000], candy: 20, fossil: 40, shard: 1, other: 5, money: 1, floor: 0.0001 };
+  const ugScoreCfg = () => { try { return window.PcgMineScore?.get?.() || UG_SCORE_DEFAULT; } catch { return UG_SCORE_DEFAULT; } };
+  const ugScoreSig = (cfg = ugScoreCfg()) => { try { return window.PcgMineScore?.sig?.(cfg) || JSON.stringify(cfg); } catch { return JSON.stringify(cfg); } };
+  let ugScoreOpen = (() => { try { return store.get('mineScoreOpen', false) === true; } catch { return false; } })();
+  function ugMineScoreChanged() {
+    if (ugJob) ugJob.stop = true;
+    ugBest = null;
+    ugTenNote = '';
+    ugManualState.clear();
+    ugRestoreOff = true;
+    try { void ugSpiderReq('stop', UG_TEN_SCOPE, 3000); } catch {}
+    try { void ugSpiderReq('clear-ten', UG_TEN_SCOPE, 3000); } catch {}
+    try { showToast(T().ugScoreChanged); } catch {}
+    render(true);
+  }
   const UG_FOSSIL_ITEM = { 138: 'helix-fossil', 140: 'dome-fossil', 142: 'old-amber', 345: 'root-fossil', 347: 'claw-fossil', 408: 'skull-fossil', 410: 'armor-fossil', 564: 'cover-fossil', 566: 'plume-fossil', 696: 'jaw-fossil', 698: 'sail-fossil' };
   const ugOpen = () => { try { return (ADV()?.badges || []).includes(UGC().OPEN_BADGE); } catch { return false; } };
   const ugBand = (floor) => { let band = 0; UGC().LOOT.BANDS.forEach((from, i) => { if (floor >= from) band = i; }); return band; };
@@ -119,13 +134,8 @@
   // plate the game already gave turns into its geode, so it counts as that geode. A Supreme Geode opens into a Supreme
   // Gem (an Opal before v0.6.2), worth its GEM_PRICE, though the counter no longer offers one since v0.6.21.
   function ugGeodeW() {
-    const U = UGC();
-    return [0, 1, 2, 3, 4].map((t) => {
-      if (t > 3) return +U.GEM_PRICE?.[4] || 0;
-      let reach = 1, gems = 0;
-      for (let k = t; k <= 3; k++) { const stay = k < 3 ? 1 - (+U.GEODE_UP?.[k] || 0) : 1; gems += reach * stay * (+U.GEM_PRICE?.[k] || 0); reach *= 1 - stay; }
-      return gems;
-    });
+    const c = ugScoreCfg();
+    return Array.isArray(c.geode) && c.geode.length === 5 ? c.geode.map((v) => Number(v) || 0) : UG_SCORE_DEFAULT.geode.slice();
   }
   // An item's price in the game (sell value, else Exp. Candy or shop price), only to show the dearest loot first
   const ugItemPrice = (id) => { const C = NS.CONFIG; return +C.SELL?.VALUE?.[id] || +C.EXP_CANDIES?.[id]?.price || +(C.SHOP || []).find((x) => x.id === id && x.price > 0)?.price || 0; };
@@ -136,7 +146,7 @@
   // slowly).
   let ugCache = { stamp: '', map: new Map() };
   function ugExpect(start) {
-    const U = NS.Game.S.under || {}, stamp = [Math.floor(Date.now() / 60000), ADV()?.unlocked, (U.slots || []).length, Object.keys(U.plates || {}).length, ugMegaOpen()].join('|');
+    const U = NS.Game.S.under || {}, stamp = [Math.floor(Date.now() / 60000), ADV()?.unlocked, (U.slots || []).length, Object.keys(U.plates || {}).length, ugMegaOpen(), ugScoreSig()].join('|');
     if (ugCache.stamp !== stamp) ugCache = { stamp, map: new Map() };
     if (ugCache.map.has(start)) return ugCache.map.get(start);
     const C = UGC(), L = C.LOOT, { items, plates } = ugLootPool(), W = ugGeodeW(), passes = 1 + Math.min(1, Math.max(0, ugBonus(start) - 1));
@@ -176,7 +186,7 @@
   // it clears, as the rest of the loot comes with depth. So a deep start clearing a few floors, a hair more legendary
   // geodes for far fewer geodes in all, gives way to a shallower one clearing many more.
   const UG_LEGEND = 0, UG_GEODE = 1e4;
-  const ugValue = (g) => (g.geodes + g.legend * UG_LEGEND) * UG_GEODE + g.floors;
+  const ugValue = (g) => { const c = ugScoreCfg(); return g.geodes + g.legend * UG_LEGEND + (+c.floor || 0) * g.floors; };
   // What a run on its own seed brings, in ugValue's terms, from its own loot: the geodes of the floors it clears (a plate
   // counting as a geode of its tier, as on average; a Supreme one only while Mega Evolution is open) and those floors;
   // with its floors and the whole of that loot (ugTally), to show
@@ -747,6 +757,7 @@
     } catch {}
     finally { ugRestoreBusy = false; }
   }
+  // TODO(后续实测): 同一存档快照对拍 plan-ten 与本地 ugDayPlan 的总收益/每趟层数，再评估是否合并顺序枚举与主题概率。
   async function ugFind() {
     const st = ugState();
     if (ugJob || !st || !st.left) return;
@@ -803,14 +814,14 @@
       stt.box[i] = uid; chosen.add(uid);
     }
   }
-  // 掉落总价值（与引擎 ugLootValue 同口径：各档晶洞按宝石碎片价，糖果 20、化石 40、碎片 1、其他道具 5、金币/1000）
+  // 掉落总价值（与引擎 ugLootValue 共用同一套评分配置）
   function ugSumValue(sum) {
-    const W = ugGeodeW(), n = (i) => Number(sum?.geodes?.[i]) || 0;
+    const c = ugScoreCfg(), W = ugGeodeW(), n = (i) => Number(sum?.geodes?.[i]) || 0;
     let v = 0;
     for (let i = 0; i < 5; i++) v += n(i) * (W[i] || 0);
-    v += (Number(sum?.shards) || 0) + (Number(sum?.money) || 0) / 1000;
-    v += (Array.isArray(sum?.fossils) ? sum.fossils.length : 0) * 40;
-    for (const [id, c] of Object.entries(sum?.items || {})) v += (Number(c) || 0) * (id === 'rare-candy' ? 20 : 5);
+    v += (Number(sum?.shards) || 0) * (+c.shard || 0) + (Number(sum?.money) || 0) / 1000 * (+c.money || 0);
+    v += (Array.isArray(sum?.fossils) ? sum.fossils.length : 0) * (+c.fossil || 0);
+    for (const [id, count] of Object.entries(sum?.items || {})) v += (Number(count) || 0) * (id === 'rare-candy' ? (+c.candy || 0) : (+c.other || 0));
     for (const p of sum?.plates || []) v += W[p?.t || 0] || 0;
     return v;
   }

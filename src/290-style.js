@@ -457,6 +457,14 @@
 #cc-panel .cc-ugfoot>.cc-radd{height:28px}
 #cc-panel .cc-ugdays{margin:0 0 8px}
 #cc-panel .cc-uglater{margin-top:2px;padding-top:10px;border-top:1px solid var(--line)}
+#cc-panel .cc-mine-score{padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
+#cc-panel .cc-mine-score>summary{cursor:pointer;font-weight:600}
+#cc-panel .cc-ugscore{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+#cc-panel .cc-ugscore-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#cc-panel .cc-ugscore-row label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--soft)}
+#cc-panel .cc-ugscore-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 10px}
+#cc-panel .cc-ugscore-item{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--faint)}
+#cc-panel .cc-ugscore-num{width:100%;box-sizing:border-box;height:28px}
 #cc-panel .cc-done{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--good);white-space:nowrap}
 #cc-panel .cc-done .cc-ico{width:13px;height:13px}
 #cc-panel .cc-bt{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--card2)}

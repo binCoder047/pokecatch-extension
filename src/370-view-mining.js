@@ -529,6 +529,25 @@ ${manual}
     }).join('');
     return rows ? `<div class="cc-sec"><div class="cc-label"><span>${t.ugGeodeNext}</span>${helpBtn('ugGeode')}</div>${rows}</div>` : '';
   }
+  function ugScoreCfgHTML() {
+    const t = T(), cfg = ugScoreCfg(), presets = t.ugScorePresets || {}, tiers = t.ugScoreTiers || [];
+    const val = (v) => esc(String(Number(v) || 0));
+    const num = (key, label, v) => `<label class="cc-ugscore-item"><span>${esc(label)}</span><input class="cc-num cc-ugscore-num" type="number" min="0" step="any" data-mine-score="${key}" value="${val(v)}"></label>`;
+    const opts = ['balanced', 'supreme', 'legend', 'rare', 'candy', 'fossil', 'custom']
+      .map((id) => `<option value="${id}"${cfg.preset === id ? ' selected' : ''}>${esc(presets[id] || id)}</option>`).join('');
+    return `<details class="cc-sec cc-mine-score"${ugScoreOpen ? ' open' : ''}><summary class="cc-label"><span>${esc(t.ugScoreTitle)}</span></summary>`
+      + `<div class="cc-ugscore"><div class="cc-ugscore-row"><label>${esc(t.ugScorePreset)}<select class="cc-ugmsel" data-mine-score-preset>${opts}</select></label>`
+      + `<button type="button" class="cc-radd" data-mine-score-reset>${esc(t.ugScoreReset)}</button></div>`
+      + `<div class="cc-ugscore-grid">`
+      + cfg.geode.map((v, i) => num('geode' + i, `${t.ugScoreGeode} · ${tiers[i] || i}`, v)).join('')
+      + num('candy', t.ugScoreCandy, cfg.candy)
+      + num('fossil', t.ugScoreFossil, cfg.fossil)
+      + num('shard', t.ugScoreShard, cfg.shard)
+      + num('other', t.ugScoreOther, cfg.other)
+      + num('money', t.ugScoreMoney, cfg.money)
+      + num('floor', t.ugScoreFloor, cfg.floor)
+      + `</div><p class="cc-ugn">${esc(t.ugScoreHint)}</p></div></details>`;
+  }
   function mineHTML() {
     const t = T();
     if (!ugOpen()) {
@@ -543,7 +562,7 @@ ${manual}
     // v4.3：保留计算结果——刷新/重进地下时从计算核心已保存的方案恢复推荐队伍
     if (!ugBest && !ugJob) { try { ugRestorePlan(); } catch {} }
     let html = '';
-    for (const part of [ugTodayHTML, ugTeamsHTML, ugIncomeHTML, ugFossilHTML, ugGeodeHTML, ugLogHTML]) {
+    for (const part of [ugTodayHTML, ugScoreCfgHTML, ugTeamsHTML, ugIncomeHTML, ugFossilHTML, ugGeodeHTML, ugLogHTML]) {
       try { html += part(st); } catch { html += `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
     }
     return html;

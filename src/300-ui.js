@@ -261,6 +261,41 @@
       if (e.target.matches?.('[data-cast-cut]')) { setCastAutoCfg({ cutMin: e.target.value }); render(true); return; }
       if (e.target.matches?.('[data-cast-rolls]')) { setCastAutoCfg({ rolls: e.target.value }); render(true); }
     });
+    body.addEventListener('toggle', (e) => {
+      const d = e.target;
+      if (!d?.classList?.contains('cc-mine-score')) return;
+      ugScoreOpen = !!d.open;
+      store.set('mineScoreOpen', ugScoreOpen);
+    }, true);
+    body.addEventListener('change', (e) => {
+      const scorePanel = e.target.closest?.('details.cc-mine-score');
+      if (scorePanel?.open) { ugScoreOpen = true; store.set('mineScoreOpen', true); }
+      const presetSel = e.target.closest?.('[data-mine-score-preset]');
+      if (presetSel) {
+        if (presetSel.value === 'custom') {
+          const cur = window.PcgMineScore?.get?.();
+          if (cur) window.PcgMineScore.save({ ...cur, preset: 'custom' });
+        } else window.PcgMineScore?.preset?.(presetSel.value);
+        ugMineScoreChanged();
+        return;
+      }
+      const scoreInput = e.target.closest?.('[data-mine-score]');
+      if (scoreInput) {
+        const root = scoreInput.closest('.cc-mine-score') || body;
+        const val = (key) => {
+          const el = root.querySelector(`[data-mine-score="${key}"]`);
+          const n = Number(el?.value);
+          return Number.isFinite(n) && n >= 0 ? n : 0;
+        };
+        window.PcgMineScore?.save?.({
+          preset: 'custom',
+          geode: [0, 1, 2, 3, 4].map((i) => val('geode' + i)),
+          candy: val('candy'), fossil: val('fossil'), shard: val('shard'),
+          other: val('other'), money: val('money'), floor: val('floor'),
+        });
+        ugMineScoreChanged();
+      }
+    });
 
     // v4.4：地下推荐队伍每趟的「借出位」/「盒子位」下拉（切换借出位的单选框也走 change）
     body.addEventListener('change', (e) => {
@@ -358,6 +393,13 @@
       // What wipes or reorders can be taken back from its toast; a click without a pointer (detail 0) came from the keys
       const byKey = e.detail === 0;
       if (e.target.closest('[data-drops-reset]')) { const undo = resetDrops(); render(true); showToast(T().dropsCleared, undo, byKey); return; }
+      const ugScoreReset = e.target.closest('[data-mine-score-reset]');
+      if (ugScoreReset) {
+        const scorePanel = ugScoreReset.closest('details.cc-mine-score');
+        if (scorePanel?.open) { ugScoreOpen = true; store.set('mineScoreOpen', true); }
+        try { window.PcgMineScore?.reset?.(); } catch {}
+        ugMineScoreChanged(); return;
+      }
       const ugma = e.target.closest('[data-ug-mapply]');
       if (ugma) { ugManualApply(ugma.dataset.ugMapply); return; }
       const ugmr = e.target.closest('[data-ug-manual-run]');

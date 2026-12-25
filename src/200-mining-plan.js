@@ -74,7 +74,7 @@
   async function ugDayPlan(st, pool, starts, n0, job) {
     const planned = ugPlanned(st), B = planned.length;
     if (!B) return null;
-    const one = ugOneX(starts), least = UG_GEODE * (ugGeodeW()[0] || 1), byUid = new Map(pool.map((p) => [p.mon.uid, p]));
+    const one = ugOneX(starts), least = ugGeodeW()[0] || 1, byUid = new Map(pool.map((p) => [p.mon.uid, p]));
     const runs = Array.from({ length: st.left }, (_, k) => ({ n: n0 + k, bay: planned[k]?.bay ?? null, odds: k < B ? [[planned[k].next, 1]] : null, round: 1, team: null }));
     // The bays the plan leaves out, each to its known tunnel
     const spare = ugBays(st).filter((b) => b.next && !planned.some((p) => p.bay === b.bay)).map((b) => ({ bay: b.bay, odds: [[b.next, 1]] }));

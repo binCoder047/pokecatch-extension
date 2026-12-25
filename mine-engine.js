@@ -454,10 +454,15 @@
     const plates = Object.keys(L.PLATES).filter((p) => !U.plates?.[p] && !G.owns(NS.FORMS?.plateForm(p)) && !pending.has(p));
     return { items, plates };
   }
-  // What a geode counts for: the shard price of the gem it opens into, a tier higher by chance as the game rolls it. A
-  // plate the game already gave turns into its geode, so it counts as that geode. A Supreme Geode opens into a Supreme
-  // Gem (an Opal before v0.6.2), worth its GEM_PRICE, though the counter no longer offers one since v0.6.21.
-  function ugGeodeW() {
+  // v4.6：统一评分配置（plugins 内可编辑 + 预设）；没有配置时退回游戏 GEM_PRICE/GEODE_UP 推导的默认权重。
+  const UG_SCORE_DEFAULT = { preset: 'balanced', geode: [108.14, 181.39, 359.8, 1000, 5000], candy: 20, fossil: 40, shard: 1, other: 5, money: 1, floor: 0.0001 };
+  const ugScoreCfg = () => {
+    try { return window.PcgMineScore?.get?.() || UG_SCORE_DEFAULT; } catch { return UG_SCORE_DEFAULT; }
+  };
+  const ugScoreSig = (cfg) => {
+    try { return window.PcgMineScore?.sig?.(cfg) || JSON.stringify(cfg || ugScoreCfg()); } catch { return JSON.stringify(cfg || UG_SCORE_DEFAULT); }
+  };
+  function ugDerivedGeodeW() {
     const U = UGC();
     return [0, 1, 2, 3, 4].map((t) => {
       if (t > 3) return +U.GEM_PRICE?.[4] || 0;
@@ -466,8 +471,9 @@
       return gems;
     });
   }
-  // v4.3：掉落按游戏里的实际价值计分——晶洞按开出的宝石碎片价（ugGeodeW），道具按售价（rare-candy 20000、化石 40000、
-  // 碎片 1:1、金币 1000₽ 记 1 分、其他道具每件 5 分）；至尊/传说不再另外加权。
+  function ugGeodeW(cfg = ugScoreCfg()) {
+    return Array.isArray(cfg?.geode) && cfg.geode.length === 5 ? cfg.geode.map((v) => Number(v) || 0) : ugDerivedGeodeW();
+  }
   const ugItemPrice = (id) => {
     try {
       const C = NS.CONFIG || {};
@@ -475,26 +481,31 @@
     } catch { return 0; }
   };
   // rewards 数组（ug-sandbox 的 detail）：[至尊, 传说, 罕见, 少见, 常见, 神奇糖果, 化石, 碎片, 其他道具, 金币]
-  const ugLootValue = (w) => {
+  const ugLootValue = (w, cfg = ugScoreCfg()) => {
     if (!Array.isArray(w)) return 0;
-    const W = ugGeodeW(), n = (i) => Number(w[i]) || 0, candy = ugItemPrice('rare-candy') || 20000;
+    const W = ugGeodeW(cfg), n = (i) => Number(w[i]) || 0;
     return n(0) * (W[4] || 0) + n(1) * (W[3] || 0) + n(2) * (W[2] || 0) + n(3) * (W[1] || 0) + n(4) * (W[0] || 0)
-      + n(5) * (candy / 1000) + n(6) * 40 + n(7) + n(8) * 5 + n(9) / 1000;
+      + n(5) * (+cfg.candy || 0) + n(6) * (+cfg.fossil || 0) + n(7) * (+cfg.shard || 0) + n(8) * (+cfg.other || 0) + n(9) / 1000 * (+cfg.money || 0);
   };
-  // 一次模拟的总分：全部掉落的实际价值（每点价值 1e4 分）＋清掉的层数（兜底平手）
-  const ugRunScore = (r) => {
+  // 一次模拟的总分：全部掉落按同一套权重计分，层数只作平手兜底（默认 0.0001/层）
+  const ugRunScore = (r, cfg = ugScoreCfg()) => {
     if (!r) return 0;
-    const W = ugGeodeW();
-    const worth = Array.isArray(r.rewards) ? ugLootValue(r.rewards)
+    const W = ugGeodeW(cfg);
+    const worth = Array.isArray(r.rewards) ? ugLootValue(r.rewards, cfg)
       : (Number(r.supreme) || 0) * (W[4] || 0) + (Number(r.legend) || 0) * (W[3] || 0);
     const floors = Math.max(0, (Number(r.depth) || 0) - (Number(r.start) || 0) + 1);
-    return worth * 1e4 + floors;
+    return worth + (+cfg.floor || 0) * floors;
   };
-  // 透视看到的一趟掉落的估值（与 ugRunScore 同一口径，只有晶洞/糖果计数）
-  const ugXrayWorth = (o) => {
-    const W = ugGeodeW();
-    return (Number(o?.rare) || 0) * (W[2] || 0) + (Number(o?.uncommon) || 0) * (W[1] || 0) + (Number(o?.legend) || 0) * (W[3] || 0)
-      + (Number(o?.supreme) || 0) * (W[4] || 0) + (Number(o?.rareCandy) || 0) * 20;
+  // 透视估值：新透视结果直接带已按当前权重算好的 value；旧结构按同一套权重兜底。
+  const ugXrayWorth = (o, cfg = ugScoreCfg()) => {
+    if (!o) return 0;
+    if (Number.isFinite(Number(o.value))) return Number(o.value);
+    const W = ugGeodeW(cfg);
+    return (Number(o.common) || 0) * (W[0] || 0) + (Number(o.uncommon) || 0) * (W[1] || 0) + (Number(o.rare) || 0) * (W[2] || 0)
+      + (Number(o.legend) || 0) * (W[3] || 0) + (Number(o.supreme) || 0) * (W[4] || 0)
+      + (Number(o.rareCandy) || 0) * (+cfg.candy || 0) + (Number(o.otherItems) || 0) * (+cfg.other || 0)
+      + (Number(o.fossils) || 0) * (+cfg.fossil || 0) + (Number(o.shards) || 0) * (+cfg.shard || 0)
+      + (Number(o.money) || 0) / 1000 * (+cfg.money || 0);
   };
   // An item's price in the game (sell value, else Exp. Candy or shop price), only to show the dearest loot first
   // The loot each floor brings on average from a start floor, by the game's own odds, added up by floor: geodes by
@@ -503,11 +514,11 @@
   // find, comes with a geode of its band, so it counts as one. Cached a minute (what the game can give follows the save
   // slowly).
   let ugCache = { stamp: '', map: new Map() };
-  function ugExpect(start) {
-    const U = NS.Game.S.under || {}, stamp = [Math.floor(Date.now() / 60000), ADV()?.unlocked, (U.slots || []).length, Object.keys(U.plates || {}).length, ugMegaOpen()].join('|');
+  function ugExpect(start, cfg = ugScoreCfg()) {
+    const U = NS.Game.S.under || {}, stamp = [Math.floor(Date.now() / 60000), ADV()?.unlocked, (U.slots || []).length, Object.keys(U.plates || {}).length, ugMegaOpen(), ugScoreSig(cfg)].join('|');
     if (ugCache.stamp !== stamp) ugCache = { stamp, map: new Map() };
     if (ugCache.map.has(start)) return ugCache.map.get(start);
-    const C = UGC(), L = C.LOOT, { items, plates } = ugLootPool(), W = ugGeodeW(), passes = 1 + Math.min(1, Math.max(0, ugBonus(start) - 1));
+    const C = UGC(), L = C.LOOT, { items, plates } = ugLootPool(), W = ugGeodeW(cfg), passes = 1 + Math.min(1, Math.max(0, ugBonus(start) - 1));
     const sum = [0, 0, 0, 0, 0], tiers = [], geodes = [], legend = [];
     let worth = 0, best = 0;
     const roll = (band, guard, count) => {
@@ -544,7 +555,7 @@
   const UG_NEAR = 0.05;
   const ugMore = (a, b, legendPriority = true) => (legendPriority && Math.abs(a.legend - b.legend) >= UG_NEAR ? a.legend > b.legend : a.geodes !== b.geodes ? a.geodes > b.geodes : a.floors > b.floors);
   const UG_LEGEND = 1e12, UG_GEODE = 1e4;
-  const ugValue = (g, legendPriority = true) => (legendPriority ? g.legend * UG_LEGEND : 0) + g.geodes * UG_GEODE + g.floors;
+  const ugValue = (g, legendPriority = true) => { const c = ugScoreCfg(); return (legendPriority ? g.legend * UG_LEGEND : 0) + g.geodes + (+c.floor || 0) * g.floors; };
   // The loot of floors from..to added up as the game pays it out
   function ugTally(floors, to) {
     const sum = { money: 0, shards: 0, items: {}, geodes: [0, 0, 0, 0, 0], fossils: [], plates: [] };
@@ -990,9 +1001,10 @@
     return { teams, pick, team };
   }
   const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
-  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort());
+  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort()) && result?.scoreSig === ugScoreSig();
   let ugXrayCache = { key: '', data: null };
-  function ugXrayLoot(runN, start, maxFloor, lootPool) {
+  const ugXrayFloorCaches = new Map();
+  function ugXrayLoot(runN, start, maxFloor, lootPool, cfg = ugScoreCfg()) {
     const G = NS.Game, U = UGC(), L = U.LOOT;
     const items = lootPool.items;
     const plates = [...lootPool.plates];
@@ -1002,11 +1014,15 @@
     const wallRolls = Number(L.WALL_ROLLS) || 0;
     const guardRolls = Number(L.GUARD_ROLLS) || 0;
     const bandOf = (f) => NS.Underground.bandOf(f);
+    const W = ugGeodeW(cfg);
+    const floorValues = new Array(Math.max(0, maxFloor)).fill(0);
     const supremeFloors = [];
     const legendFloors = [];
-    let rare = 0, uncommon = 0, rareCandy = 0;
+    let common = 0, uncommon = 0, rare = 0, rareCandy = 0, otherItems = 0, fossils = 0, shards = 0, money = 0, value = 0;
+    const add = (v) => { value += v; };
+    const q = (x, mult, roll) => { const z = Number(x) * mult; return Math.floor(z) + (roll < z % 1 ? 1 : 0); };
     for (let fl = 1; fl <= maxFloor; fl++) {
-      if (fl < start) continue;
+      if (fl < start) { floorValues[fl - 1] = 0; continue; }
       let seq = 0;
       const rng = () => G.fixedRoll('under', `${runN}:${fl}`, seq++);
       const pickW = (list, wFn) => {
@@ -1015,21 +1031,37 @@
         return list[list.length - 1];
       };
       const band = bandOf(fl);
-      rng(); // fight money
+      const mr = rng(); // fight money
+      const m = q(L.FIGHT[band], bonus, mr);
+      money += m;
+      add(m / 1000 * (+cfg.money || 0));
       const doRolls = (isGuard, count) => {
         for (let i = 0; i < count; i++) {
           for (let rep = 0; rep < (rng() < bonus - 1 ? 2 : 1); rep++) {
             const avail = items.filter((x) => x.w[band] > 0 && (!isGuard || x.guard) && (x.tier !== 4 || megaOpen));
             if (!avail.length) continue;
             const picked = pickW(avail, (x) => x.w[band]);
-            if (picked.kind === 'item' || picked.kind === 'fossil') {
+            const guardMul = isGuard ? (Number(L.GUARD_MULT) || 1) : 1;
+            if (picked.kind === 'money') {
+              const raw = (Number(L.MONEY?.[band]) || 0) * guardMul;
+              money += raw;
+              add(raw / 1000 * (+cfg.money || 0));
+            } else if (picked.kind === 'shards') {
+              const raw = (Number(L.SHARDS?.[band]) || 0) * guardMul;
+              shards += raw;
+              add(raw * (+cfg.shard || 0));
+            } else if (picked.kind === 'item' || picked.kind === 'fossil') {
               rng();
-              if (picked.kind === 'item' && picked.id === 'rare-candy') rareCandy++;
+              if (picked.kind === 'fossil') { fossils++; add(+cfg.fossil || 0); }
+              else if (picked.id === 'rare-candy') { rareCandy++; add(+cfg.candy || 0); }
+              else { otherItems++; add(+cfg.other || 0); }
             } else if (picked.kind === 'geode') {
-              if (picked.tier === 4 && megaOpen) supremeFloors.push(fl);
-              else if (picked.tier === 3) legendFloors.push(fl);
-              else if (picked.tier === 2) rare++;
-              else if (picked.tier === 1) uncommon++;
+              const t = picked.tier;
+              if (t === 4 && megaOpen) { supremeFloors.push(fl); add(W[4] || 0); }
+              else if (t === 3) { legendFloors.push(fl); add(W[3] || 0); }
+              else if (t === 2) { rare++; add(W[2] || 0); }
+              else if (t === 1) { uncommon++; add(W[1] || 0); }
+              else { common++; add(W[0] || 0); }
             } else if (picked.kind === 'plate') {
               if (!plates.length) continue;
               const pType = pickW(plates, () => 1);
@@ -1042,11 +1074,15 @@
       };
       doRolls(false, wallRolls);
       if (guardEvery && fl % guardEvery === 0) {
-        rng(); // guard shards
+        const sr = rng(); // guard shards
+        const gs = q(L.GUARD_SHARDS[band], bonus, sr);
+        shards += gs;
+        add(gs * (+cfg.shard || 0));
         doRolls(true, guardRolls);
       }
+      floorValues[fl - 1] = value;
     }
-    return { supremeFloors, legendFloors, rare, uncommon, rareCandy };
+    return { supremeFloors, legendFloors, common, uncommon, rare, rareCandy, otherItems, fossils, shards, money, value, floorValues };
   }
   function ugXray10(st, wantDepth) {
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
@@ -1054,16 +1090,20 @@
     const validDepths = [200, 250, 300, 350, 400];
     const scanDepth = validDepths.includes(Number(wantDepth)) ? Number(wantDepth) : 400;
     const megaOpen = ugMegaOpen() ? 1 : 0;
-    const cacheKey = `${trainerKey()}|${baseRunN}|${scanDepth}|${starts.join(',')}|${megaOpen}|${st.left}`;
+    const cfg = ugScoreCfg(), sig = ugScoreSig(cfg);
+    const lootStamp = `${ADV()?.unlocked || ''}|${Object.keys(st.U?.plates || {}).length}`;
+    const cacheKey = `${trainerKey()}|${baseRunN}|${scanDepth}|${starts.join(',')}|${megaOpen}|${st.left}|${sig}|${lootStamp}`;
     if (ugXrayCache.key === cacheKey && ugXrayCache.data) return ugXrayCache.data;
     const lootPool = ugLootPool();
     const trips = [];
+    const floors = new Map();
     for (let offset = 0; offset < 10; offset++) {
       const runN = baseRunN + offset;
       const byStart = [];
-      let bestOpt = null, bestScore = -1;
+      let bestOpt = null, bestScore = -Infinity;
       for (const s of starts) {
-        const res = ugXrayLoot(runN, s, scanDepth, lootPool);
+        const res = ugXrayLoot(runN, s, scanDepth, lootPool, cfg);
+        floors.set(`${runN}|${s}`, res.floorValues);
         const opt = {
           start: s,
           supreme: res.supremeFloors.length,
@@ -1072,11 +1112,16 @@
           rare: res.rare,
           uncommon: res.uncommon,
           rareCandy: res.rareCandy,
+          common: res.common,
+          otherItems: res.otherItems,
+          fossils: res.fossils,
+          shards: res.shards,
+          money: res.money,
+          value: res.value,
         };
         byStart.push(opt);
-        const W = ugGeodeW();
-        const sc = opt.rare * (W[2] || 0) + opt.uncommon * (W[1] || 0) + opt.legend * (W[3] || 0) + opt.supreme * (W[4] || 0) + opt.rareCandy * 20 + s;
-        if (sc > bestScore) { bestScore = sc; bestOpt = opt; }
+        const sc = Number(opt.value) || 0;
+        if (sc > bestScore || (sc === bestScore && s > (bestOpt?.start || 0))) { bestScore = sc; bestOpt = opt; }
       }
       trips.push({
         offset,
@@ -1089,12 +1134,39 @@
         rare: bestOpt?.rare || 0,
         uncommon: bestOpt?.uncommon || 0,
         rareCandy: bestOpt?.rareCandy || 0,
+        value: bestOpt?.value || 0,
         byStart,
       });
     }
-    const data = { baseRunN, scanDepth, trips };
+    const data = { baseRunN, scanDepth, scoreSig: sig, cacheKey, trips };
+    ugXrayFloorCaches.set(cacheKey, floors);
+    if (ugXrayFloorCaches.size > 4) ugXrayFloorCaches.delete(ugXrayFloorCaches.keys().next().value);
     ugXrayCache = { key: cacheKey, data };
     return data;
+  }
+  // 透视价值按队伍实际可到达层数截断：只统计 start..depth 的掉落，避免弱队被深层至尊误导。
+  function ugXrayValueAt(xray, runN, opt, depth = null) {
+    if (!opt) return 0;
+    if (depth == null) return Number(opt.value) || 0;
+    const floors = ugXrayFloorCaches.get(xray?.cacheKey);
+    const arr = floors?.get(`${runN}|${opt.start}`);
+    if (!Array.isArray(arr) || !arr.length) return Number(opt.value) || 0;
+    const d = Math.min(arr.length, Math.max(0, Math.floor(Number(depth) || 0)));
+    return d >= opt.start ? (Number(arr[d - 1]) || 0) : 0;
+  }
+  function ugXrayStartsAt(xray, stepIdx, starts, depth = null) {
+    const trip = xray?.trips?.[stepIdx];
+    if (!trip?.byStart?.length) return starts.slice();
+    const runN = xray.baseRunN + stepIdx;
+    const val = (o) => ugXrayValueAt(xray, runN, o, depth);
+    let sorted = [...trip.byStart].sort((a, b) => val(b) - val(a) || b.start - a.start);
+    if (depth != null) {
+      const valid = sorted.filter((o) => o.start <= Math.max(1, Math.floor(Number(depth) || 0)));
+      if (valid.length) sorted = valid;
+    }
+    const out = sorted.slice(0, 2).map((o) => o.start);
+    if (depth != null && !out.includes(starts[0])) out.push(starts[0]);
+    return [...new Set(out)];
   }
   async function ugSimExact(team, themeKey, start, runN, job) {
     const key = `${team.map((m) => `${m.uid}:${m.id}:${m.level}:${m.rank || 0}`).sort().join(',')}|${themeKey}|${start}|${runN}`;
@@ -1154,24 +1226,20 @@
       .filter((b) => b.next && (deepMode !== 'exclude' || !isDeepTheme(b.next)))
       .sort((a, b) => outEnd(a) - outEnd(b) || a.bay - b.bay)
       .slice(0, maxToday);
-    const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope };
+    const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope, scoreSig: ugScoreSig() };
     if (!ten && (pool.length < 3 || !visibleBays.length)) return out;
 
     const allowedThemes = st.C.THEMES.map((x) => x.key).filter((k) => deepMode !== 'exclude' || !isDeepTheme(k));
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
     const xray = ugXray10(st, scope.scanDepth);
+    const scoreCfg = ugScoreCfg();
 
-    // 透视剪枝：按该趟全部掉落的实际价值（ugGeodeW 等）挑最值钱的起步层来搜索
-    const WX = ugGeodeW();
-    const startValue = (o) => (Number(o.rare) || 0) * (WX[2] || 0) + (Number(o.uncommon) || 0) * (WX[1] || 0) + (Number(o.legend) || 0) * (WX[3] || 0) + (Number(o.supreme) || 0) * (WX[4] || 0) + (Number(o.rareCandy) || 0) * 20 + (Number(o.start) || 0);
-    const searchStartsOf = (stepIdx) => {
-      const trip = xray.trips[stepIdx];
-      if (!trip?.byStart?.length) return starts;
-      return [...trip.byStart].sort((a, b) => startValue(b) - startValue(a) || b.start - a.start).slice(0, 2).map((o) => o.start);
-    };
+    // 透视剪枝：使用统一评分对象；传入 depth 时只按队伍实际可到达层数截断掉落，避免弱队被深层至尊误导
+    const startValue = (o) => Number.isFinite(Number(o?.value)) ? Number(o.value) : ugXrayWorth(o, scoreCfg);
+    const searchStartsOf = (stepIdx, depth = null) => ugXrayStartsAt(xray, stepIdx, starts, depth);
 
-    // 收益最大化且「够用就好」：按全部掉落的实际价值＋层数评分（不给至尊/传说额外加权），同等收益下再选总战力更省的队伍
-    const scoreOpt = (r) => ugRunScore(r);
+    // 收益最大化且「够用就好」：按统一评分对象的全部掉落价值＋层数评分，同等收益下再选总战力更省的队伍
+    const scoreOpt = (r) => ugRunScore(r, scoreCfg);
     const compareEntry = (a, b) => {
       const oa = a.bestOpt, ob = b.bestOpt;
       if (!oa && !ob) return 0;
@@ -1399,7 +1467,8 @@
       const free = pool.filter((p) => !taken.has(p.mon.uid));
       if (free.length < 3) continue;
       const cfg = trip.future ? LFut : LVis;
-      const searchStarts = searchStartsOf(trip.stepIdx);
+      const baseSearchStarts = searchStartsOf(trip.stepIdx);
+      const evaluatedStartSet = new Set([starts[0], ...baseSearchStarts]);
       const { swapOrder, seedTeams } = buildSeedTeams(free, trip.th, cfg, trip.future);
       if (!seedTeams.length) continue;
 
@@ -1416,26 +1485,38 @@
               powerSum: ps.reduce((s, p) => s + p.power, 0),
               startOptions: [],
               bestOpt: null,
-              bestScore: -1,
+              bestScore: -Infinity,
             };
             evaluated.set(k, entry);
             fresh.push(entry);
           }
         }
         if (fresh.length) {
+          // 先测起始层 1 得到该队实际可到达层数，再用截断到该深度的透视选候选起始层，避免弱队被深层至尊误导
+          const anchor = starts[0];
+          const anchorRes = await ugRunPool(fresh, (entry) => ugSimExact(entry.mons, trip.th, anchor, trip.runN, job), job);
+          for (let i = 0; i < fresh.length; i++) if (anchorRes[i]) fresh[i].startOptions.push(anchorRes[i]);
           const tasks = [];
-          for (const entry of fresh) for (const s of searchStarts) tasks.push({ entry, start: s });
-          const results = await ugRunPool(tasks, ({ entry, start }) => ugSimExact(entry.mons, trip.th, start, trip.runN, job), job);
-          for (let i = 0; i < tasks.length; i++) tasks[i].entry.startOptions.push(results[i]);
           for (const entry of fresh) {
-            entry.startOptions.sort((a, b) => a.start - b.start);
-            let bestOpt = entry.startOptions[0], bestScore = -1;
+            const anchorOpt = entry.startOptions.find((o) => o?.start === anchor);
+            const depthHint = anchorOpt ? Math.max(0, Math.floor(Number(anchorOpt.depth) || 0)) : 0;
+            for (const s of searchStartsOf(trip.stepIdx, depthHint)) if (s !== anchor) tasks.push({ entry, start: s });
+          }
+          if (tasks.length) {
+            const results = await ugRunPool(tasks, ({ entry, start }) => ugSimExact(entry.mons, trip.th, start, trip.runN, job), job);
+            for (let i = 0; i < tasks.length; i++) if (results[i]) tasks[i].entry.startOptions.push(results[i]);
+          }
+          for (const entry of fresh) {
+            entry.startOptions = entry.startOptions.filter(Boolean).sort((a, b) => (Number(a.start) || 0) - (Number(b.start) || 0));
+            if (!entry.startOptions.length) continue;
+            let bestOpt = entry.startOptions[0], bestScore = -Infinity;
             for (const opt of entry.startOptions) {
               const sc = scoreOpt(opt);
               if (sc > bestScore) { bestScore = sc; bestOpt = opt; }
             }
             entry.bestOpt = bestOpt;
             entry.bestScore = bestScore;
+            for (const opt of entry.startOptions) if (Number.isInteger(opt?.start)) evaluatedStartSet.add(opt.start);
           }
         }
         return teamList.map((ps) => evaluated.get(keyOf(ps))).filter(Boolean);
@@ -1478,7 +1559,7 @@
       }
       if (cur && cur.bestOpt) {
         for (const m of cur.mons) taken.add(m.uid);
-        assigned.set(trip, { ...cur, searchStarts });
+        assigned.set(trip, { ...cur, searchStarts: [...evaluatedStartSet] });
       }
     }
 
@@ -1651,7 +1732,7 @@
     const themes = st.C.THEMES.map(x => x.key).filter(key => ugAllowedTheme(key, scope.excludeDeep)
       && (!planning || bays.some(b => b.next === key)));
     const pool = ugPool(st), starts = scope.start150 ? [UG_FIXED_START] : ugStarts(st);
-    const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope };
+    const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope, scoreSig: ugScoreSig() };
     if (pool.length < 3) return out;
     const one = ugOne(starts, P), per = 2 * one, seeds = ugSeeds(st.day, P.sure);
     job.total = themes.length * per + bays.length * one;
@@ -2062,6 +2143,7 @@
         who,
         day:res.day,
         savedAt:Date.now(),
+        scoreSig:res.scoreSig||ugScoreSig(),
         ids:Array.isArray(res.ids)?res.ids:[],
         pool:res.pool||0,
         scope:res.scope||{},
@@ -2085,6 +2167,7 @@
     try{
       const raw=JSON.parse(localStorage.getItem(ten?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY)||'null');
       if(!raw||raw.who!==who||!Array.isArray(raw.plan?.steps)||!raw.plan.steps.length)return null;
+      if(raw.scoreSig!==ugScoreSig())return null;
       const st=ugState();
       if(!st||raw.day!==st.day)return null;
       const G=NS.Game;
@@ -2095,7 +2178,7 @@
           mons:mons.length===3?mons:null,start:s.start,floors:s.floors,at:s.at||[],startOptions:s.startOptions||[]};
       }).filter(Boolean);
       if(!steps.length)return null;
-      return {day:raw.day,savedAt:Number(raw.savedAt)||0,restored:true,ids:raw.ids||[],pool:raw.pool||0,rows:[],scope:raw.scope||{},plan:{steps,ten:raw.plan.ten===true,schedules:raw.plan.schedules,autoSkippedDeep:raw.plan.autoSkippedDeep||[],reserveInfo:raw.plan.reserveInfo||null}};
+      return {day:raw.day,savedAt:Number(raw.savedAt)||0,restored:true,scoreSig:raw.scoreSig||'',ids:raw.ids||[],pool:raw.pool||0,rows:[],scope:raw.scope||{},plan:{steps,ten:raw.plan.ten===true,schedules:raw.plan.schedules,autoSkippedDeep:raw.plan.autoSkippedDeep||[],reserveInfo:raw.plan.reserveInfo||null}};
     }catch{return null;}
   }
   function selectOwner(){
@@ -2240,23 +2323,34 @@
     const themes=st.C.THEMES.map(t=>t.key);
     const allowed=themes.filter(th=>ugAllowedTheme(th,job.scope.excludeDeep));
     const xray=ugXray10(st,job.scope.scanDepth);
+    const baseRunN=Number.isInteger(st.U?.n)&&st.U.n>=0?st.U.n:0;
     const options=new Map(steps.map(step=>[step.runN,new Map()]));
     const candidateTeams=new Map();
     const uidBits=new Map();
-    const tasks=steps.flatMap((step,index)=>{
-      const preferred=[...(xray.trips[index]?.byStart||[])].sort((a,b)=>ugXrayWorth(b)-ugXrayWorth(a)||b.start-a.start);
-      const shortlist=[...new Set([step.start,preferred[0]?.start,preferred[1]?.start,starts.at(-1)].filter(start=>starts.includes(start)))];
-      return (result.candidates?.get(step.runN)||[]).flatMap(team=>{
+    const anchor=starts[0];
+    const anchorTasks=[];
+    for(const step of steps){
+      for(const team of result.candidates?.get(step.runN)||[]){
         const mask=team.mons.reduce((bits,mon)=>{
           if(!uidBits.has(mon.uid))uidBits.set(mon.uid,1n<<BigInt(uidBits.size));
           return bits|uidBits.get(mon.uid);
         },0n);
         candidateTeams.set(team.key,team.mons);
-        return allowed.flatMap(th=>shortlist.map(start=>({step,th,start,team,mask})));
-      });
-    });
-    job.total=Math.max(job.total,job.done+tasks.length);
-    const outcomes=await ugRunPool(tasks,({step,th,start,team})=>ugSimExact(team.mons,th,start,step.runN,job),job);
+        for(const th of allowed)anchorTasks.push({step,th,start:anchor,team,mask});
+      }
+    }
+    job.total=Math.max(job.total,job.done+anchorTasks.length*2);
+    const anchorOut=await ugRunPool(anchorTasks,({step,th,start,team})=>ugSimExact(team.mons,th,start,step.runN,job),job);
+    const extraTasks=[];
+    for(let i=0;i<anchorTasks.length;i++){
+      const t=anchorTasks[i],r=anchorOut[i];
+      const depth=Math.max(0,Math.floor(Number(r?.depth)||0));
+      const stepIdx=Math.max(0,t.step.runN-baseRunN);
+      for(const s of ugXrayStartsAt(xray,stepIdx,starts,depth))if(s!==anchor)extraTasks.push({...t,start:s});
+    }
+    const extraOut=await ugRunPool(extraTasks,({step,th,start,team})=>ugSimExact(team.mons,th,start,step.runN,job),job);
+    const tasks=[...anchorTasks,...extraTasks];
+    const outcomes=[...anchorOut,...extraOut];
     const coverageByTrip=new Map();
     for(const [i,{step,th,team,mask}] of tasks.entries()){
       const outcome=outcomes[i], byTheme=options.get(step.runN);
@@ -2459,7 +2553,7 @@
         }
         ugResults[ten?"ten":mode]=result;
         if(mode==='plan')ugSavePlan(owner,result);
-        ugCompleted={scope,elapsedMs:Math.max(0,Date.now()-job.startedAt)};
+        ugCompleted={scope,scoreSig:ugScoreSig(),elapsedMs:Math.max(0,Date.now()-job.startedAt)};
         if(result.pool<3)notice='目前凑不出三只可出发的宝可梦。';
         else if(recheck)notice='已按实际矿道重新安排剩余趟次。';
       }

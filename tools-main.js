@@ -391,6 +391,12 @@
       ugIncomeBreak: (g, o, p) => `已领取 ${g} 趟 + 探险中/待领取 ${o} 趟 + 计划剩余 ${p} 趟`,
       ugTenKeep: '正在重新计算，下方保留上一次的推荐队伍结果',
       ugSavedStale: '上次保存的推荐队伍结果已过期（矿道或出发序号已变化），已忽略，请重新计算。',
+      ugScoreTitle: '评分配置', ugScoreHint: '只影响收益评分、透视排序、起始层选择和十趟排班；修改后需要重新计算。',
+      ugScorePreset: '预设', ugScoreReset: '恢复默认', ugScoreCustom: '自定义',
+      ugScorePresets: { balanced: '综合价值', supreme: '至尊优先', legend: '传说优先', rare: '稀有晶洞优先', candy: '神奇糖果优先', fossil: '化石优先', custom: '自定义' },
+      ugScoreGeode: '晶洞权重', ugScoreTiers: ['普通', '少见', '稀有', '传说', '至尊'],
+      ugScoreCandy: '神奇糖果', ugScoreFossil: '化石', ugScoreShard: '碎片', ugScoreOther: '其他道具', ugScoreMoney: '金币 / 1000₽', ugScoreFloor: '每层（平手）',
+      ugScoreChanged: '评分权重已更新，请重新计算排班。',
       ugAhead: '接下来的收益', ugAheadAt: (s) => `从第 ${s} 层出发`, ugAheadIf: (s, f) => `从第 ${s} 层出发 · 估算到 ${f} 层`, ugAheadNone: '这几层没有掉落',
       ugAheadBestTip: (f) => `未点「计算」时按从该出发层向下约 50 层估算到第 ${f} 层；点「计算」后按推荐队伍模拟到的层数准确列出全部掉落`,
       ugFossilOut: (n) => `探险中的队伍带回的 ${n} 只里就有`,
@@ -531,7 +537,7 @@
         ugIncome: '按今天的出发编号与计算结果统计收益：预计今日总收益＝今日已领取（记录里的已完成趟次，全部掉落按编号固定序列还原）＋探险中或已回来待领取的队伍（掉落已由编号定好）＋计算结果里今天剩余计划趟次的预计掉落；今日已获取＝今日已领取趟次的实际掉落。点击「计算」后，计划剩余部分按计算结果准确统计。',
         ugFossil: '复活的化石是不是异色，由存档里的化石计数事先定好，所以能算出往后第几只是异色。',
         ugGeode: '晶洞开出哪颗宝石，由存档里这一档已开的数量事先定好，所以能列出接下来每一颗。宝石从你拥有的宝可梦的属性里抽，抓到新属性后可能会变。金框比晶洞高一档，蓝框还会掉超级进化石，绿框是手上的晶洞现在开就会得到的。',
-        ugPlan: '用照搬游戏代码的多核模拟（Web Worker 池并行，不存档）按蛛的「十次排班」排出今天最多十趟的派遣：每趟派哪个栏位、哪条矿道、哪支队伍、从第几层出发，并按实际时间排好先派后派、归来领取的顺序。\n幽暗/远古矿道采用「自动判断」：能打穿这一趟的至尊（或半数以上传说）就照常派，收益太低就自动跳过并在这里提示，把队伍留给普通矿道。\n计分按每次出发能带回的全部掉落（各档晶洞按开出的宝石碎片价值，加上金币、碎片、道具、化石、石板）和层数，不再给至尊/传说额外加权；同等收益下优先选总战力更省、耗时更短的队伍。\n每趟都会显示队伍图标、矿道图标、预计到达层数与带回的掉落；轮到这一趟时点「一键应用」写入队伍和起始层（不会派出）。领取归来的队伍后，如果矿道重抽了，点「核验本趟」按实际矿道重排剩余趟次。',
+        ugPlan: '用照搬游戏代码的多核模拟（Web Worker 池并行，不存档）按蛛的「十次排班」排出今天最多十趟的派遣：每趟派哪个栏位、哪条矿道、哪支队伍、从第几层出发，并按实际时间排好先派后派、归来领取的顺序。\n幽暗/远古矿道采用「自动判断」：能打穿这一趟的至尊（或半数以上传说）就照常派，收益太低就自动跳过并在这里提示，把队伍留给普通矿道。\n计分按每次出发能带回的全部掉落（各档晶洞、金币、碎片、道具、化石、石板）和层数统一算分；计分权重可在上方「评分配置」中修改、保存自定义或切换预设，界面显示、透视剪枝和排班共用同一套权重；同等收益下优先选总战力更省、耗时更短的队伍。\n每趟都会显示队伍图标、矿道图标、预计到达层数与带回的掉落；轮到这一趟时点「一键应用」写入队伍和起始层（不会派出）。领取归来的队伍后，如果矿道重抽了，点「核验本趟」按实际矿道重排剩余趟次。',
         battle: '「计算」在存档副本上模拟这场对战，找出 PC 里胜率最高的队伍；队伍里有向好友借的宝可梦，也算在内。团体战还会从好友能借给你的宝可梦里挑最多 4 只，空位由训练家补上；借来的一开打，当天就不能再借。「应用」像在游戏里选队一样换上它，道馆和游荡神兽换的是主队伍，点「还原原来的队伍」就换回来。胜率旁边是模拟的局数和赢的局数，下面是赢一场的用时（按现在的游戏速度；团体战是打倒首领的回合数），胜率一样时选赢得更快的；写着「差不多」的，不比现在的队伍明显更好。天气和昼夜会影响伤害，卡片上写着胜率按哪种算，变了会提示重新计算。传说区域的天气跟着你进去时所在的章节走；没进去时，按点「计算」那一刻所在的章节算。传说超级团体战在游戏预告下一场后就会列出，按开放时计算；卡片上可以点选要算的阶（捕获、精英 I 到 V、✦），打过的带 ✓。还没抓到的游荡神兽也列在「传说」里：在它现在所在的章节、它带来的天气下，队伍满血时遇到它来算，路上的对战不算在内。传说区域、章节的超级团体战和阿尔宙斯的捕获战要反复打：首领的血量不随上场的数量变，每只宝可梦都要轮流出手，弱的那只只会拖慢，所以推荐的队伍可能不满 6 只。传说区域、游荡神兽、精英和超级团体战还会试禁用招式（只留能让对手中毒、灼伤或麻痹的招式），明显更好、另测 120 场仍然更好才列出，胜率按那 120 场算。「应用禁用」换上队伍并设一次禁用，和在招式界面手动设一样；之后它们在所有对战里都不用这些招式，工具不会再自动改动，「还原禁用」改回原来的设置（之后手动改过的不动）。对战塔会试让等阶 II 及以下的宝可梦攻击招式只用能让对手中毒或灼伤的，同样的局数平均高 1 层以上才列出；对战塔每一局按开始时的禁用打到底，所以新的一局开始前「应用禁用」，开始后就可以「还原禁用」。追捕队列换队时不设禁用。',
       },
     },
@@ -820,6 +826,12 @@
       ugIncomeBreak: (g, o, p) => `${g} collected + ${o} out/ready + ${p} planned`,
       ugTenKeep: 'Recalculating: the previous team plan stays below',
       ugSavedStale: 'The saved team plan is out of date (tunnels or run number changed) and was ignored. Work it out again.',
+      ugScoreTitle: 'Scoring weights', ugScoreHint: 'Used by all loot scoring, xray ranking, start-floor choice and the ten-run schedule. Recalculate after changing it.',
+      ugScorePreset: 'Preset', ugScoreReset: 'Reset defaults', ugScoreCustom: 'Custom',
+      ugScorePresets: { balanced: 'Balanced value', supreme: 'Supreme first', legend: 'Legendary first', rare: 'Rare first', candy: 'Rare Candy first', fossil: 'Fossils first', custom: 'Custom' },
+      ugScoreGeode: 'Geode weights', ugScoreTiers: ['Common', 'Uncommon', 'Rare', 'Legendary', 'Supreme'],
+      ugScoreCandy: 'Rare Candy', ugScoreFossil: 'Fossil', ugScoreShard: 'Shards', ugScoreOther: 'Other items', ugScoreMoney: 'Money / 1000₽', ugScoreFloor: 'Per floor (tie)',
+      ugScoreChanged: 'Scoring weights updated. Recalculate the plan.',
       ugAhead: 'Loot ahead', ugAheadAt: (s) => `from floor ${s}`, ugAheadIf: (s, f) => `from floor ${s} · est. to ${f}`, ugAheadNone: 'No loot on these floors',
       ugAheadBestTip: (f) => `Without the plan worked out, estimates down to about 50 floors below the start (floor ${f}); run the plan for the exact floor from the recommended team and the full loot`,
       ugFossilOut: (n) => `among the ${n} the expeditions out bring back`,
@@ -957,7 +969,7 @@
         ugIncome: 'Today’s income from the run numbers and the worked-out plan: expected total today = collected runs today (loot rebuilt from the fixed sequence of each number) + teams out or back and not yet collected (their loot is fixed by their numbers) + the remaining planned runs from the calculation; obtained today = the actual loot of the runs collected today.',
         ugFossil: 'Whether a revived fossil is shiny is fixed in advance by the fossil count in your save, so the next shiny is known.',
         ugGeode: 'Which gem a geode gives is fixed in advance by how many of that kind you have opened, so each one to come is listed. Gems are drawn from the types of the Pokémon you own, so a new type caught can change them. Gold: a tier above its geode; blue: a Mega Stone too; green: what the geodes you hold give now.',
-        ugPlan: 'Uses a multi-core port of the game’s own simulation (a Web Worker pool, nothing saved) to build 蛛’s ten-run schedule for the rest of today: which bay, tunnel, team and start floor for each of up to ten trips, in the order they leave and come back.\nDark/Ancient tunnels are judged automatically: a trip is included when the team can reach its Supreme geodes (or at least half its Legendary ones), and skipped with a note here when the haul is too low, leaving the team for an ordinary tunnel.\nEvery trip is scored by all the loot it brings back (geodes at the shard value of the gem they open, plus money, shards, items, fossils and plates) and the floors cleared — no extra weight for Legendary or Supreme geodes; ties prefer the cheaper team and the shorter run.\nEach trip shows its team sprites, tunnel icon, expected floors and loot; when a trip is due, Apply puts its team and start floor in the bay (it does not send them). After collecting a returning team, verify the trip if a tunnel was redrawn to reschedule the rest.',
+        ugPlan: 'Uses a multi-core port of the game’s own simulation (a Web Worker pool, nothing saved) to build 蛛’s ten-run schedule for the rest of today: which bay, tunnel, team and start floor for each of up to ten trips, in the order they leave and come back.\nDark/Ancient tunnels are judged automatically: a trip is included when the team can reach its Supreme geodes (or at least half its Legendary ones), and skipped with a note here when the haul is too low, leaving the team for an ordinary tunnel.\nEvery trip is scored with one consistent scoring config across all loot (geodes, money, shards, items, fossils and plates) and floors — edit the weights or pick a preset in Scoring weights above; the UI, xray pruning and schedule all share the same weights, and ties prefer the cheaper team and the shorter run.\nEach trip shows its team sprites, tunnel icon, expected floors and loot; when a trip is due, Apply puts its team and start floor in the bay (it does not send them). After collecting a returning team, verify the trip if a tunnel was redrawn to reschedule the rest.',
         battle: 'Work it out simulates the fight on a copy of your save and finds the best team in your PC, with a friend’s Pokémon the team has borrowed. For a raid it also picks up to 4 of those your friends can lend, trainers taking the places left; once the raid starts, the borrowed are used up for the day. Apply puts it in as the game’s team picker does; for a gym or a roaming legendary, as your main team, and Put team back undoes that. Beside each chance are the runs won and played; under it, the time a win takes (at the game speed set; for a raid, the turns to bring the boss down). Of teams winning as often the faster is picked; About the same marks one not clearly better than the team you have. Weather and night change some damage: a card says which its chance was worked out for, and when that has changed. A legend’s zone has the weather of the chapter you go in from; until you are in it, it is worked out for the chapter you are in as you press the button. The Legendary Mega Raid is listed once the game names the next one, worked out as when it opens; its card picks the step to work out (Capture, Elite I to V, ✦), those beaten ticked. The roaming legendaries still free are under Legends too: each met by a team at full health in the chapter it is in, in the weather it brings, the fights on the way there left out. Legend zones, the chapters’ Mega Raids and Arceus’s capture fight are played again and again: the boss has the same health however many come and each Pokémon takes its turn, so a much weaker one only slows the win, and the best team may be short of six. For legend zones, roaming legendaries, Elite and Mega Raids it also tries banning moves (keeping only those that can poison, burn or paralyse the foe) and lists the bans when they clearly help and still do on 120 other runs, with the chances on those runs. Apply bans puts the team in and sets the bans once, as the game’s moves screen does; from then on those Pokémon leave the moves out of every fight, and the panel never changes them on its own. Put back gives them the bans they had (unless you changed them since). For the Battle Tower it tries cutting the damaging moves of Pokémon of rank II or below to those that can poison or burn, listed when the same runs go a floor higher on average; a Tower run keeps the bans its Pokémon held as it started, to its end, so Apply bans before a run starts, and once it has you can Put back. The hunt queue puts teams in without bans.',
       },
     },
@@ -6958,6 +6970,21 @@
   // one tunnel per bay is known ahead.
   const UGC = () => NS.CONFIG?.UNDERGROUND;
   const UG_GEODES = ['common', 'uncommon', 'rare', 'legendary', 'mega'];
+  const UG_SCORE_DEFAULT = { preset: 'balanced', geode: [108.14, 181.39, 359.8, 1000, 5000], candy: 20, fossil: 40, shard: 1, other: 5, money: 1, floor: 0.0001 };
+  const ugScoreCfg = () => { try { return window.PcgMineScore?.get?.() || UG_SCORE_DEFAULT; } catch { return UG_SCORE_DEFAULT; } };
+  const ugScoreSig = (cfg = ugScoreCfg()) => { try { return window.PcgMineScore?.sig?.(cfg) || JSON.stringify(cfg); } catch { return JSON.stringify(cfg); } };
+  let ugScoreOpen = (() => { try { return store.get('mineScoreOpen', false) === true; } catch { return false; } })();
+  function ugMineScoreChanged() {
+    if (ugJob) ugJob.stop = true;
+    ugBest = null;
+    ugTenNote = '';
+    ugManualState.clear();
+    ugRestoreOff = true;
+    try { void ugSpiderReq('stop', UG_TEN_SCOPE, 3000); } catch {}
+    try { void ugSpiderReq('clear-ten', UG_TEN_SCOPE, 3000); } catch {}
+    try { showToast(T().ugScoreChanged); } catch {}
+    render(true);
+  }
   const UG_FOSSIL_ITEM = { 138: 'helix-fossil', 140: 'dome-fossil', 142: 'old-amber', 345: 'root-fossil', 347: 'claw-fossil', 408: 'skull-fossil', 410: 'armor-fossil', 564: 'cover-fossil', 566: 'plume-fossil', 696: 'jaw-fossil', 698: 'sail-fossil' };
   const ugOpen = () => { try { return (ADV()?.badges || []).includes(UGC().OPEN_BADGE); } catch { return false; } };
   const ugBand = (floor) => { let band = 0; UGC().LOOT.BANDS.forEach((from, i) => { if (floor >= from) band = i; }); return band; };
@@ -7066,13 +7093,8 @@
   // plate the game already gave turns into its geode, so it counts as that geode. A Supreme Geode opens into a Supreme
   // Gem (an Opal before v0.6.2), worth its GEM_PRICE, though the counter no longer offers one since v0.6.21.
   function ugGeodeW() {
-    const U = UGC();
-    return [0, 1, 2, 3, 4].map((t) => {
-      if (t > 3) return +U.GEM_PRICE?.[4] || 0;
-      let reach = 1, gems = 0;
-      for (let k = t; k <= 3; k++) { const stay = k < 3 ? 1 - (+U.GEODE_UP?.[k] || 0) : 1; gems += reach * stay * (+U.GEM_PRICE?.[k] || 0); reach *= 1 - stay; }
-      return gems;
-    });
+    const c = ugScoreCfg();
+    return Array.isArray(c.geode) && c.geode.length === 5 ? c.geode.map((v) => Number(v) || 0) : UG_SCORE_DEFAULT.geode.slice();
   }
   // An item's price in the game (sell value, else Exp. Candy or shop price), only to show the dearest loot first
   const ugItemPrice = (id) => { const C = NS.CONFIG; return +C.SELL?.VALUE?.[id] || +C.EXP_CANDIES?.[id]?.price || +(C.SHOP || []).find((x) => x.id === id && x.price > 0)?.price || 0; };
@@ -7083,7 +7105,7 @@
   // slowly).
   let ugCache = { stamp: '', map: new Map() };
   function ugExpect(start) {
-    const U = NS.Game.S.under || {}, stamp = [Math.floor(Date.now() / 60000), ADV()?.unlocked, (U.slots || []).length, Object.keys(U.plates || {}).length, ugMegaOpen()].join('|');
+    const U = NS.Game.S.under || {}, stamp = [Math.floor(Date.now() / 60000), ADV()?.unlocked, (U.slots || []).length, Object.keys(U.plates || {}).length, ugMegaOpen(), ugScoreSig()].join('|');
     if (ugCache.stamp !== stamp) ugCache = { stamp, map: new Map() };
     if (ugCache.map.has(start)) return ugCache.map.get(start);
     const C = UGC(), L = C.LOOT, { items, plates } = ugLootPool(), W = ugGeodeW(), passes = 1 + Math.min(1, Math.max(0, ugBonus(start) - 1));
@@ -7123,7 +7145,7 @@
   // it clears, as the rest of the loot comes with depth. So a deep start clearing a few floors, a hair more legendary
   // geodes for far fewer geodes in all, gives way to a shallower one clearing many more.
   const UG_LEGEND = 0, UG_GEODE = 1e4;
-  const ugValue = (g) => (g.geodes + g.legend * UG_LEGEND) * UG_GEODE + g.floors;
+  const ugValue = (g) => { const c = ugScoreCfg(); return g.geodes + g.legend * UG_LEGEND + (+c.floor || 0) * g.floors; };
   // What a run on its own seed brings, in ugValue's terms, from its own loot: the geodes of the floors it clears (a plate
   // counting as a geode of its tier, as on average; a Supreme one only while Mega Evolution is open) and those floors;
   // with its floors and the whole of that loot (ugTally), to show
@@ -7694,6 +7716,7 @@
     } catch {}
     finally { ugRestoreBusy = false; }
   }
+  // TODO(后续实测): 同一存档快照对拍 plan-ten 与本地 ugDayPlan 的总收益/每趟层数，再评估是否合并顺序枚举与主题概率。
   async function ugFind() {
     const st = ugState();
     if (ugJob || !st || !st.left) return;
@@ -7750,14 +7773,14 @@
       stt.box[i] = uid; chosen.add(uid);
     }
   }
-  // 掉落总价值（与引擎 ugLootValue 同口径：各档晶洞按宝石碎片价，糖果 20、化石 40、碎片 1、其他道具 5、金币/1000）
+  // 掉落总价值（与引擎 ugLootValue 共用同一套评分配置）
   function ugSumValue(sum) {
-    const W = ugGeodeW(), n = (i) => Number(sum?.geodes?.[i]) || 0;
+    const c = ugScoreCfg(), W = ugGeodeW(), n = (i) => Number(sum?.geodes?.[i]) || 0;
     let v = 0;
     for (let i = 0; i < 5; i++) v += n(i) * (W[i] || 0);
-    v += (Number(sum?.shards) || 0) + (Number(sum?.money) || 0) / 1000;
-    v += (Array.isArray(sum?.fossils) ? sum.fossils.length : 0) * 40;
-    for (const [id, c] of Object.entries(sum?.items || {})) v += (Number(c) || 0) * (id === 'rare-candy' ? 20 : 5);
+    v += (Number(sum?.shards) || 0) * (+c.shard || 0) + (Number(sum?.money) || 0) / 1000 * (+c.money || 0);
+    v += (Array.isArray(sum?.fossils) ? sum.fossils.length : 0) * (+c.fossil || 0);
+    for (const [id, count] of Object.entries(sum?.items || {})) v += (Number(count) || 0) * (id === 'rare-candy' ? (+c.candy || 0) : (+c.other || 0));
     for (const p of sum?.plates || []) v += W[p?.t || 0] || 0;
     return v;
   }
@@ -8065,7 +8088,7 @@
   async function ugDayPlan(st, pool, starts, n0, job) {
     const planned = ugPlanned(st), B = planned.length;
     if (!B) return null;
-    const one = ugOneX(starts), least = UG_GEODE * (ugGeodeW()[0] || 1), byUid = new Map(pool.map((p) => [p.mon.uid, p]));
+    const one = ugOneX(starts), least = ugGeodeW()[0] || 1, byUid = new Map(pool.map((p) => [p.mon.uid, p]));
     const runs = Array.from({ length: st.left }, (_, k) => ({ n: n0 + k, bay: planned[k]?.bay ?? null, odds: k < B ? [[planned[k].next, 1]] : null, round: 1, team: null }));
     // The bays the plan leaves out, each to its known tunnel
     const spare = ugBays(st).filter((b) => b.next && !planned.some((p) => p.bay === b.bay)).map((b) => ({ bay: b.bay, odds: [[b.next, 1]] }));
@@ -13096,6 +13119,14 @@
 #cc-panel .cc-ugfoot>.cc-radd{height:28px}
 #cc-panel .cc-ugdays{margin:0 0 8px}
 #cc-panel .cc-uglater{margin-top:2px;padding-top:10px;border-top:1px solid var(--line)}
+#cc-panel .cc-mine-score{padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
+#cc-panel .cc-mine-score>summary{cursor:pointer;font-weight:600}
+#cc-panel .cc-ugscore{display:flex;flex-direction:column;gap:8px;margin-top:8px}
+#cc-panel .cc-ugscore-row{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
+#cc-panel .cc-ugscore-row label{display:inline-flex;align-items:center;gap:6px;font-size:12px;color:var(--soft)}
+#cc-panel .cc-ugscore-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 10px}
+#cc-panel .cc-ugscore-item{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--faint)}
+#cc-panel .cc-ugscore-num{width:100%;box-sizing:border-box;height:28px}
 #cc-panel .cc-done{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--good);white-space:nowrap}
 #cc-panel .cc-done .cc-ico{width:13px;height:13px}
 #cc-panel .cc-bt{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--card2)}
@@ -13676,6 +13707,41 @@
       if (e.target.matches?.('[data-cast-cut]')) { setCastAutoCfg({ cutMin: e.target.value }); render(true); return; }
       if (e.target.matches?.('[data-cast-rolls]')) { setCastAutoCfg({ rolls: e.target.value }); render(true); }
     });
+    body.addEventListener('toggle', (e) => {
+      const d = e.target;
+      if (!d?.classList?.contains('cc-mine-score')) return;
+      ugScoreOpen = !!d.open;
+      store.set('mineScoreOpen', ugScoreOpen);
+    }, true);
+    body.addEventListener('change', (e) => {
+      const scorePanel = e.target.closest?.('details.cc-mine-score');
+      if (scorePanel?.open) { ugScoreOpen = true; store.set('mineScoreOpen', true); }
+      const presetSel = e.target.closest?.('[data-mine-score-preset]');
+      if (presetSel) {
+        if (presetSel.value === 'custom') {
+          const cur = window.PcgMineScore?.get?.();
+          if (cur) window.PcgMineScore.save({ ...cur, preset: 'custom' });
+        } else window.PcgMineScore?.preset?.(presetSel.value);
+        ugMineScoreChanged();
+        return;
+      }
+      const scoreInput = e.target.closest?.('[data-mine-score]');
+      if (scoreInput) {
+        const root = scoreInput.closest('.cc-mine-score') || body;
+        const val = (key) => {
+          const el = root.querySelector(`[data-mine-score="${key}"]`);
+          const n = Number(el?.value);
+          return Number.isFinite(n) && n >= 0 ? n : 0;
+        };
+        window.PcgMineScore?.save?.({
+          preset: 'custom',
+          geode: [0, 1, 2, 3, 4].map((i) => val('geode' + i)),
+          candy: val('candy'), fossil: val('fossil'), shard: val('shard'),
+          other: val('other'), money: val('money'), floor: val('floor'),
+        });
+        ugMineScoreChanged();
+      }
+    });
 
     // v4.4：地下推荐队伍每趟的「借出位」/「盒子位」下拉（切换借出位的单选框也走 change）
     body.addEventListener('change', (e) => {
@@ -13773,6 +13839,13 @@
       // What wipes or reorders can be taken back from its toast; a click without a pointer (detail 0) came from the keys
       const byKey = e.detail === 0;
       if (e.target.closest('[data-drops-reset]')) { const undo = resetDrops(); render(true); showToast(T().dropsCleared, undo, byKey); return; }
+      const ugScoreReset = e.target.closest('[data-mine-score-reset]');
+      if (ugScoreReset) {
+        const scorePanel = ugScoreReset.closest('details.cc-mine-score');
+        if (scorePanel?.open) { ugScoreOpen = true; store.set('mineScoreOpen', true); }
+        try { window.PcgMineScore?.reset?.(); } catch {}
+        ugMineScoreChanged(); return;
+      }
       const ugma = e.target.closest('[data-ug-mapply]');
       if (ugma) { ugManualApply(ugma.dataset.ugMapply); return; }
       const ugmr = e.target.closest('[data-ug-manual-run]');
@@ -16871,6 +16944,25 @@ ${manual}
     }).join('');
     return rows ? `<div class="cc-sec"><div class="cc-label"><span>${t.ugGeodeNext}</span>${helpBtn('ugGeode')}</div>${rows}</div>` : '';
   }
+  function ugScoreCfgHTML() {
+    const t = T(), cfg = ugScoreCfg(), presets = t.ugScorePresets || {}, tiers = t.ugScoreTiers || [];
+    const val = (v) => esc(String(Number(v) || 0));
+    const num = (key, label, v) => `<label class="cc-ugscore-item"><span>${esc(label)}</span><input class="cc-num cc-ugscore-num" type="number" min="0" step="any" data-mine-score="${key}" value="${val(v)}"></label>`;
+    const opts = ['balanced', 'supreme', 'legend', 'rare', 'candy', 'fossil', 'custom']
+      .map((id) => `<option value="${id}"${cfg.preset === id ? ' selected' : ''}>${esc(presets[id] || id)}</option>`).join('');
+    return `<details class="cc-sec cc-mine-score"${ugScoreOpen ? ' open' : ''}><summary class="cc-label"><span>${esc(t.ugScoreTitle)}</span></summary>`
+      + `<div class="cc-ugscore"><div class="cc-ugscore-row"><label>${esc(t.ugScorePreset)}<select class="cc-ugmsel" data-mine-score-preset>${opts}</select></label>`
+      + `<button type="button" class="cc-radd" data-mine-score-reset>${esc(t.ugScoreReset)}</button></div>`
+      + `<div class="cc-ugscore-grid">`
+      + cfg.geode.map((v, i) => num('geode' + i, `${t.ugScoreGeode} · ${tiers[i] || i}`, v)).join('')
+      + num('candy', t.ugScoreCandy, cfg.candy)
+      + num('fossil', t.ugScoreFossil, cfg.fossil)
+      + num('shard', t.ugScoreShard, cfg.shard)
+      + num('other', t.ugScoreOther, cfg.other)
+      + num('money', t.ugScoreMoney, cfg.money)
+      + num('floor', t.ugScoreFloor, cfg.floor)
+      + `</div><p class="cc-ugn">${esc(t.ugScoreHint)}</p></div></details>`;
+  }
   function mineHTML() {
     const t = T();
     if (!ugOpen()) {
@@ -16885,7 +16977,7 @@ ${manual}
     // v4.3：保留计算结果——刷新/重进地下时从计算核心已保存的方案恢复推荐队伍
     if (!ugBest && !ugJob) { try { ugRestorePlan(); } catch {} }
     let html = '';
-    for (const part of [ugTodayHTML, ugTeamsHTML, ugIncomeHTML, ugFossilHTML, ugGeodeHTML, ugLogHTML]) {
+    for (const part of [ugTodayHTML, ugScoreCfgHTML, ugTeamsHTML, ugIncomeHTML, ugFossilHTML, ugGeodeHTML, ugLogHTML]) {
       try { html += part(st); } catch { html += `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
     }
     return html;

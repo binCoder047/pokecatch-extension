@@ -69,6 +69,7 @@
         "https://pokecatch-online.pages.dev/*"
       ],
       "js": [
+        "mine-score.js",
         "pcg-ns-hook.js",
         "pcg-pc-tags.js",
         "tools-main.js"
