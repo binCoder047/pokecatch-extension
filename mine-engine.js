@@ -3851,54 +3851,74 @@
     try{game.save?.();}catch{}
     return {started:true,runsToday:Math.max(1,Number(cr.runsToday?.())||1),perDay:Math.max(1,Number(cr.perDay?.())||1),from,floor:Number(next.floor)||from,type:next.type};
   }
-  function prepareRaidLineup(region){
+  async function prepareRaidLineup(region){
     const game=NS?.Game, raids=NS?.Raids, adv=NS?.Adventure, cfg=NS?.CONFIG?.RAID||{};
     if(!game?.S||!raids)return {error:'当前游戏版本无法读取异色团体战。'};
     const day=String(raids.dateKey?.()||'');
     const boss=Number(raids.bossOn?.(region,day));
     if(!boss)return {error:'找不到今日异色团体战首领。'};
     const size=Math.max(1,Number(cfg.MINE)||2);
+    const maxLent=cfg.LENT==null?4:Math.max(0,Number(cfg.LENT)||0);
     const level=Number(cfg.LEVEL)||100;
-    if(typeof adv?.counterParts!=='function'||typeof adv?.counterTeam!=='function')return {error:'当前游戏版本无法进行一键优化配队。'};
-    const all=typeof game.allMons==='function'?game.allMons():[];
-    const scored=[];
-    for(const mon of all){
-      if(!mon||!game.DEX?.[mon.id]||typeof mon.uid!=='string')continue;
-      let cp={};try{cp=adv.counterParts(mon,{id:boss,level,boss:true})||{};}catch{}
-      scored.push({uid:mon.uid,value:Number(cp.value)||0,dot:Number(cp.dot)||0,para:Number(cp.para)||0,legend:!!game.isLegend?.(mon.id)});
-    }
-    scored.sort((a,b)=>b.value-a.value);
-    const seenBeings=new Set();
-    const candidates=scored.filter(entry=>{
-      const mon=game.getMon?.(entry.uid);
-      const being=mon?(game.beingOf?.(mon)??mon.id):null;
-      if(being==null)return true;
-      if(seenBeings.has(being))return false;
-      seenBeings.add(being);
-      return true;
-    });
-    let uids=[];
-    let pool=candidates.slice();
-    for(let attempt=0;attempt<4;attempt++){
-      const picked=adv.counterTeam(pool,size,Infinity);
-      if(!Array.isArray(picked)||!picked.length)break;
-      const mons=picked.map(uid=>game.getMon?.(uid)).filter(Boolean);
-      const bad=mons.find((mon,i)=>mons.slice(0,i).some(other=>game.teamApart?.(mon,other)));
-      if(!bad){uids=picked.slice(0,size);break;}
-      pool=pool.filter(entry=>entry.uid!==bad.uid);
-    }
-    if(uids.length<size){
-      uids=[];
-      for(const entry of candidates){
-        if(uids.includes(entry.uid))continue;
+    let uids=[], source='game', ownCount=0, lentCount=0;
+    // 优先使用主面板模拟器算出的今日团战最优阵容（含己方与可借好友），失效时再回退游戏一键优化
+    try{
+      if(typeof window.__PCG_AUTO_RAID_TEAM__==='function'){
+        const sim=await window.__PCG_AUTO_RAID_TEAM__(region,day);
+        if(Array.isArray(sim)&&sim.length){
+          const seen=new Set();let own=0,lent=0,valid=true;
+          for(const uid of sim){
+            const mon=game.getMon?.(uid);
+            if(!uid||seen.has(uid)||!mon||!game.DEX?.[mon.id]){valid=false;break;}
+            seen.add(uid);
+            if(mon.lent||NS.FriendLend?.isCopy?.(uid))lent++;else own++;
+          }
+          if(valid&&own<=size&&lent<=maxLent){uids=sim.slice();source='sim';ownCount=own;lentCount=lent;}
+        }
+      }
+    }catch{}
+    if(!uids.length){
+      if(typeof adv?.counterParts!=='function'||typeof adv?.counterTeam!=='function')return {error:'当前游戏版本无法进行一键优化配队。'};
+      const all=typeof game.allMons==='function'?game.allMons():[];
+      const scored=[];
+      for(const mon of all){
+        if(!mon||!game.DEX?.[mon.id]||typeof mon.uid!=='string')continue;
+        let cp={};try{cp=adv.counterParts(mon,{id:boss,level,boss:true})||{};}catch{}
+        scored.push({uid:mon.uid,value:Number(cp.value)||0,dot:Number(cp.dot)||0,para:Number(cp.para)||0,legend:!!game.isLegend?.(mon.id)});
+      }
+      scored.sort((a,b)=>b.value-a.value);
+      const seenBeings=new Set();
+      const candidates=scored.filter(entry=>{
         const mon=game.getMon?.(entry.uid);
-        if(!mon)continue;
-        if(uids.some(uid=>{const other=game.getMon?.(uid);return other&&game.teamApart?.(mon,other);}))continue;
-        uids.push(entry.uid);
-        if(uids.length>=size)break;
+        const being=mon?(game.beingOf?.(mon)??mon.id):null;
+        if(being==null)return true;
+        if(seenBeings.has(being))return false;
+        seenBeings.add(being);
+        return true;
+      });
+      let pool=candidates.slice();
+      for(let attempt=0;attempt<4;attempt++){
+        const picked=adv.counterTeam(pool,size,Infinity);
+        if(!Array.isArray(picked)||!picked.length)break;
+        const mons=picked.map(uid=>game.getMon?.(uid)).filter(Boolean);
+        const bad=mons.find((mon,i)=>mons.slice(0,i).some(other=>game.teamApart?.(mon,other)));
+        if(!bad){uids=picked.slice(0,size);break;}
+        pool=pool.filter(entry=>entry.uid!==bad.uid);
+      }
+      if(uids.length<size){
+        uids=[];
+        for(const entry of candidates){
+          if(uids.includes(entry.uid))continue;
+          const mon=game.getMon?.(entry.uid);
+          if(!mon)continue;
+          if(uids.some(uid=>{const other=game.getMon?.(uid);return other&&game.teamApart?.(mon,other);}))continue;
+          uids.push(entry.uid);
+          if(uids.length>=size)break;
+        }
       }
     }
     if(!uids.length)return {error:'没有可用于异色团体战的宝可梦。'};
+    if(source!=='sim'){ownCount=uids.length;lentCount=0;}
     const teamKey=typeof raids.teamKey==='function'?raids.teamKey(region):('raid:'+region);
     const target=game.eventTeam?.(teamKey);
     if(!Array.isArray(target))return {error:'无法定位异色团体战队伍槽位。'};
@@ -3923,7 +3943,7 @@
     try{game.save?.();}catch{}
     const pickedAllies=typeof raids.picked==='function'?(raids.picked(region)||[]).length:0;
     if(pickedAllies<needAllies)return {error:'异色团体战助战不足（需要 '+needAllies+' 名），请添加好友或稍后重试。'};
-    return {boss,team:uids,allies:pickedAllies};
+    return {boss,team:uids,allies:pickedAllies,source,own:ownCount,lent:lentCount};
   }
   function raidAutoState(options){
     const R=NS?.Raids, game=NS?.Game, adv=game?.S?.adv;
@@ -3962,7 +3982,7 @@
       inAdventure:!!adv,eventRaid:!!adv?.event?.raid,eventReg:adv?.event?.reg||'',
     };
   }
-  function raidAutoStart(){
+  async function raidAutoStart(){
     const game=NS?.Game, R=NS?.Raids, advScreen=NS?.Screens?.adventure;
     if(!R)return {error:'当前游戏版本无法读取异色团体战。'};
     if(!game?.S)return {error:'暂未读到游戏运行数据，请刷新游戏页。'};
@@ -3983,7 +4003,7 @@
       return {running:true,region:drawn,day};
     }
     if(curAdv?.event?.raid&&curAdv.event.reg!==drawn)return {error:'当前有其它团体战正在进行，请先结束后再试。'};
-    const prep=prepareRaidLineup(drawn);
+    const prep=await prepareRaidLineup(drawn);
     if(prep?.error)return prep;
     let blocked=null;try{blocked=R.block?.(drawn);}catch{}
     if(blocked)return {error:String(blocked)};
@@ -3996,7 +4016,7 @@
     }catch(e){return {error:'开始异色团体战失败：'+String(e?.message||e)};}
     const ev=game.S.adv?.event;
     if(!ev?.raid||ev.reg!==drawn||ev.date!==day)return {error:'未能进入异色团体战：'+String(R.block?.(drawn)||'未知原因')};
-    return {started:true,region:drawn,day,bossId:prep.boss,team:prep.team,allies:prep.allies};
+    return {started:true,region:drawn,day,bossId:prep.boss,team:prep.team,allies:prep.allies,source:prep.source,own:prep.own,lent:prep.lent};
   }
   function eliteLeaveChromaCatch(options){
     const adv=NS?.Game?.S?.adv;
@@ -4026,15 +4046,16 @@
     const isLegacy = isCalculation && event.data.legacy === true;
     if(type!=='pc-ch:r'||typeof id!=='string'||(!isCalculation&&!operations.has(op)))return;
     const colorFeed=op==='pokeblock'&&options?.op==='feed';
-    if(op==='candy-feed'||op==='elite-apply'||colorFeed){
+    if(op==='candy-feed'||op==='elite-apply'||colorFeed||op==='raid-auto-start'){
       (async()=>{
         let data;
         try{
           if(!nativeReady())data={error:'暂未读到游戏运行数据，请刷新游戏页。'};
+          else if(op==='raid-auto-start')data=await raidAutoStart(options);
           else if(colorFeed)data=await feedColorToMax(options);
           else data=op==='candy-feed'?await candyFeed(options):await applyEliteTeam(options);
         }catch{
-          data={error:colorFeed?'喂养失败，请刷新重试。':op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':'喂糖失败，请刷新重试。'};
+          data={error:colorFeed?'喂养失败，请刷新重试。':op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':op==='raid-auto-start'?'开始异色团体战失败，请刷新后重试。':'喂糖失败，请刷新重试。'};
         }
         window.postMessage({type:'pc-ch:d',id,data},location.origin);
       })();
@@ -4049,7 +4070,6 @@
       else if(op==='candy-auto-state')data=candyAutoState();
       else if(op==='candy-auto-start')data=candyAutoStart(options);
       else if(op==='raid-auto-state')data=raidAutoState(options);
-      else if(op==='raid-auto-start')data=raidAutoStart(options);
       else if(op==='ban-list')data=banList();
       else if(op==='ban-open')data=banOpen(options);
       else if(op==='ban-clear-all')data=banClearAll();

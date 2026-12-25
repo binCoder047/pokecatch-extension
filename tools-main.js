@@ -11881,6 +11881,33 @@
       for (; all.at < keys.length; all.at++) if ((await btCompute(keys[all.at]))?.stop) break;
     } finally { btAll = null; render(true); }
   }
+  // 供后台自动异色团体战取用模拟器的最优队伍：有当前缓存就直接用，没有就现场算一次
+  window.__PCG_AUTO_RAID_TEAM__ = async function (region, day) {
+    try {
+      const find = () => btFights().find((f) => f.kind === 'raid' && f.reg === String(region) && (!day || f.date === String(day)))
+        || btFights().find((f) => f.kind === 'raid' && f.reg === String(region));
+      const pick = (f) => {
+        const r = f ? btRes[f.key] : null;
+        if (!r || r.failed || r.update || r.stale || !r.best?.uids?.length) return null;
+        if (typeof btChanged === 'function' && btChanged(r, [r.now, r.best])) return null;
+        try {
+          if (typeof btFits === 'function' && !btFits(f, r.best.uids)) return null;
+          const lentNow = new Set((typeof btLent === 'function' ? btLent(f) : []).map((m) => m?.uid));
+          if (NS?.FriendLend?.isCopy && r.best.uids.some((u) => NS.FriendLend.isCopy(u) && !lentNow.has(u))) return null;
+        } catch { return null; }
+        return r.best.uids.slice();
+      };
+      let f = find();
+      if (!f || btOff(f)) return null;
+      const cached = pick(f);
+      if (cached) return cached;
+      if (btJob || btAll) return null;
+      if (typeof simHeld === 'function' && simHeld()) return null;
+      await btCompute(f.key);
+      f = find();
+      return pick(f);
+    } catch { return null; }
+  };
 
   // ---------- Training tried out on a fight ----------
   // A fight worked out can be played with its team changed: another Pokémon in a place (one of yours, or one you have
@@ -12946,6 +12973,9 @@
 #cc-panel .cc-body:has(>.pcg-embed-tab){overflow:hidden;padding-bottom:8px}
 #cc-panel .cc-body>.pcg-embed-tab{flex:1 1 auto!important;height:auto!important;min-height:220px}
 .pcg-embed iframe{display:block;width:100%;height:100%;min-height:180px;border:0;background:transparent;color-scheme:normal}
+#cc-panel .pcg-embed-live{position:fixed;margin:0;z-index:6;pointer-events:auto;box-sizing:border-box}
+#cc-panel .cc-pcg-embed-layer{position:fixed;inset:0;z-index:6;pointer-events:none}
+#cc-panel .pcg-embed-slot{background:rgba(13,17,24,.35)}
 .pcg-split-details>summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:#f4d267;outline:none;list-style:none}
 .pcg-split-details>summary::-webkit-details-marker{display:none}
 .pcg-split-details>summary::before{content:"▸";color:#c9a978;transition:transform .15s}
@@ -18317,6 +18347,7 @@ ${manual}
         ?? `<div class="cc-sec cc-empty">${t.tabFault}</div>`;
     }
     if (force || html !== lastHtml) { morph(body, html); lastHtml = html; hydrate(body); }
+    if (typeof syncPcgEmbeds === 'function') syncPcgEmbeds();
   }
 
   function tick(force) {
@@ -18420,6 +18451,10 @@ ${manual}
   function pcgExtBaseUrl() {
     try { return document.documentElement.dataset.pcgExtBase || ''; } catch (_) { return ''; }
   }
+  // 嵌入面板的 iframe 常驻在 #cc-panel 内的固定图层中，切换主标签/对战子标签或关闭面板时
+  // 只隐藏、不销毁，这样一键扫荡/日常等轮询任务不会因为切换页面而被中断。
+  var pcgEmbedPool = pcgEmbedPool || new Map();
+  var pcgEmbedLayer = pcgEmbedLayer || null, pcgEmbedBound = pcgEmbedBound || false, pcgEmbedScheduled = pcgEmbedScheduled || false;
   function pcgEmbedHTML(mod, opts) {
     opts = opts || {};
     const base = pcgExtBaseUrl();
@@ -18431,7 +18466,79 @@ ${manual}
     if (opts.sub) q.set('sub', opts.sub);
     const src = base + 'panel.html?' + q.toString();
     const style = `height:${opts.height || '520px'}`;
-    return `<div class="pcg-embed${(opts.group || opts.fill) ? ' pcg-embed-tab' : ''}" style="${esc(style)}"><iframe src="${esc(src)}" title="${esc(opts.title || 'Pokémon 模块')}" allow="clipboard-write"></iframe></div>`;
+    return `<div class="pcg-embed pcg-embed-slot${(opts.group || opts.fill) ? ' pcg-embed-tab' : ''}" data-pcg-embed="${esc(src)}" data-pcg-title="${esc(opts.title || 'Pokémon 模块')}" style="${esc(style)}"></div>`;
+  }
+  function pcgEmbedHide(live) {
+    const w = live.wrap;
+    w.style.visibility = 'hidden';
+    w.style.opacity = '0';
+    w.style.pointerEvents = 'none';
+    w.style.left = '-9999px';
+    w.style.top = '-9999px';
+    w.style.clipPath = 'none';
+  }
+  function syncPcgEmbeds() {
+    if (typeof panel === 'undefined' || !panel || !pcgEmbedPool) return;
+    if (!pcgEmbedBound) {
+      pcgEmbedBound = true;
+      const run = () => {
+        if (pcgEmbedScheduled) return;
+        pcgEmbedScheduled = true;
+        requestAnimationFrame(() => { pcgEmbedScheduled = false; try { syncPcgEmbeds(); } catch {} });
+      };
+      window.addEventListener('resize', run);
+      document.addEventListener('scroll', run, true);
+      new MutationObserver(run).observe(panel, { attributes: true, attributeFilter: ['style', 'class'] });
+      setInterval(() => { if (panel.classList.contains('cc-open')) run(); }, 800);
+    }
+    if (!pcgEmbedLayer || !pcgEmbedLayer.isConnected) {
+      pcgEmbedLayer = document.createElement('div');
+      pcgEmbedLayer.className = 'cc-pcg-embed-layer';
+      panel.append(pcgEmbedLayer);
+    }
+    const open = panel.classList.contains('cc-open');
+    const bodyRect = open && typeof body !== 'undefined' && body ? body.getBoundingClientRect() : null;
+    const seen = new Set();
+    panel.querySelectorAll('.pcg-embed-slot').forEach((slot) => {
+      const src = slot.dataset.pcgEmbed;
+      if (!src || !slot.isConnected) return;
+      seen.add(src);
+      let live = pcgEmbedPool.get(src);
+      if (!live) {
+        const wrap = document.createElement('div');
+        wrap.className = 'pcg-embed pcg-embed-live';
+        const iframe = document.createElement('iframe');
+        iframe.src = src;
+        iframe.title = slot.dataset.pcgTitle || 'Pokémon 模块';
+        iframe.allow = 'clipboard-write';
+        wrap.append(iframe);
+        pcgEmbedLayer.append(wrap);
+        live = { wrap, iframe };
+        pcgEmbedPool.set(src, live);
+        pcgEmbedHide(live);
+      }
+      if (!open) { pcgEmbedHide(live); return; }
+      const r = slot.getBoundingClientRect();
+      if (!r.width || !r.height) { pcgEmbedHide(live); return; }
+      let top = 0, right = 0, bottom = 0, left = 0;
+      if (bodyRect) {
+        top = Math.max(0, bodyRect.top - r.top);
+        bottom = Math.max(0, r.bottom - bodyRect.bottom);
+        left = Math.max(0, bodyRect.left - r.left);
+        right = Math.max(0, r.right - bodyRect.right);
+        if (top + bottom >= r.height || left + right >= r.width) { pcgEmbedHide(live); return; }
+      }
+      const w = live.wrap;
+      w.style.left = r.left + 'px';
+      w.style.top = r.top + 'px';
+      w.style.width = r.width + 'px';
+      w.style.height = r.height + 'px';
+      w.style.visibility = 'visible';
+      w.style.opacity = '1';
+      w.style.pointerEvents = 'auto';
+      w.style.clipPath = bodyRect ? `inset(${top}px ${right}px ${bottom}px ${left}px)` : 'none';
+    });
+    for (const [key, live] of pcgEmbedPool) if (!seen.has(key)) pcgEmbedHide(live);
   }
   function pcgMegaItems() {
     try {

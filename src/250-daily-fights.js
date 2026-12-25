@@ -532,4 +532,31 @@
       for (; all.at < keys.length; all.at++) if ((await btCompute(keys[all.at]))?.stop) break;
     } finally { btAll = null; render(true); }
   }
+  // 供后台自动异色团体战取用模拟器的最优队伍：有当前缓存就直接用，没有就现场算一次
+  window.__PCG_AUTO_RAID_TEAM__ = async function (region, day) {
+    try {
+      const find = () => btFights().find((f) => f.kind === 'raid' && f.reg === String(region) && (!day || f.date === String(day)))
+        || btFights().find((f) => f.kind === 'raid' && f.reg === String(region));
+      const pick = (f) => {
+        const r = f ? btRes[f.key] : null;
+        if (!r || r.failed || r.update || r.stale || !r.best?.uids?.length) return null;
+        if (typeof btChanged === 'function' && btChanged(r, [r.now, r.best])) return null;
+        try {
+          if (typeof btFits === 'function' && !btFits(f, r.best.uids)) return null;
+          const lentNow = new Set((typeof btLent === 'function' ? btLent(f) : []).map((m) => m?.uid));
+          if (NS?.FriendLend?.isCopy && r.best.uids.some((u) => NS.FriendLend.isCopy(u) && !lentNow.has(u))) return null;
+        } catch { return null; }
+        return r.best.uids.slice();
+      };
+      let f = find();
+      if (!f || btOff(f)) return null;
+      const cached = pick(f);
+      if (cached) return cached;
+      if (btJob || btAll) return null;
+      if (typeof simHeld === 'function' && simHeld()) return null;
+      await btCompute(f.key);
+      f = find();
+      return pick(f);
+    } catch { return null; }
+  };
 

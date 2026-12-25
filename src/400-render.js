@@ -213,6 +213,7 @@
         ?? `<div class="cc-sec cc-empty">${t.tabFault}</div>`;
     }
     if (force || html !== lastHtml) { morph(body, html); lastHtml = html; hydrate(body); }
+    if (typeof syncPcgEmbeds === 'function') syncPcgEmbeds();
   }
 
   function tick(force) {

@@ -1491,12 +1491,13 @@
       if(st.active){
         appendDailyLog('异色团体战：检测到已在进行的今日团体战，等待捕获…');
       }else{
-        setDailyStatus('异色团体战 · 正在一键优化队伍并出发…');
+        setDailyStatus('异色团体战 · 正在计算最优阵容并出发…');
         const started=await send('mega-raid-auto-start',{options:{}});
         if(dailyStop)return;
         if(!started||started.error)throw Error(started?.error||'无法开始异色团体战。');
         if(started.done){appendDailyLog('异色团体战：今日已捕获。','ok');return;}
         if(started.running){appendDailyLog('异色团体战：当前团战已在运行中，等待捕获…');}
+        else if(started.source==='sim')appendDailyLog('异色团体战：已按模拟器最优阵容配队并出发（己方 '+(Number(started.own)||0)+' 只'+(Number(started.lent)?'，借出 '+started.lent+' 只':'')+'，助战 '+(started.allies||0)+' 人），等待捕获…','ok');
         else appendDailyLog('异色团体战：已按游戏「一键优化」配队并出发（己方 '+((started.team||[]).length)+' 只，助战 '+(started.allies||0)+' 人），等待捕获…','ok');
       }
       setDailyStatus('异色团体战进行中 · 每 3 分钟检查一次，直到捕获完成或手动停止…','ok');
@@ -1519,12 +1520,12 @@
         if(!cur.active){
           if(restarts>=3)throw Error('异色团体战已中断且无法重新进入。');
           restarts++;
-          setDailyStatus('异色团体战已中断，正在重新一键优化并出发…');
+          setDailyStatus('异色团体战已中断，正在重新计算阵容并出发…');
           const retry=await send('mega-raid-auto-start',{options:{}});
           if(dailyStop)return;
           if(retry?.done){appendDailyLog('异色团体战：捕获成功！','ok');return;}
           if(retry?.error)throw Error('异色团体战中断后重进失败：'+retry.error);
-          appendDailyLog('异色团体战已中断，已重新一键优化并出发（第 '+restarts+' 次重进）。');
+          appendDailyLog('异色团体战已中断，已重新按'+(retry?.source==='sim'?'模拟器最优阵容':'游戏「一键优化」阵容')+'配队并出发（第 '+restarts+' 次重进）。');
           continue;
         }
         const tries=Number(cur.tries)||0;
@@ -1535,10 +1536,25 @@
         }
       }
     }
+    function setAutoBusy(kind,active){
+      try{
+        const key=kind==='daily'?'ccExtDailyBusy':'ccExtSweepBusy';
+        if(active)localStorage.setItem(key,String(Date.now()));else localStorage.removeItem(key);
+      }catch(_){}
+    }
+    function otherAutoBusy(kind){
+      try{
+        const key=kind==='daily'?'ccExtSweepBusy':'ccExtDailyBusy';
+        const at=Number(localStorage.getItem(key)||0);
+        return at>0&&Date.now()-at<120000;
+      }catch(_){return false;}
+    }
     function markDailyActive(active){
+      setAutoBusy('daily',!!active);
       void Promise.resolve(send('mega-daily-active',{active})).catch(()=>{});
     }
     function markSweepActive(active){
+      setAutoBusy('sweep',!!active);
       return Promise.resolve(send('mega-sweep-active',{active})).catch(()=>{});
     }
     async function startSweepHeartbeat(){
@@ -1574,6 +1590,10 @@
       const tasks=new Set(dailyTasks);
       if(!tasks.size){
         setDailyStatus('请先勾选要完成的项目。','err');
+        return;
+      }
+      if(otherAutoBusy('daily')){
+        setDailyStatus('一键扫荡正在进行中，请先停止后再开始一键日常。','err');
         return;
       }
       dailyRunning=true;
@@ -1768,6 +1788,11 @@
     async function startSweep(restored){
         if(startingSweep||autoGoRunning||simulating||dailyRunning||!catalog)return;
         if(!restored&&(rosterBusy||activeMode!=='sweep'))return;
+        if(otherAutoBusy('sweep')){
+          if(restored)await checkpoint('release',{lease:restored.lease}).catch(()=>{});
+          setApplyMsg('一键日常正在进行中，请先停止后再开始一键扫荡','err');
+          return;
+        }
         startingSweep=true;
         let checkpointState;
         try{
