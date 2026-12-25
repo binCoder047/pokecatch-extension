@@ -408,7 +408,7 @@
   // Today's draw heads the Events tab, there with it alone before the game has drawn.
   function battleHTML() {
     const t = T(), fights = btFights(), kindOf = (f) => (btHub(f) ? 'raid' : f.kind === 'mch' ? 'mega' : f.kind === 'roam' ? 'zone' : f.kind);
-    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'loop' || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
+    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'loop' || (v === 'all' && (fights.length > 0 || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
     const lone = mainLone(fights), was = lone ? `<div class="cc-bt"><div class="cc-btg">${btBackRow(lone.team, btBackHTML(''))}</div></div>` : '';
     const autoPanel = castAutoPanelHTML();
     if (!views.length) return `${autoPanel}${was && `<div class="cc-sec">${was}</div>`}<div class="cc-sec cc-empty">${t.btNone}</div>`;
@@ -423,19 +423,19 @@
       return `${autoPanel}<div class="cc-btviews">${seg}${helpBtn('battle')}</div>${embed}`;
     }
     const seg = (cls, attr, items, sel) => `<div class="cc-seg cc-wide cc-turns${cls}" role="group">${items.map(([k, label, busy]) => `<button type="button" ${attr}="${esc(k)}"${k === sel ? ' class="cc-sel"' : ''}${busy ? ' data-busy' : ''}>${label}</button>`).join('')}</div>`;
-    let list = fights.filter((f) => kindOf(f) === view), regs = '';
+    let list = view === 'all' ? fights.slice() : fights.filter((f) => kindOf(f) === view), regs = '';
     if (view === 'zone' || view === 'elite') {
       // The region picked last, else the one you are in, else the first
       const order = (NS.STORY.REGIONS || []).map((r) => r.key), rank = (k) => (order.includes(k) ? order.indexOf(k) : order.length);
       const keys = [...new Set(list.map((f) => f.reg))].sort((a, b) => rank(a) - rank(b));
-      const reg = keys.includes(btReg) ? btReg : keys.includes(curRegion()) ? curRegion() : keys[0];
-      if (keys.length > 1) regs = seg(' cc-quiet', 'data-bt-reg', keys.map((k) => [k, esc(regionName(k)), job && kindOf(job) === view && job.reg === k]), reg);
-      list = list.filter((f) => f.reg === reg);
-      // Elite tiers as the game's Adventure page lists their zones, top to bottom (lzPlace)
+      const reg = btReg === 'all' || keys.includes(btReg) ? btReg : keys.includes(curRegion()) ? curRegion() : keys[0];
+      if (keys.length > 1) regs = seg(' cc-quiet', 'data-bt-reg', [['all', t.btFilterAll, false], ...keys.map((k) => [k, esc(regionName(k)), job && kindOf(job) === view && job.reg === k])], reg);
+      list = reg === 'all' ? list : list.filter((f) => f.reg === reg);
+      // Elite tiers as the game's Adventure page lists their zones, top to bottom (lzPlace); 全部 follows region order
       if (view === 'elite') {
         try {
-          const LZ = NS.LegendZones, of = LZ.of(reg), at = new Map(list.map((f) => { const z = LZ.get(f.id), i = of.indexOf(z); return [f, [lzPlace(z), i < 0 ? of.length : i]]; }));
-          list.sort((a, b) => at.get(a)[0] - at.get(b)[0] || at.get(a)[1] - at.get(b)[1]);
+          const LZ = NS.LegendZones, at = new Map(list.map((f) => { const z = LZ.get(f.id), of = LZ.of(f.reg), i = of.indexOf(z); return [f, [rank(f.reg), lzPlace(z), i < 0 ? of.length : i]]; }));
+          list.sort((a, b) => at.get(a)[0] - at.get(b)[0] || at.get(a)[1] - at.get(b)[1] || at.get(a)[2] - at.get(b)[2]);
         } catch {}
       }
     }
@@ -443,7 +443,7 @@
     // card's first row: the regions', else the least share of wins', else the title's
     const miningToggle = `<button type="button" class="cc-ptog cc-mining-toggle${btIgnoreMining ? ' cc-on' : ''}" data-bt-mining aria-pressed="${btIgnoreMining}"${btJob || btAll ? ' disabled' : ''} title="${esc(t.btIgnoreMiningTip)}">${esc(t.btIgnoreMining)}</button>`;
     const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${miningToggle}${helpBtn('battle')}</div>` : '';
-    const title = { raid: t.btRaids, zone: t.btLegends, elite: t.btElite, mega: t.btMega, league: t.btLeague, gym: t.btGyms }[view];
+    const title = { all: t.btFilterAll, raid: t.btRaids, zone: t.btLegends, elite: t.btElite, mega: t.btMega, league: t.btLeague, gym: t.btGyms }[view];
     // Work out all: the fights of this tab that can be worked out, in the list's order; while it runs, the one at and Stop
     const keys = list.filter((f) => !btOff(f)).map((f) => f.key);
     const all = btAll ? `<span class="cc-meta">${Math.min(btAll.at + 1, btAll.keys.length)}/${btAll.keys.length}</span><button type="button" class="cc-radd" data-bt-stop>${t.btStop}</button>`
