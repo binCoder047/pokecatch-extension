@@ -152,7 +152,7 @@ ${prizes}`;
     const t = T();
     const seg = `<div class="cc-seg cc-wide cc-views">${[['slots', t.csSlots], ['pachi', t.csPachi], ['push', t.csPush]].map(([k, l]) => `<button type="button" data-casino="${k}"${k === casinoView ? ' class="cc-sel"' : ''}>${l}</button>`).join('')}</div>`;
     let html;
-    try { html = casinoView === 'slots' ? pcgEmbedHTML('casino', { sub: 'slots', fill: true, height: '560px', title: '老虎机 · 预算与连转' }) : casinoView === 'pachi' ? pachiHTML() : pushHTML(); } catch { html = `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
+    try { html = casinoView === 'slots' ? pcgEmbedHTML('casino', { sub: 'slots', fill: true, height: '360px', title: '老虎机 · 预算与连转' }) : casinoView === 'pachi' ? pachiHTML() : pushHTML(); } catch { html = `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
     // The pusher's card would only repeat the segment's name: its tip ends the segment row, as on Battles
     return `<div class="cc-btviews">${seg}${casinoView === 'push' ? helpBtn('push') : ''}</div>${html}`;
   }

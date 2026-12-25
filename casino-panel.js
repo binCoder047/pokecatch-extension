@@ -1,8 +1,6 @@
 (() => {
   'use strict';
   const byId=id=>document.getElementById(id);
-  const form=byId('casino-form');
-  const output=byId('casino-slot-results');
   const recommendations=byId('casino-recommendations');
   const slotStatus=byId('casino-slot-status');
   const pusherOutput=byId('casino-pusher-results');
@@ -131,71 +129,9 @@
     }else section.append(build('p',peak?'下一转 6 个倍率均未中奖，可参考上方最佳停手点。':'下一转 6 个倍率均未中奖。'));
     recommendations.replaceChildren(section);
   }
-  function showSlots(result,handlers){
-    showRecommendations(result,handlers);
-    const plan=foldBlock('预算计划','slots-plan');
-    if(result.plan.bestSingle){
-      const best=result.plan.bestSingle;
-      plan.append(build('p','单倍率最多代币 · '+describe(best.mult,best.spins,best.cost,best.coins)));
-    }
-    if(result.bestBig){
-      const big=result.bestBig;
-      plan.append(build('p',(big.isSeven?'追 777':'追 BAR')+' · '+describe(big.mult,big.stop,big.cost,big.coins)));
-    }
-    if(result.plan.combo.length){
-      plan.append(build('p','组合计划 · '+money(result.plan.comboCost)+' · '+fmt(result.plan.comboCoins)+' 枚代币'));
-      const steps=build('ol');
-      for(const step of result.plan.combo)steps.append(build('li',describe(step.mult,step.spins,step.cost,step.coins)));
-      plan.append(steps);
-    }
-    plan.append(table(['倍率','预算内转数','花费','预计代币','每万回报'],
-      result.plan.rows.map(row=>['×'+row.mult,row.spins+(row.capped?'（上限）':''),money(row.cost),fmt(row.coins),fmt(row.per10k)])));
-    const forecast=foldBlock('各倍率未来 '+result.count+' 转','slots-forecast');
-    forecast.append(table(['倍率','首个 777','首个 BAR','总花费','预计代币'],
-      result.outlook.map(row=>['×'+row.mult,hit(row.firstSeven),hit(row.firstBar),money(row.totalCost),fmt(row.totalCoins)])));
-    const details=foldBlock('×'+result.spins[0].mult+' 逐转预测','slots-spins');
-    const controls=build('label','结果筛选','casino-filter');
-    const filter=build('select');
-    for(const [key,label] of [['all','全部'],['win','有奖励'],['jackpot','777'],['big','BAR']]){
-      const option=build('option',label);
-      option.value=key;
-      filter.append(option);
-    }
-    filter.value=slotFilterValue;
-    controls.append(filter);
-    const detailTable=build('div');
-    const navigation=build('div',null,'casino-tabs');
-    const prev=build('button','上一页'), next=build('button','下一页'), pageText=build('span');
-    navigation.append(prev,pageText,next);
-    details.append(controls,detailTable,navigation);
-    let page=slotDetailPage;
-    const pageSize=40;
-    function showPage(){
-      const selected=filter.value;
-      const spins=result.spins.filter(spin=>selected==='all'||(selected==='win'?spin.pay>0:spin.tier===selected));
-      const pages=Math.max(1,Math.ceil(spins.length/pageSize));
-      page=Math.min(page,pages-1);
-      slotDetailPage=page;
-      const rows=spins.slice(page*pageSize,(page+1)*pageSize).map(spin=>{
-        const grid=[0,1,2].map(row=>spin.grid.map(reel=>symbols[reel[row]]).join(' ')).join(' / ');
-        return ['第 '+spin.step+' 转',grid,spin.tier==='jackpot'?'777':spin.tier==='big'?'BAR':'—',fmt(spin.pay),fmt(spin.cumCoins)];
-      });
-      detailTable.replaceChildren(rows.length?table(['距现在','上／中／下','大奖','代币','累计'],rows):build('p','预测范围内没有符合条件的结果'));
-      pageText.textContent=(page+1)+' / '+pages+' 页';
-      prev.disabled=page===0;
-      next.disabled=page+1>=pages;
-    }
-    filter.onchange=()=>{slotFilterValue=filter.value;page=0;slotDetailPage=0;showPage();};
-    prev.onclick=()=>{page--;showPage();};
-    next.onclick=()=>{page++;showPage();};
-    showPage();
-    output.replaceChildren(plan,forecast,details);
-  }
   function setup(send){
     let slotRevision=null;
-    let slotInputRevision=0;
     let slotsBusy=false;
-    let slotInputTimer;
     let slotPollTimer=null;
     let lastExecStamp='';
     let lastSlotsResult=null;
@@ -268,20 +204,15 @@
       pusherOutput.replaceChildren(card);
     }
     async function refreshSlots(force=false){
-      if(slotsBusy||(!force&&!form.checkValidity()))return;
+      if(slotsBusy)return;
       slotsBusy=true;
-      const inputRevision=slotInputRevision;
-      const budgetRaw=byId('casino-budget').value;
-      const budget=budgetRaw===''?null:Math.max(0,Math.floor(Number(budgetRaw)||0));
-      const rawCount=Math.floor(Number(byId('casino-count').value)||50);
-      const count=Math.max(1,Math.min(5000,rawCount));
-      if(!output.firstChild)slotStatus.textContent='正在读取本地存档…';
+      const count=50,budget=null;
+      if(!recommendations.firstChild)slotStatus.textContent='正在读取本地存档…';
       let result;
       try{
-        result=await send('mega-casino',{mode:'slots',count,
-          budget,mult:Number(byId('casino-mult').value),revision:force?null:slotRevision});
+        result=await send('mega-casino',{mode:'slots',count,budget,mult:0,revision:force?null:slotRevision});
       }finally{slotsBusy=false;}
-      if(inputRevision!==slotInputRevision||module.hidden||mode!=='slots')return;
+      if(module.hidden||mode!=='slots')return;
       const execStamp=JSON.stringify(result?.slotExecution||null);
       syncPoll(!!result?.slotExecution?.running);
       if(result?.unchanged){
@@ -297,14 +228,13 @@
         lastSlotsResult=null;
         slotStatus.textContent=result?.error||'打开游戏页。首次安装后刷新一次。';
         recommendations.replaceChildren();
-        output.replaceChildren();
         return;
       }
       slotRevision=result.revision;
       lastExecStamp=execStamp;
       lastSlotsResult=result;
       slotStatus.textContent='当前金钱 '+money(result.money)+' · 手上代币 '+fmt(result.coins)+' 枚';
-      showSlots(result,slotHandlers);
+      showRecommendations(result,slotHandlers);
     }
     function refresh(){
       if(module.hidden)return;
@@ -312,15 +242,6 @@
     }
     byId('casino-slots-tab').onclick=()=>select('slots');
     byId('casino-pusher-tab').onclick=()=>select('pusher');
-    form.addEventListener('input',()=>{
-      slotInputRevision++;
-      clearTimeout(slotInputTimer);
-      slotInputTimer=setTimeout(()=>void refresh(),180);
-    });
-    form.addEventListener('submit',event=>{
-      event.preventDefault();
-      void refresh();
-    });
     return {refresh};
   }
   window.MegaCasinoPanel={setup};
