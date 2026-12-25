@@ -4,7 +4,8 @@
   // game's team rules let in beside the rest (btFits: no pair it keeps apart, as Reshiram and White Kyurem), and the
   // places swap, as the order sets when each strikes and the attack's dice.
   async function btBlocSearch(f, job) {
-    const BB = NS.BlocBoss, pool = await btPool(f, btFoes(f), job), size = Math.min(btSize(f), pool.length), now = btTeamNow(f);
+    // 只从当前可立即上场的仓库宝可梦（不含地下探险中的）里选队，保证算出来的最佳队伍能直接应用
+    const BB = NS.BlocBoss, pool = await btPool(f, btFoes(f), job, NS.Game.allMons()), size = Math.min(btSize(f), pool.length), now = btTeamNow(f);
     if (!size) return { none: true, at: Date.now() };
     const done = new Map();
     let slice = Date.now();

@@ -126,7 +126,8 @@
     const clock = when ?? G.now(), { mons, play, score } = use.play || btPlayer(f, job, base, null, clock);
     const cost = use.cost || null, costOf = (team) => (cost ? team.reduce((s, u) => s + (cost.get(u) || 0), 0) : 0);
     // With home, only those in the box now: a team to put in at once (the queue's for a legend zone, zoneTeamTick)
-    const pool = (await btPool(f, btFoes(f), job, box, cost)).filter((p) => !(use.home && p.out)), size = Math.min(btSize(f), pool.length);
+    // 糖果工厂同样只从可立即上场的宝可梦里选，避免算出含地下探险成员的队伍却无法应用
+    const pool = (await btPool(f, btFoes(f), job, box || (f.kind === 'candy' ? NS.Game.allMons() : null), cost)).filter((p) => !(use.home && p.out)), size = Math.min(btSize(f), pool.length);
     const now = btTeamNow(f).filter((u) => mons.has(u)), held = btHeld(f).filter((u) => mons.has(u));
     if (!size) return { none: true, at: Date.now() };
     // Filled up to a full team with the strongest that fit the rules, the given ones first while they fit; with home,
