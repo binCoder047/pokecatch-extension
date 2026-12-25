@@ -95,6 +95,28 @@
   }
   const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume' };
   const PCG_SIDE_BTN_KEY = 'spiderSideBtnImage';
+  const PCG_SIDE_BTN_SCALE_KEY = 'spiderSideBtnScale';
+  let pcgSideBtnScale = 100;
+  function pcgNormalizeSideBtnScale(v) {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? Math.max(50, Math.min(180, Math.round(n))) : 100;
+  }
+  function pcgApplySideBtnScale(v) {
+    pcgSideBtnScale = pcgNormalizeSideBtnScale(v === undefined ? pcgSideBtnScale : v);
+    try {
+      const doc = document.documentElement;
+      const mobile = window.innerWidth <= 600;
+      const s = pcgSideBtnScale / 100;
+      const w = Math.round((mobile ? 79 : 86) * s * 10) / 10;
+      const h = Math.round((mobile ? 198 : 216) * s * 10) / 10;
+      doc.style.setProperty('--pcg-btn-w', w + 'px');
+      doc.style.setProperty('--pcg-btn-h', h + 'px');
+      doc.style.setProperty('--pcg-btn-top', 'calc(50% - ' + (h / 2) + 'px)');
+      doc.style.setProperty('--pcg-btn-right', mobile ? '4px' : '6px');
+    } catch (_) {}
+    const input = panel && panel.querySelector('[data-sidebtn-scale]');
+    if (input) input.value = String(pcgSideBtnScale);
+  }
   function pcgApplySideBtnImage(data) {
     try {
       const doc = document.documentElement;
@@ -145,9 +167,13 @@
     });
   }
   function pcgLoadKeep() {
-    pcgExtRequest('storage-get', { keys: Object.values(PCG_KEEP_KEYS) }).then((res) => {
+    pcgExtRequest('storage-get', { keys: [...Object.values(PCG_KEEP_KEYS), PCG_SIDE_BTN_KEY, PCG_SIDE_BTN_SCALE_KEY] }).then((res) => {
       const v = res?.ok ? res.value : null;
-      if (v) for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = v[key] === true;
+      if (v) {
+        for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = v[key] === true;
+        if (typeof v[PCG_SIDE_BTN_KEY] === 'string') pcgApplySideBtnImage(v[PCG_SIDE_BTN_KEY]);
+        if (v[PCG_SIDE_BTN_SCALE_KEY] != null) pcgApplySideBtnScale(v[PCG_SIDE_BTN_SCALE_KEY]);
+      }
       pcgRenderKeep();
     }).catch(() => pcgRenderKeep());
   }
@@ -180,6 +206,7 @@
   <div class="cc-poprow"><span data-t="setKeepTab"></span><button type="button" class="cc-link" data-keep="tab"></button></div>
   <div class="cc-poprow"><span data-t="setKeepAwake"></span><button type="button" class="cc-link" data-keep="awake"></button></div>
   <div class="cc-poprow"><span data-t="setSideBtn"></span><span><button type="button" class="cc-link" data-sidebtn-upload data-t="sideBtnUpload"></button><button type="button" class="cc-link" data-sidebtn-reset data-t="sideBtnReset"></button></span></div>
+  <div class="cc-poprow"><span data-t="sideBtnScale"></span><span><input class="cc-num" type="number" min="50" max="180" step="5" inputmode="numeric" data-sidebtn-scale value="100"><span class="cc-dim">%</span></span></div>
   <div class="cc-poprow"><span data-t="setStopAll"></span><button type="button" class="cc-link" data-stopall data-t="stopAllBtn"></button></div>
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
   <div class="cc-poprow"><span data-t="setUpdater"></span><button type="button" class="cc-link" data-t="updOpen" data-updopen></button></div>
@@ -394,6 +421,17 @@
       pcgApplySideBtnImage('');
       showToast(T().sideBtnResetDone);
     };
+    const sideBtnScaleInput = panel.querySelector('[data-sidebtn-scale]');
+    if (sideBtnScaleInput) {
+      pcgApplySideBtnScale(pcgSideBtnScale);
+      sideBtnScaleInput.onchange = async () => {
+        const raw = String(sideBtnScaleInput.value || '').trim();
+        const pct = raw === '' ? pcgSideBtnScale : pcgNormalizeSideBtnScale(raw);
+        pcgApplySideBtnScale(pct);
+        const res = await pcgExtRequest('storage-set', { items: { [PCG_SIDE_BTN_SCALE_KEY]: pct } });
+        if (!res?.ok) showToast(T().sideBtnFail);
+      };
+    }
     const stopAllBtn = panel.querySelector('[data-stopall]');
     if (stopAllBtn) stopAllBtn.onclick = async () => {
       if (stopAllBtn.disabled) return;

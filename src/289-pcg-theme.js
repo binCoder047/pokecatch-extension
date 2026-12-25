@@ -13,7 +13,7 @@
 #cc-panel .cc-radd{background:linear-gradient(180deg,#d8a72f,#b98a22);color:#21170c;border:1px solid #f4d267;font-weight:700}
 #cc-panel .cc-radd:hover{filter:brightness(1.08)}
 /* v4.3：侧边浮动按钮改成 misaka v3.3 的 back1 竖牌样式（去掉文字），整张竖牌图片做背景 */
-#cc-btn{right:6px;top:calc(50% - 108px);bottom:auto;width:86px;height:216px;padding:0;border:0;border-radius:0;background:transparent var(--pcg-btn-image,linear-gradient(180deg,#1d2335,#131826)) center/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008);transition:filter .15s,transform .15s}
+#cc-btn{right:var(--pcg-btn-right,6px);top:var(--pcg-btn-top,calc(50% - 108px));bottom:auto;width:var(--pcg-btn-w,86px);height:var(--pcg-btn-h,216px);padding:0;border:0;border-radius:0;background:transparent var(--pcg-btn-image,linear-gradient(180deg,#1d2335,#131826)) center/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008);transition:filter .15s,transform .15s}
 #cc-btn:hover{border-color:transparent;filter:drop-shadow(-5px 8px 10px #0009) brightness(1.06);transform:translateX(-2px)}
 #cc-btn>img{display:none}
 #cc-btn.cc-on{border-color:transparent;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008) brightness(1.05)}
@@ -71,7 +71,7 @@ html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:
 .pcg-split-tools{display:flex;gap:6px;margin:4px 0 8px}
 .pcg-split-tools button{flex:1;height:30px;border:1px solid #6f5944;border-radius:8px;background:rgba(40,35,31,.92);color:#f6e9d4;cursor:pointer;font:12px system-ui,sans-serif}
 .pcg-split-tools button:hover{border-color:#e2b94d;background:#3a3024}
-@media(max-width:600px){#cc-panel{right:8px;left:8px;width:auto}#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c}#cc-panel .cc-tabs button{height:44px;font-size:10.5px}#cc-btn{right:4px;top:calc(50% - 99px);width:79px;height:198px;border-radius:0}}
+@media(max-width:600px){#cc-panel{right:8px;left:8px;width:auto}#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c}#cc-panel .cc-tabs button{height:44px;font-size:10.5px}#cc-btn{right:var(--pcg-btn-right,4px);top:var(--pcg-btn-top,calc(50% - 99px));width:var(--pcg-btn-w,79px);height:var(--pcg-btn-h,198px);border-radius:0}}
 /* v4.3 游戏「队伍/电脑」BOX：宝可梦图标上的性格加成与进阶宝石 */
 .pc-cell.pcg-has-tags{position:relative}
 /* v4.6：性格加减分左右两列竖排在卡片两侧，避让图标中间与底部等级；借出角标仍在左下角 */

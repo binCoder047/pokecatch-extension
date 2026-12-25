@@ -122,7 +122,7 @@
       setReport: '反馈', reportCopy: (n) => (n ? `复制诊断信息（${n} 处出错）` : '复制诊断信息'), reportCopied: '已复制：版本、开关和出错位置，不含存档。贴到反馈里即可', reportFail: '浏览器不让复制，请换个浏览器试试',
       setVer: '版本', setAuthor: '原作者', setStar: '去 GitHub 点个 Star', updLatest: '已是最新', updNotes: '更新内容', updNow: '检查更新', updAsking: '检查中…',
       setUpdater: '自有更新器', updOpen: '打开更新页', setKeepTab: '标签页保活', setKeepAwake: '系统唤醒', setResume: '刷新接续', setStopAll: '全部任务',
-      setSideBtn: '侧边按钮图片', sideBtnUpload: '上传图片', sideBtnReset: '恢复默认', sideBtnUploaded: '已更新侧边按钮图片', sideBtnResetDone: '已恢复默认侧边按钮图片', sideBtnFail: '图片读取或保存失败，请重试',
+      setSideBtn: '侧边按钮图片', sideBtnUpload: '上传图片', sideBtnReset: '恢复默认', sideBtnUploaded: '已更新侧边按钮图片', sideBtnResetDone: '已恢复默认侧边按钮图片', sideBtnFail: '图片读取或保存失败，请重试', sideBtnScale: '侧边按钮大小',
       keepOn: '已开启', keepOff: '已关闭', stopAllBtn: '全任务中止', stopAllDone: '已发送全任务中止', keepSaveFail: '设置失败，请重试',
       secBerries: '果子', keepBerries: '保持生效', renewLeft: (m) => `生效中，剩 ${m} 分钟`, renewOff: '没在生效', renewHave: (n) => `背包 ${n} 个`,
       renewRest: '已暂停，点「继续」后再吃', renewPlace: '这里没有野生对战，野外用的果子先不吃',
@@ -573,7 +573,7 @@
       setReport: 'Report', reportCopy: (n) => (n ? `Copy details (${n} error${n === 1 ? '' : 's'})` : 'Copy details'), reportCopied: 'Copied: version, switches and errors, nothing of your save. Paste it into your report', reportFail: 'The browser would not copy it; try another browser',
       setVer: 'Version', setAuthor: 'Original author', setStar: 'Star it on GitHub', updLatest: 'Up to date', updNotes: "What's new", updNow: 'Check now', updAsking: 'Checking…',
       setUpdater: 'Own updater', updOpen: 'Open updater', setKeepTab: 'Tab keep-alive', setKeepAwake: 'Keep system awake', setResume: 'Resume after refresh', setStopAll: 'All tasks',
-      setSideBtn: 'Side button image', sideBtnUpload: 'Upload', sideBtnReset: 'Default', sideBtnUploaded: 'Side button image updated', sideBtnResetDone: 'Default side button image restored', sideBtnFail: 'Could not read or save the image; try again',
+      setSideBtn: 'Side button image', sideBtnUpload: 'Upload', sideBtnReset: 'Default', sideBtnUploaded: 'Side button image updated', sideBtnResetDone: 'Default side button image restored', sideBtnFail: 'Could not read or save the image; try again', sideBtnScale: 'Side button size',
       keepOn: 'On', keepOff: 'Off', stopAllBtn: 'Stop all tasks', stopAllDone: 'Stop signal sent to all tasks', keepSaveFail: 'Could not save; try again',
       secBerries: 'Berries', keepBerries: 'Keep on', renewLeft: (m) => `working, ${m} min left`, renewOff: 'not working now', renewHave: (n) => `${n} in the bag`,
       renewRest: 'Paused: eats again after Resume', renewPlace: 'No wild battles here, so the berries for them wait',
@@ -12934,7 +12934,7 @@
 #cc-panel .cc-radd{background:linear-gradient(180deg,#d8a72f,#b98a22);color:#21170c;border:1px solid #f4d267;font-weight:700}
 #cc-panel .cc-radd:hover{filter:brightness(1.08)}
 /* v4.3：侧边浮动按钮改成 misaka v3.3 的 back1 竖牌样式（去掉文字），整张竖牌图片做背景 */
-#cc-btn{right:6px;top:calc(50% - 108px);bottom:auto;width:86px;height:216px;padding:0;border:0;border-radius:0;background:transparent var(--pcg-btn-image,linear-gradient(180deg,#1d2335,#131826)) center/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008);transition:filter .15s,transform .15s}
+#cc-btn{right:var(--pcg-btn-right,6px);top:var(--pcg-btn-top,calc(50% - 108px));bottom:auto;width:var(--pcg-btn-w,86px);height:var(--pcg-btn-h,216px);padding:0;border:0;border-radius:0;background:transparent var(--pcg-btn-image,linear-gradient(180deg,#1d2335,#131826)) center/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008);transition:filter .15s,transform .15s}
 #cc-btn:hover{border-color:transparent;filter:drop-shadow(-5px 8px 10px #0009) brightness(1.06);transform:translateX(-2px)}
 #cc-btn>img{display:none}
 #cc-btn.cc-on{border-color:transparent;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008) brightness(1.05)}
@@ -12992,7 +12992,7 @@ html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:
 .pcg-split-tools{display:flex;gap:6px;margin:4px 0 8px}
 .pcg-split-tools button{flex:1;height:30px;border:1px solid #6f5944;border-radius:8px;background:rgba(40,35,31,.92);color:#f6e9d4;cursor:pointer;font:12px system-ui,sans-serif}
 .pcg-split-tools button:hover{border-color:#e2b94d;background:#3a3024}
-@media(max-width:600px){#cc-panel{right:8px;left:8px;width:auto}#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c}#cc-panel .cc-tabs button{height:44px;font-size:10.5px}#cc-btn{right:4px;top:calc(50% - 99px);width:79px;height:198px;border-radius:0}}
+@media(max-width:600px){#cc-panel{right:8px;left:8px;width:auto}#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c}#cc-panel .cc-tabs button{height:44px;font-size:10.5px}#cc-btn{right:var(--pcg-btn-right,4px);top:var(--pcg-btn-top,calc(50% - 99px));width:var(--pcg-btn-w,79px);height:var(--pcg-btn-h,198px);border-radius:0}}
 /* v4.3 游戏「队伍/电脑」BOX：宝可梦图标上的性格加成与进阶宝石 */
 .pc-cell.pcg-has-tags{position:relative}
 /* v4.6：性格加减分左右两列竖排在卡片两侧，避让图标中间与底部等级；借出角标仍在左下角 */
@@ -13913,6 +13913,28 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   }
   const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume' };
   const PCG_SIDE_BTN_KEY = 'spiderSideBtnImage';
+  const PCG_SIDE_BTN_SCALE_KEY = 'spiderSideBtnScale';
+  let pcgSideBtnScale = 100;
+  function pcgNormalizeSideBtnScale(v) {
+    const n = Number(v);
+    return Number.isFinite(n) && n > 0 ? Math.max(50, Math.min(180, Math.round(n))) : 100;
+  }
+  function pcgApplySideBtnScale(v) {
+    pcgSideBtnScale = pcgNormalizeSideBtnScale(v === undefined ? pcgSideBtnScale : v);
+    try {
+      const doc = document.documentElement;
+      const mobile = window.innerWidth <= 600;
+      const s = pcgSideBtnScale / 100;
+      const w = Math.round((mobile ? 79 : 86) * s * 10) / 10;
+      const h = Math.round((mobile ? 198 : 216) * s * 10) / 10;
+      doc.style.setProperty('--pcg-btn-w', w + 'px');
+      doc.style.setProperty('--pcg-btn-h', h + 'px');
+      doc.style.setProperty('--pcg-btn-top', 'calc(50% - ' + (h / 2) + 'px)');
+      doc.style.setProperty('--pcg-btn-right', mobile ? '4px' : '6px');
+    } catch (_) {}
+    const input = panel && panel.querySelector('[data-sidebtn-scale]');
+    if (input) input.value = String(pcgSideBtnScale);
+  }
   function pcgApplySideBtnImage(data) {
     try {
       const doc = document.documentElement;
@@ -13963,9 +13985,13 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     });
   }
   function pcgLoadKeep() {
-    pcgExtRequest('storage-get', { keys: Object.values(PCG_KEEP_KEYS) }).then((res) => {
+    pcgExtRequest('storage-get', { keys: [...Object.values(PCG_KEEP_KEYS), PCG_SIDE_BTN_KEY, PCG_SIDE_BTN_SCALE_KEY] }).then((res) => {
       const v = res?.ok ? res.value : null;
-      if (v) for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = v[key] === true;
+      if (v) {
+        for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = v[key] === true;
+        if (typeof v[PCG_SIDE_BTN_KEY] === 'string') pcgApplySideBtnImage(v[PCG_SIDE_BTN_KEY]);
+        if (v[PCG_SIDE_BTN_SCALE_KEY] != null) pcgApplySideBtnScale(v[PCG_SIDE_BTN_SCALE_KEY]);
+      }
       pcgRenderKeep();
     }).catch(() => pcgRenderKeep());
   }
@@ -13998,6 +14024,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   <div class="cc-poprow"><span data-t="setKeepTab"></span><button type="button" class="cc-link" data-keep="tab"></button></div>
   <div class="cc-poprow"><span data-t="setKeepAwake"></span><button type="button" class="cc-link" data-keep="awake"></button></div>
   <div class="cc-poprow"><span data-t="setSideBtn"></span><span><button type="button" class="cc-link" data-sidebtn-upload data-t="sideBtnUpload"></button><button type="button" class="cc-link" data-sidebtn-reset data-t="sideBtnReset"></button></span></div>
+  <div class="cc-poprow"><span data-t="sideBtnScale"></span><span><input class="cc-num" type="number" min="50" max="180" step="5" inputmode="numeric" data-sidebtn-scale value="100"><span class="cc-dim">%</span></span></div>
   <div class="cc-poprow"><span data-t="setStopAll"></span><button type="button" class="cc-link" data-stopall data-t="stopAllBtn"></button></div>
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
   <div class="cc-poprow"><span data-t="setUpdater"></span><button type="button" class="cc-link" data-t="updOpen" data-updopen></button></div>
@@ -14212,6 +14239,17 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       pcgApplySideBtnImage('');
       showToast(T().sideBtnResetDone);
     };
+    const sideBtnScaleInput = panel.querySelector('[data-sidebtn-scale]');
+    if (sideBtnScaleInput) {
+      pcgApplySideBtnScale(pcgSideBtnScale);
+      sideBtnScaleInput.onchange = async () => {
+        const raw = String(sideBtnScaleInput.value || '').trim();
+        const pct = raw === '' ? pcgSideBtnScale : pcgNormalizeSideBtnScale(raw);
+        pcgApplySideBtnScale(pct);
+        const res = await pcgExtRequest('storage-set', { items: { [PCG_SIDE_BTN_SCALE_KEY]: pct } });
+        if (!res?.ok) showToast(T().sideBtnFail);
+      };
+    }
     const stopAllBtn = panel.querySelector('[data-stopall]');
     if (stopAllBtn) stopAllBtn.onclick = async () => {
       if (stopAllBtn.disabled) return;
