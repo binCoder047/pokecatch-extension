@@ -1,10 +1,10 @@
   // ---- misaka 版界面风格覆盖（金棕暗色 + back2 背景 + 侧边皮卡丘按钮）与蛛模块嵌入容器 ----
   const PCG_EXTRA_CSS = `
-#cc-panel{--bg:rgba(18,15,24,.94);--head:rgba(40,31,27,.92);--card:rgba(27,33,42,.9);--card2:rgba(45,38,32,.92);--line:#4a3c2c;--line2:#7d6348;--text:#f5ead8;--soft:#e2d3bb;--dim:#cfc0a6;--faint:#b79d7a;--acc:#f2c653;--ink:#21170c;--good:#7ed957;--shiny:#ffb648;--bad:#ff7b7b;width:440px;right:96px;bottom:76px;background:linear-gradient(180deg,rgba(16,12,17,.78),rgba(12,10,14,.9)),var(--pcg-panel-bg,linear-gradient(transparent,transparent));background-position:30% center;background-size:cover;background-repeat:no-repeat;border-color:#7d6348;color:#f5ead8;box-shadow:0 18px 50px #000c,0 0 0 1px #e7bd5b18}
+#cc-panel{--bg:rgba(18,15,24,.94);--head:rgba(40,31,27,.92);--card:rgba(27,33,42,.9);--card2:rgba(45,38,32,.92);--line:#4a3c2c;--line2:#7d6348;--text:#f5ead8;--soft:#e2d3bb;--dim:#cfc0a6;--faint:#b79d7a;--acc:#f2c653;--ink:#21170c;--good:#7ed957;--shiny:#ffb648;--bad:#ff7b7b;width:480px;right:96px;bottom:76px;background:linear-gradient(180deg,rgba(16,12,17,.78),rgba(12,10,14,.9)),var(--pcg-panel-bg,linear-gradient(transparent,transparent));background-position:30% center;background-size:cover;background-repeat:no-repeat;border-color:#7d6348;color:#f5ead8;box-shadow:0 18px 50px #000c,0 0 0 1px #e7bd5b18}
 #cc-panel .cc-head{background:linear-gradient(90deg,rgba(51,37,31,.92),rgba(32,27,27,.86));border-bottom:2px solid #e6b83f;color:#fff4d2;letter-spacing:.3px}
 #cc-panel .cc-status{background:transparent}
 #cc-panel .cc-statebar{background:rgba(28,34,43,.92);border-color:#343b45}
-#cc-panel .cc-tabs{background:rgba(40,32,28,.9);border-bottom-color:#51402c;gap:2px;padding:0 4px 6px}
+#cc-panel .cc-tabs{background:rgba(40,32,28,.9);border-right:1px solid #51402c;border-bottom:0;gap:2px;padding:6px 4px 8px}
 #cc-panel .cc-tabs button{height:54px;font-size:10.5px;border-radius:9px}
 #cc-panel .cc-tabs button.cc-sel{background:linear-gradient(180deg,#d8a72f,#b98a22);border-color:#f4d267;color:#21170c;font-weight:800}
 #cc-panel .cc-sec{background:linear-gradient(145deg,rgba(27,33,42,.9),rgba(20,25,32,.86));border-color:#51483d;box-shadow:inset 0 1px #ffffff08}
@@ -67,7 +67,7 @@
 .pcg-split-tools{display:flex;gap:6px;margin:4px 0 8px}
 .pcg-split-tools button{flex:1;height:30px;border:1px solid #6f5944;border-radius:8px;background:rgba(40,35,31,.92);color:#f6e9d4;cursor:pointer;font:12px system-ui,sans-serif}
 .pcg-split-tools button:hover{border-color:#e2b94d;background:#3a3024}
-@media(max-width:600px){#cc-panel{right:8px;left:8px;width:auto}#cc-btn{right:4px;top:calc(50% - 99px);width:79px;height:198px;border-radius:0}}
+@media(max-width:600px){#cc-panel{right:8px;left:8px;width:auto}#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c}#cc-panel .cc-tabs button{height:44px;font-size:10.5px}#cc-btn{right:4px;top:calc(50% - 99px);width:79px;height:198px;border-radius:0}}
 /* v4.3 游戏「队伍/电脑」BOX：宝可梦图标上的性格加成与进阶宝石 */
 .pc-cell.pcg-has-tags{position:relative}
 /* v4.4：性格加成上移到图标中段；借出角标仍留在左下角 */
@@ -77,4 +77,5 @@
 .pcg-tt-up{color:rgba(255,123,123,.82)}
 .pcg-tt-dn{color:rgba(126,217,87,.82)}
 .pcg-tt-lent{position:absolute;left:1px;bottom:1px;display:inline-flex;align-items:center;padding:0 4px;border-radius:4px;background:rgba(18,56,86,.88);box-shadow:inset 0 0 0 1px rgba(127,211,255,.55);color:#bfe8ff;font-size:11px;font-weight:800;line-height:1.35;white-space:nowrap}
+@media(max-width:640px){#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c;overflow:visible}#cc-panel .cc-tabs button{height:44px}}
 `;

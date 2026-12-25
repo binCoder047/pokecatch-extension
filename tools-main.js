@@ -12800,11 +12800,11 @@
   }
   // ---- misaka 版界面风格覆盖（金棕暗色 + back2 背景 + 侧边皮卡丘按钮）与蛛模块嵌入容器 ----
   const PCG_EXTRA_CSS = `
-#cc-panel{--bg:rgba(18,15,24,.94);--head:rgba(40,31,27,.92);--card:rgba(27,33,42,.9);--card2:rgba(45,38,32,.92);--line:#4a3c2c;--line2:#7d6348;--text:#f5ead8;--soft:#e2d3bb;--dim:#cfc0a6;--faint:#b79d7a;--acc:#f2c653;--ink:#21170c;--good:#7ed957;--shiny:#ffb648;--bad:#ff7b7b;width:440px;right:96px;bottom:76px;background:linear-gradient(180deg,rgba(16,12,17,.78),rgba(12,10,14,.9)),var(--pcg-panel-bg,linear-gradient(transparent,transparent));background-position:30% center;background-size:cover;background-repeat:no-repeat;border-color:#7d6348;color:#f5ead8;box-shadow:0 18px 50px #000c,0 0 0 1px #e7bd5b18}
+#cc-panel{--bg:rgba(18,15,24,.94);--head:rgba(40,31,27,.92);--card:rgba(27,33,42,.9);--card2:rgba(45,38,32,.92);--line:#4a3c2c;--line2:#7d6348;--text:#f5ead8;--soft:#e2d3bb;--dim:#cfc0a6;--faint:#b79d7a;--acc:#f2c653;--ink:#21170c;--good:#7ed957;--shiny:#ffb648;--bad:#ff7b7b;width:480px;right:96px;bottom:76px;background:linear-gradient(180deg,rgba(16,12,17,.78),rgba(12,10,14,.9)),var(--pcg-panel-bg,linear-gradient(transparent,transparent));background-position:30% center;background-size:cover;background-repeat:no-repeat;border-color:#7d6348;color:#f5ead8;box-shadow:0 18px 50px #000c,0 0 0 1px #e7bd5b18}
 #cc-panel .cc-head{background:linear-gradient(90deg,rgba(51,37,31,.92),rgba(32,27,27,.86));border-bottom:2px solid #e6b83f;color:#fff4d2;letter-spacing:.3px}
 #cc-panel .cc-status{background:transparent}
 #cc-panel .cc-statebar{background:rgba(28,34,43,.92);border-color:#343b45}
-#cc-panel .cc-tabs{background:rgba(40,32,28,.9);border-bottom-color:#51402c;gap:2px;padding:0 4px 6px}
+#cc-panel .cc-tabs{background:rgba(40,32,28,.9);border-right:1px solid #51402c;border-bottom:0;gap:2px;padding:6px 4px 8px}
 #cc-panel .cc-tabs button{height:54px;font-size:10.5px;border-radius:9px}
 #cc-panel .cc-tabs button.cc-sel{background:linear-gradient(180deg,#d8a72f,#b98a22);border-color:#f4d267;color:#21170c;font-weight:800}
 #cc-panel .cc-sec{background:linear-gradient(145deg,rgba(27,33,42,.9),rgba(20,25,32,.86));border-color:#51483d;box-shadow:inset 0 1px #ffffff08}
@@ -12867,7 +12867,7 @@
 .pcg-split-tools{display:flex;gap:6px;margin:4px 0 8px}
 .pcg-split-tools button{flex:1;height:30px;border:1px solid #6f5944;border-radius:8px;background:rgba(40,35,31,.92);color:#f6e9d4;cursor:pointer;font:12px system-ui,sans-serif}
 .pcg-split-tools button:hover{border-color:#e2b94d;background:#3a3024}
-@media(max-width:600px){#cc-panel{right:8px;left:8px;width:auto}#cc-btn{right:4px;top:calc(50% - 99px);width:79px;height:198px;border-radius:0}}
+@media(max-width:600px){#cc-panel{right:8px;left:8px;width:auto}#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c}#cc-panel .cc-tabs button{height:44px;font-size:10.5px}#cc-btn{right:4px;top:calc(50% - 99px);width:79px;height:198px;border-radius:0}}
 /* v4.3 游戏「队伍/电脑」BOX：宝可梦图标上的性格加成与进阶宝石 */
 .pc-cell.pcg-has-tags{position:relative}
 /* v4.4：性格加成上移到图标中段；借出角标仍留在左下角 */
@@ -12877,6 +12877,7 @@
 .pcg-tt-up{color:rgba(255,123,123,.82)}
 .pcg-tt-dn{color:rgba(126,217,87,.82)}
 .pcg-tt-lent{position:absolute;left:1px;bottom:1px;display:inline-flex;align-items:center;padding:0 4px;border-radius:4px;background:rgba(18,56,86,.88);box-shadow:inset 0 0 0 1px rgba(127,211,255,.55);color:#bfe8ff;font-size:11px;font-weight:800;line-height:1.35;white-space:nowrap}
+@media(max-width:640px){#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c;overflow:visible}#cc-panel .cc-tabs button{height:44px}}
 `;
   // The game's own breakpoint: below it, its menu becomes a bar along the bottom
   const PHONE = '(max-width: 640px)';
@@ -12898,6 +12899,8 @@
 #cc-panel .cc-spark{width:14px;height:14px;flex:none;vertical-align:-2px}
 #cc-panel .cc-glyph{font-size:14px;line-height:1}
 #cc-panel .cc-head,#cc-panel .cc-status,#cc-panel .cc-tabs,#cc-panel .cc-qtop,#cc-panel .cc-dextop{flex:none}
+#cc-panel .cc-main{display:flex;flex:1 1 auto;min-height:0;min-width:0}
+#cc-panel .cc-col{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0}
 #cc-panel .cc-status{padding:0 8px 8px;background:var(--head)}
 #cc-panel .cc-statebar{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 8px;background:var(--card);border:1px solid rgba(255,255,255,.04);border-radius:12px}
 #cc-panel .cc-state{flex:1;display:flex;align-items:center;gap:10px;min-width:0;padding:2px 4px 2px 2px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -12928,8 +12931,9 @@
 #cc-panel .cc-resize{position:absolute;left:14px;right:14px;bottom:0;height:7px;padding:0;border:0;background:none;cursor:ns-resize;touch-action:none;z-index:1}
 #cc-panel .cc-resize::after{content:"";position:absolute;left:50%;bottom:2px;width:38px;height:3px;margin-left:-19px;border-radius:2px;background:var(--line2);opacity:0;transition:opacity .15s}
 #cc-panel:hover .cc-resize::after{opacity:1}
-#cc-panel .cc-tabs{display:grid;grid-template-columns:repeat(${TABS.length},minmax(0,1fr));gap:4px;padding:0 8px 8px;background:var(--head);border-bottom:1px solid var(--line);user-select:none}
-#cc-panel .cc-tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;height:58px;padding:0;border:0;border-radius:10px;background:none;color:var(--dim);font-size:11.5px;font-weight:500;line-height:1.1;cursor:pointer;transition:background .15s,color .15s}
+#cc-panel .cc-tabs{display:flex;flex-direction:column;align-items:stretch;flex:none;width:62px;gap:2px;padding:6px 4px 8px;background:var(--head);border-right:1px solid var(--line);border-bottom:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;user-select:none}
+#cc-panel .cc-tabs::-webkit-scrollbar{display:none}
+#cc-panel .cc-tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:none;width:100%;min-width:0;height:54px;padding:0;border:0;border-radius:10px;background:none;color:var(--dim);font-size:10.5px;font-weight:500;line-height:1.1;cursor:pointer;transition:background .15s,color .15s}
 #cc-panel .cc-tabi{position:relative;display:grid;place-items:center;width:32px;height:32px;flex:none}
 #cc-panel .cc-qbadge{position:absolute;top:-3px;right:-9px;min-width:16px;height:16px;padding:0 4px;border:2px solid var(--head);border-radius:999px;box-sizing:content-box;background:var(--acc);color:var(--ink);font:600 10.5px/16px system-ui,sans-serif;text-align:center}
 #cc-panel .cc-tabs .cc-px{filter:grayscale(.75) brightness(.8);opacity:.85;transition:filter .15s,opacity .15s}
@@ -13602,8 +13606,9 @@
 #cc-panel .cc-resize::after{bottom:7px;opacity:1}
 #cc-panel .cc-head{height:38px;cursor:default}
 #cc-panel .cc-logo{width:22px;height:22px}
-#cc-panel .cc-tabs{display:flex;gap:4px;padding:0 6px 6px}
-#cc-panel .cc-tabs button{flex:1 1 0;flex-direction:row;gap:6px;height:44px}
+#cc-panel .cc-main{flex-direction:column}
+#cc-panel .cc-tabs{display:flex;flex-direction:row;width:auto;overflow:visible;border-right:0;border-bottom:1px solid var(--line);gap:4px;padding:0 6px 6px}
+#cc-panel .cc-tabs button{flex:1 1 0;width:auto;flex-direction:row;gap:6px;height:44px}
 #cc-panel .cc-tabs button>span:last-child{display:none}
 #cc-panel .cc-tabs button.cc-sel{flex:2.5 1 0}
 #cc-panel .cc-tabs button.cc-sel>span:last-child{display:block;font-size:12.5px}
@@ -13806,12 +13811,16 @@
     panel.id = 'cc-panel';
     panel.innerHTML = `<button class="cc-grab" type="button" data-ta="aSheet"><i></i></button>
 <div class="cc-head"><img class="cc-logo" src="${esc((() => { try { const b = document.documentElement.dataset.pcgExtBase || ''; return b ? b + 'assets/icon.jpeg' : PX.emblem; } catch (_) { return PX.emblem; } })())}" alt=""><b class="cc-title" data-t="title"></b><span class="cc-gap"></span><button class="cc-updchip" type="button" data-upd hidden></button><button class="cc-iconbtn" type="button" data-set>${ico('sliders')}</button><button class="cc-iconbtn" type="button" data-x data-ta="aClose">${ico('x')}</button></div>
-<div class="cc-status"><div class="cc-statebar" data-state="off"><button class="cc-state" type="button" data-run><span class="cc-statei"><span data-state-icon></span><i class="cc-dot"></i></span><span class="cc-statet"><b data-state-title></b><small class="cc-stat"></small></span></button><button class="cc-radd cc-power" type="button" data-power hidden></button></div></div>
+<div class="cc-main">
 <nav class="cc-tabs">${TABS.map(([k, label, src]) => `<button type="button" data-tab="${k}"><span class="cc-tabi">${pxi(src, 32)}${k === 'queue' ? '<small class="cc-qbadge" data-q-count hidden></small>' : ''}</span><span data-t="${label}"></span></button>`).join('')}</nav>
+<div class="cc-col">
+<div class="cc-status"><div class="cc-statebar" data-state="off"><button class="cc-state" type="button" data-run><span class="cc-statei"><span data-state-icon></span><i class="cc-dot"></i></span><span class="cc-statet"><b data-state-title></b><small class="cc-stat"></small></span></button><button class="cc-radd cc-power" type="button" data-power hidden></button></div></div>
 <div class="cc-risk" data-risk hidden><b data-t="riskTitle"></b><p data-t="riskText"></p><button type="button" class="cc-link" data-riskok data-t="riskOk"></button></div>
 <div class="cc-qtop" hidden><div class="cc-dexbar"><input class="cc-search" type="search" autocomplete="off"><label class="cc-dexforms"><input type="checkbox" data-q-forms>${ico('check')}<span data-t="dexForms"></span></label></div><div class="cc-sugs" hidden></div></div>
 <div class="cc-dextop" data-for="dex"><div class="cc-seg cc-wide cc-views"><button type="button" data-dexview="mons" data-t="dexMons"></button><button type="button" data-dexview="shiny" data-t="dexShinies"></button><button type="button" data-dexview="stones" data-t="dexStones"></button><button type="button" data-dexview="automega" data-t="dexAutoMega"></button></div><div class="cc-dexbar" data-monbar><input class="cc-search" type="search" autocomplete="off" data-dex-q><label class="cc-dexforms"><input type="checkbox" data-dex-forms>${ico('check')}<span data-t="dexForms"></span></label><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-monbar data-dexfold><select data-dex-scope></select><select data-dex-filter></select></div><div class="cc-dexbar" data-stonebar><input class="cc-search" type="search" autocomplete="off" data-stone-q><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-stonebar data-dexfold><span class="cc-seg" role="group"><button type="button" data-stonekind="normal"><span></span></button><button type="button" data-stonekind="shiny">${spark()}<span></span></button></span><select data-stone-way></select></div><div class="cc-dexbar" data-stonebar data-dexfold><select data-stone-scope></select><select data-stone-filter></select></div></div>
 <div class="cc-body"></div>
+</div>
+</div>
 <div class="cc-pop" data-pop hidden><b data-t="setTitle"></b>
   <div class="cc-poprow"><span data-t="setLang"></span><span class="cc-seg"><button type="button" data-l="zh">中文</button><button type="button" data-l="en">English</button></span></div>
   <div class="cc-poprow"><span data-t="extra"></span><span><input class="cc-num" type="number" min="0" max="20" data-min><span class="cc-dim">–</span><input class="cc-num" type="number" min="0" max="20" data-max><span class="cc-dim" data-t="extraUnit"></span></span></div>

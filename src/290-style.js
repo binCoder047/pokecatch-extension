@@ -18,6 +18,8 @@
 #cc-panel .cc-spark{width:14px;height:14px;flex:none;vertical-align:-2px}
 #cc-panel .cc-glyph{font-size:14px;line-height:1}
 #cc-panel .cc-head,#cc-panel .cc-status,#cc-panel .cc-tabs,#cc-panel .cc-qtop,#cc-panel .cc-dextop{flex:none}
+#cc-panel .cc-main{display:flex;flex:1 1 auto;min-height:0;min-width:0}
+#cc-panel .cc-col{display:flex;flex-direction:column;flex:1 1 auto;min-width:0;min-height:0}
 #cc-panel .cc-status{padding:0 8px 8px;background:var(--head)}
 #cc-panel .cc-statebar{display:flex;align-items:center;gap:8px;padding:6px 6px 6px 8px;background:var(--card);border:1px solid rgba(255,255,255,.04);border-radius:12px}
 #cc-panel .cc-state{flex:1;display:flex;align-items:center;gap:10px;min-width:0;padding:2px 4px 2px 2px;border:0;border-radius:8px;background:none;color:inherit;font:inherit;text-align:left;cursor:pointer}
@@ -48,8 +50,9 @@
 #cc-panel .cc-resize{position:absolute;left:14px;right:14px;bottom:0;height:7px;padding:0;border:0;background:none;cursor:ns-resize;touch-action:none;z-index:1}
 #cc-panel .cc-resize::after{content:"";position:absolute;left:50%;bottom:2px;width:38px;height:3px;margin-left:-19px;border-radius:2px;background:var(--line2);opacity:0;transition:opacity .15s}
 #cc-panel:hover .cc-resize::after{opacity:1}
-#cc-panel .cc-tabs{display:grid;grid-template-columns:repeat(${TABS.length},minmax(0,1fr));gap:4px;padding:0 8px 8px;background:var(--head);border-bottom:1px solid var(--line);user-select:none}
-#cc-panel .cc-tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;min-width:0;height:58px;padding:0;border:0;border-radius:10px;background:none;color:var(--dim);font-size:11.5px;font-weight:500;line-height:1.1;cursor:pointer;transition:background .15s,color .15s}
+#cc-panel .cc-tabs{display:flex;flex-direction:column;align-items:stretch;flex:none;width:62px;gap:2px;padding:6px 4px 8px;background:var(--head);border-right:1px solid var(--line);border-bottom:0;overflow-y:auto;overscroll-behavior:contain;scrollbar-width:none;user-select:none}
+#cc-panel .cc-tabs::-webkit-scrollbar{display:none}
+#cc-panel .cc-tabs button{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;flex:none;width:100%;min-width:0;height:54px;padding:0;border:0;border-radius:10px;background:none;color:var(--dim);font-size:10.5px;font-weight:500;line-height:1.1;cursor:pointer;transition:background .15s,color .15s}
 #cc-panel .cc-tabi{position:relative;display:grid;place-items:center;width:32px;height:32px;flex:none}
 #cc-panel .cc-qbadge{position:absolute;top:-3px;right:-9px;min-width:16px;height:16px;padding:0 4px;border:2px solid var(--head);border-radius:999px;box-sizing:content-box;background:var(--acc);color:var(--ink);font:600 10.5px/16px system-ui,sans-serif;text-align:center}
 #cc-panel .cc-tabs .cc-px{filter:grayscale(.75) brightness(.8);opacity:.85;transition:filter .15s,opacity .15s}
@@ -722,8 +725,9 @@
 #cc-panel .cc-resize::after{bottom:7px;opacity:1}
 #cc-panel .cc-head{height:38px;cursor:default}
 #cc-panel .cc-logo{width:22px;height:22px}
-#cc-panel .cc-tabs{display:flex;gap:4px;padding:0 6px 6px}
-#cc-panel .cc-tabs button{flex:1 1 0;flex-direction:row;gap:6px;height:44px}
+#cc-panel .cc-main{flex-direction:column}
+#cc-panel .cc-tabs{display:flex;flex-direction:row;width:auto;overflow:visible;border-right:0;border-bottom:1px solid var(--line);gap:4px;padding:0 6px 6px}
+#cc-panel .cc-tabs button{flex:1 1 0;width:auto;flex-direction:row;gap:6px;height:44px}
 #cc-panel .cc-tabs button>span:last-child{display:none}
 #cc-panel .cc-tabs button.cc-sel{flex:2.5 1 0}
 #cc-panel .cc-tabs button.cc-sel>span:last-child{display:block;font-size:12.5px}
