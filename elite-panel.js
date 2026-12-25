@@ -1591,7 +1591,6 @@
         await saved;
         if(!catalog&&load&&!load.disabled)await load.onclick();
         if(!catalog)throw Error('本地模拟引擎尚未初始化，请稍后重试。');
-        if(tasks.has('raid'))await ensureRaidPrereq();
         if(dailyStop)return;
         const order=dailyOrder.filter(key=>tasks.has(key));
         const raidFirst=order.indexOf('raid')>=0&&(order.indexOf('candy')<0||order.indexOf('raid')<order.indexOf('candy'));
