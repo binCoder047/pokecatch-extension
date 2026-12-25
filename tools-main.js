@@ -122,6 +122,7 @@
       setReport: '反馈', reportCopy: (n) => (n ? `复制诊断信息（${n} 处出错）` : '复制诊断信息'), reportCopied: '已复制：版本、开关和出错位置，不含存档。贴到反馈里即可', reportFail: '浏览器不让复制，请换个浏览器试试',
       setVer: '版本', setAuthor: '原作者', setStar: '去 GitHub 点个 Star', updLatest: '已是最新', updNotes: '更新内容', updNow: '检查更新', updAsking: '检查中…',
       setUpdater: '自有更新器', updOpen: '打开更新页', setKeepTab: '标签页保活', setKeepAwake: '系统唤醒', setResume: '刷新接续', setStopAll: '全部任务',
+      setSideBtn: '侧边按钮图片', sideBtnUpload: '上传图片', sideBtnReset: '恢复默认', sideBtnUploaded: '已更新侧边按钮图片', sideBtnResetDone: '已恢复默认侧边按钮图片', sideBtnFail: '图片读取或保存失败，请重试',
       keepOn: '已开启', keepOff: '已关闭', stopAllBtn: '全任务中止', stopAllDone: '已发送全任务中止', keepSaveFail: '设置失败，请重试',
       secBerries: '果子', keepBerries: '保持生效', renewLeft: (m) => `生效中，剩 ${m} 分钟`, renewOff: '没在生效', renewHave: (n) => `背包 ${n} 个`,
       renewRest: '已暂停，点「继续」后再吃', renewPlace: '这里没有野生对战，野外用的果子先不吃',
@@ -572,6 +573,7 @@
       setReport: 'Report', reportCopy: (n) => (n ? `Copy details (${n} error${n === 1 ? '' : 's'})` : 'Copy details'), reportCopied: 'Copied: version, switches and errors, nothing of your save. Paste it into your report', reportFail: 'The browser would not copy it; try another browser',
       setVer: 'Version', setAuthor: 'Original author', setStar: 'Star it on GitHub', updLatest: 'Up to date', updNotes: "What's new", updNow: 'Check now', updAsking: 'Checking…',
       setUpdater: 'Own updater', updOpen: 'Open updater', setKeepTab: 'Tab keep-alive', setKeepAwake: 'Keep system awake', setResume: 'Resume after refresh', setStopAll: 'All tasks',
+      setSideBtn: 'Side button image', sideBtnUpload: 'Upload', sideBtnReset: 'Default', sideBtnUploaded: 'Side button image updated', sideBtnResetDone: 'Default side button image restored', sideBtnFail: 'Could not read or save the image; try again',
       keepOn: 'On', keepOff: 'Off', stopAllBtn: 'Stop all tasks', stopAllDone: 'Stop signal sent to all tasks', keepSaveFail: 'Could not save; try again',
       secBerries: 'Berries', keepBerries: 'Keep on', renewLeft: (m) => `working, ${m} min left`, renewOff: 'not working now', renewHave: (n) => `${n} in the bag`,
       renewRest: 'Paused: eats again after Resume', renewPlace: 'No wild battles here, so the berries for them wait',
@@ -12937,6 +12939,7 @@
 #cc-btn>img{display:none}
 #cc-btn.cc-on{border-color:transparent;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008) brightness(1.05)}
 #cc-btn.cc-on::after{top:10px;right:12px}
+html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:center;border-radius:18px;overflow:hidden;border:2px solid #c8a63c;box-sizing:border-box;background-color:#12101a}
 .pcg-embed{position:relative;width:100%;min-height:180px;flex:none;border-radius:12px;overflow:hidden;background:rgba(13,17,24,.35);border:1px solid #51483d;box-sizing:border-box}
 #cc-panel .cc-ugapply-row{display:flex;gap:8px;margin:0 0 8px}
 #cc-panel .cc-ugapply-row .cc-radd{height:28px}
@@ -13909,6 +13912,45 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     });
   }
   const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume' };
+  const PCG_SIDE_BTN_KEY = 'spiderSideBtnImage';
+  function pcgApplySideBtnImage(data) {
+    try {
+      const doc = document.documentElement;
+      const custom = /^data:image\//.test(String(data || ''));
+      const base = pcgExtBaseUrl();
+      const url = custom ? String(data) : (base ? base + 'assets/misaka-pill.png' : '');
+      if (url) doc.style.setProperty('--pcg-btn-image', 'url("' + url.replace(/["\\\n\r]/g, '') + '")');
+      doc.dataset.pcgBtnCustom = custom ? '1' : '0';
+    } catch (_) {}
+  }
+  function pcgPrepareSideBtnImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type || '')) { reject(new Error('not image')); return; }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('read failed'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('decode failed'));
+        img.onload = () => {
+          try {
+            const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+            if (!iw || !ih) { reject(new Error('empty image')); return; }
+            const scale = Math.min(1, 360 / iw, 900 / ih);
+            const w = Math.max(1, Math.round(iw * scale)), h = Math.max(1, Math.round(ih * scale));
+            const cv = document.createElement('canvas');
+            cv.width = w; cv.height = h;
+            cv.getContext('2d').drawImage(img, 0, 0, w, h);
+            let out = '';
+            try { out = cv.toDataURL('image/webp', 0.9); } catch (_) {}
+            if (!/^data:image\//.test(out)) out = cv.toDataURL('image/png');
+            resolve(out);
+          } catch (err) { reject(err); }
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
   const pcgKeepState = { tab: false, awake: false, resume: false };
   function pcgRenderKeep() {
     if (!panel) return;
@@ -13955,6 +13997,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   <div class="cc-poprow"><span data-t="setResume"></span><button type="button" class="cc-link" data-keep="resume"></button></div>
   <div class="cc-poprow"><span data-t="setKeepTab"></span><button type="button" class="cc-link" data-keep="tab"></button></div>
   <div class="cc-poprow"><span data-t="setKeepAwake"></span><button type="button" class="cc-link" data-keep="awake"></button></div>
+  <div class="cc-poprow"><span data-t="setSideBtn"></span><span><button type="button" class="cc-link" data-sidebtn-upload data-t="sideBtnUpload"></button><button type="button" class="cc-link" data-sidebtn-reset data-t="sideBtnReset"></button></span></div>
   <div class="cc-poprow"><span data-t="setStopAll"></span><button type="button" class="cc-link" data-stopall data-t="stopAllBtn"></button></div>
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
   <div class="cc-poprow"><span data-t="setUpdater"></span><button type="button" class="cc-link" data-t="updOpen" data-updopen></button></div>
@@ -13963,6 +14006,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   <div class="cc-poprow"><span data-t="setReport"></span><span><button type="button" class="cc-link" data-report></button></span></div>
   <div class="cc-poprow"><span data-t="setAuthor"></span><span><a class="cc-link" href="https://github.com/${REPO.split('/')[0]}" target="_blank" rel="noopener">${REPO.split('/')[0]}</a><a class="cc-link" href="https://github.com/${REPO}" target="_blank" rel="noopener" data-t="setStar"></a></span></div>
 </div>
+<input type="file" accept="image/*" data-sidebtn-file hidden>
 <div class="cc-tip" data-tip role="tooltip" hidden></div>
 <div class="cc-say" data-say aria-live="polite"></div>
 <button class="cc-resize" type="button" tabindex="-1" aria-hidden="true"></button>`;
@@ -14137,6 +14181,37 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
         else showToast(T().keepSaveFail);
       };
     });
+    const sideBtnUpload = panel.querySelector('[data-sidebtn-upload]');
+    const sideBtnReset = panel.querySelector('[data-sidebtn-reset]');
+    const sideBtnFile = panel.querySelector('[data-sidebtn-file]');
+    if (sideBtnUpload && sideBtnFile) {
+      sideBtnUpload.onclick = () => { sideBtnFile.value = ''; sideBtnFile.click(); };
+      sideBtnFile.onchange = async () => {
+        const file = sideBtnFile.files && sideBtnFile.files[0];
+        sideBtnFile.value = '';
+        if (!file) return;
+        sideBtnUpload.disabled = true;
+        try {
+          const data = await pcgPrepareSideBtnImage(file);
+          const res = await pcgExtRequest('storage-set', { items: { [PCG_SIDE_BTN_KEY]: data } });
+          if (!res?.ok) throw new Error('save failed');
+          pcgApplySideBtnImage(data);
+          showToast(T().sideBtnUploaded);
+        } catch (_) {
+          showToast(T().sideBtnFail);
+        } finally {
+          sideBtnUpload.disabled = false;
+        }
+      };
+    }
+    if (sideBtnReset) sideBtnReset.onclick = async () => {
+      sideBtnReset.disabled = true;
+      const res = await pcgExtRequest('storage-set', { items: { [PCG_SIDE_BTN_KEY]: '' } });
+      sideBtnReset.disabled = false;
+      if (!res?.ok) { showToast(T().sideBtnFail); return; }
+      pcgApplySideBtnImage('');
+      showToast(T().sideBtnResetDone);
+    };
     const stopAllBtn = panel.querySelector('[data-stopall]');
     if (stopAllBtn) stopAllBtn.onclick = async () => {
       if (stopAllBtn.disabled) return;

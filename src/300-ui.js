@@ -94,6 +94,45 @@
     });
   }
   const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume' };
+  const PCG_SIDE_BTN_KEY = 'spiderSideBtnImage';
+  function pcgApplySideBtnImage(data) {
+    try {
+      const doc = document.documentElement;
+      const custom = /^data:image\//.test(String(data || ''));
+      const base = pcgExtBaseUrl();
+      const url = custom ? String(data) : (base ? base + 'assets/misaka-pill.png' : '');
+      if (url) doc.style.setProperty('--pcg-btn-image', 'url("' + url.replace(/["\\\n\r]/g, '') + '")');
+      doc.dataset.pcgBtnCustom = custom ? '1' : '0';
+    } catch (_) {}
+  }
+  function pcgPrepareSideBtnImage(file) {
+    return new Promise((resolve, reject) => {
+      if (!file || !/^image\//.test(file.type || '')) { reject(new Error('not image')); return; }
+      const reader = new FileReader();
+      reader.onerror = () => reject(new Error('read failed'));
+      reader.onload = () => {
+        const img = new Image();
+        img.onerror = () => reject(new Error('decode failed'));
+        img.onload = () => {
+          try {
+            const iw = img.naturalWidth || img.width, ih = img.naturalHeight || img.height;
+            if (!iw || !ih) { reject(new Error('empty image')); return; }
+            const scale = Math.min(1, 360 / iw, 900 / ih);
+            const w = Math.max(1, Math.round(iw * scale)), h = Math.max(1, Math.round(ih * scale));
+            const cv = document.createElement('canvas');
+            cv.width = w; cv.height = h;
+            cv.getContext('2d').drawImage(img, 0, 0, w, h);
+            let out = '';
+            try { out = cv.toDataURL('image/webp', 0.9); } catch (_) {}
+            if (!/^data:image\//.test(out)) out = cv.toDataURL('image/png');
+            resolve(out);
+          } catch (err) { reject(err); }
+        };
+        img.src = String(reader.result || '');
+      };
+      reader.readAsDataURL(file);
+    });
+  }
   const pcgKeepState = { tab: false, awake: false, resume: false };
   function pcgRenderKeep() {
     if (!panel) return;
@@ -140,6 +179,7 @@
   <div class="cc-poprow"><span data-t="setResume"></span><button type="button" class="cc-link" data-keep="resume"></button></div>
   <div class="cc-poprow"><span data-t="setKeepTab"></span><button type="button" class="cc-link" data-keep="tab"></button></div>
   <div class="cc-poprow"><span data-t="setKeepAwake"></span><button type="button" class="cc-link" data-keep="awake"></button></div>
+  <div class="cc-poprow"><span data-t="setSideBtn"></span><span><button type="button" class="cc-link" data-sidebtn-upload data-t="sideBtnUpload"></button><button type="button" class="cc-link" data-sidebtn-reset data-t="sideBtnReset"></button></span></div>
   <div class="cc-poprow"><span data-t="setStopAll"></span><button type="button" class="cc-link" data-stopall data-t="stopAllBtn"></button></div>
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
   <div class="cc-poprow"><span data-t="setUpdater"></span><button type="button" class="cc-link" data-t="updOpen" data-updopen></button></div>
@@ -148,6 +188,7 @@
   <div class="cc-poprow"><span data-t="setReport"></span><span><button type="button" class="cc-link" data-report></button></span></div>
   <div class="cc-poprow"><span data-t="setAuthor"></span><span><a class="cc-link" href="https://github.com/${REPO.split('/')[0]}" target="_blank" rel="noopener">${REPO.split('/')[0]}</a><a class="cc-link" href="https://github.com/${REPO}" target="_blank" rel="noopener" data-t="setStar"></a></span></div>
 </div>
+<input type="file" accept="image/*" data-sidebtn-file hidden>
 <div class="cc-tip" data-tip role="tooltip" hidden></div>
 <div class="cc-say" data-say aria-live="polite"></div>
 <button class="cc-resize" type="button" tabindex="-1" aria-hidden="true"></button>`;
@@ -322,6 +363,37 @@
         else showToast(T().keepSaveFail);
       };
     });
+    const sideBtnUpload = panel.querySelector('[data-sidebtn-upload]');
+    const sideBtnReset = panel.querySelector('[data-sidebtn-reset]');
+    const sideBtnFile = panel.querySelector('[data-sidebtn-file]');
+    if (sideBtnUpload && sideBtnFile) {
+      sideBtnUpload.onclick = () => { sideBtnFile.value = ''; sideBtnFile.click(); };
+      sideBtnFile.onchange = async () => {
+        const file = sideBtnFile.files && sideBtnFile.files[0];
+        sideBtnFile.value = '';
+        if (!file) return;
+        sideBtnUpload.disabled = true;
+        try {
+          const data = await pcgPrepareSideBtnImage(file);
+          const res = await pcgExtRequest('storage-set', { items: { [PCG_SIDE_BTN_KEY]: data } });
+          if (!res?.ok) throw new Error('save failed');
+          pcgApplySideBtnImage(data);
+          showToast(T().sideBtnUploaded);
+        } catch (_) {
+          showToast(T().sideBtnFail);
+        } finally {
+          sideBtnUpload.disabled = false;
+        }
+      };
+    }
+    if (sideBtnReset) sideBtnReset.onclick = async () => {
+      sideBtnReset.disabled = true;
+      const res = await pcgExtRequest('storage-set', { items: { [PCG_SIDE_BTN_KEY]: '' } });
+      sideBtnReset.disabled = false;
+      if (!res?.ok) { showToast(T().sideBtnFail); return; }
+      pcgApplySideBtnImage('');
+      showToast(T().sideBtnResetDone);
+    };
     const stopAllBtn = panel.querySelector('[data-stopall]');
     if (stopAllBtn) stopAllBtn.onclick = async () => {
       if (stopAllBtn.disabled) return;

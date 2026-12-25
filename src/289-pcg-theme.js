@@ -18,6 +18,7 @@
 #cc-btn>img{display:none}
 #cc-btn.cc-on{border-color:transparent;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008) brightness(1.05)}
 #cc-btn.cc-on::after{top:10px;right:12px}
+html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:center;border-radius:18px;overflow:hidden;border:2px solid #c8a63c;box-sizing:border-box;background-color:#12101a}
 .pcg-embed{position:relative;width:100%;min-height:180px;flex:none;border-radius:12px;overflow:hidden;background:rgba(13,17,24,.35);border:1px solid #51483d;box-sizing:border-box}
 #cc-panel .cc-ugapply-row{display:flex;gap:8px;margin:0 0 8px}
 #cc-panel .cc-ugapply-row .cc-radd{height:28px}

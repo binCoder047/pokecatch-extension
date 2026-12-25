@@ -9,14 +9,31 @@
     pcStatTagsOn = on !== false;
     try { if (document.documentElement) document.documentElement.dataset.pcgPcStatTags = pcStatTagsOn ? '1' : '0'; } catch (_) {}
   }
+  var SIDE_BTN_IMAGE_KEY = 'spiderSideBtnImage';
+  var sideBtnImage = '';
+  function applySideBtnImage(data) {
+    if (data !== undefined) sideBtnImage = typeof data === 'string' ? data : '';
+    try {
+      var doc = document.documentElement;
+      if (!doc) return;
+      var custom = /^data:image\//.test(sideBtnImage);
+      var url = custom ? sideBtnImage : (chrome.runtime.getURL('') + 'assets/misaka-pill.png');
+      doc.style.setProperty('--pcg-btn-image', 'url("' + url.replace(/["\\\n\r]/g, '') + '")');
+      doc.dataset.pcgBtnCustom = custom ? '1' : '0';
+    } catch (_) {}
+  }
   applyPcStatTags(true);
+  applySideBtnImage('');
   try {
-    chrome.storage.local.get([PC_STAT_TAGS_KEY], function (values) {
+    chrome.storage.local.get([PC_STAT_TAGS_KEY, SIDE_BTN_IMAGE_KEY], function (values) {
       if (chrome.runtime.lastError) return;
       applyPcStatTags(values && values[PC_STAT_TAGS_KEY] !== false);
+      applySideBtnImage((values && values[SIDE_BTN_IMAGE_KEY]) || '');
     });
     chrome.storage.onChanged.addListener(function (changes, area) {
-      if (area === 'local' && changes[PC_STAT_TAGS_KEY]) applyPcStatTags(changes[PC_STAT_TAGS_KEY].newValue !== false);
+      if (area !== 'local') return;
+      if (changes[PC_STAT_TAGS_KEY]) applyPcStatTags(changes[PC_STAT_TAGS_KEY].newValue !== false);
+      if (changes[SIDE_BTN_IMAGE_KEY]) applySideBtnImage(changes[SIDE_BTN_IMAGE_KEY].newValue || '');
     });
   } catch (_) {}
   function apply() {
@@ -32,7 +49,7 @@
         doc.dataset.pcgExtVersion = String(manifest.version || manifest.version_name || '');
       } catch (_) {}
       doc.style.setProperty('--pcg-panel-bg', 'url("' + chrome.runtime.getURL('assets/panel-back2.jpg') + '")');
-      doc.style.setProperty('--pcg-btn-image', 'url("' + chrome.runtime.getURL('assets/misaka-pill.png') + '")');
+      applySideBtnImage();
       return true;
     } catch (_) { return false; }
   }
