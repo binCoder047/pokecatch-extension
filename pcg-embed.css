@@ -73,4 +73,7 @@ body.pcg-embed .module-header h2{font-size:14px}
 
 body.pcg-sub-sweep .elite-mode-tabs, body.pcg-sub-sweep .elite-intro,
 body.pcg-sub-daily .elite-mode-tabs, body.pcg-sub-daily .elite-intro { display:none!important; }
+body.pcg-sub-all .elite-mode-tab[data-mode="sweep"],
+body.pcg-sub-all .elite-mode-tab[data-mode="daily"],
+body.pcg-sub-all .elite-mode-divider-extra { display:none!important; }
 body.pcg-sub-sweep .elite-form, body.pcg-sub-daily .elite-form { gap:6px; }

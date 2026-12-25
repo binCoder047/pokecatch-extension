@@ -75,6 +75,7 @@
     let dailyOrder=['candy','raid'];
     const forceSub=new URLSearchParams(location.search).get('sub')||'';
     const forcedMode=forceSub==='sweep'?'sweep':forceSub==='daily'?'daily':forceSub==='all'?'legend_elite':'';
+    const hiddenModes=forceSub==='all'?new Set(['sweep','daily']):new Set();
   let activeMode=forcedMode||'legend_elite';
     let catalog=null;
     let cleared={elite:{},league:{},shinyCaught:{},openElite:{},openChroma:{},chromaStage:{},normalState:{},isRoam:{},openLeague:{}};
@@ -147,7 +148,7 @@
       if(sweepCatchShiny)sweepCatchShiny.checked=!!data[sweepCatchShinyKey];
       if(autoBanToggle)autoBanToggle.checked=!!data[autoBanKey];
       if(skipGemToggle)skipGemToggle.checked=!!data[skipGemKey];
-      if(!forcedMode&&typeof data[activeModeKey]==='string'&&modeTabs.some(t=>t.dataset.mode===data[activeModeKey])){
+      if(!forcedMode&&typeof data[activeModeKey]==='string'&&!hiddenModes.has(data[activeModeKey])&&modeTabs.some(t=>t.dataset.mode===data[activeModeKey])){
         activeMode=data[activeModeKey];
       }
       if([50,75,90].includes(Number(data[sweepRateKey]))){
