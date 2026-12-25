@@ -72,6 +72,7 @@
         "mine-score.js",
         "pcg-ns-hook.js",
         "pcg-pc-tags.js",
+        "pcg-friend-sort.js",
         "tools-main.js"
       ],
       "run_at": "document_start",
