@@ -416,7 +416,7 @@
       ugFossilOut: (n) => `探险中的队伍带回的 ${n} 只里就有`,
       btLegends: '传说', btElite: '精英·传说', btLeague: '精英·联盟', btGyms: '接下来要打的', btMega: '超级团体战',
       btIgnoreMining: '忽略挖矿', btIgnoreMiningTip: '开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算',
-      btTabs: { all: '全部', raid: '活动', zone: '传说', elite: '精英', mega: '超级', league: '联盟', gym: '开荒', sweep: '扫荡', daily: '日常', sim: '模拟', loop: '循环' },
+      btTabs: { all: '全部', raid: '活动', zone: '传说', elite: '精英', league: '联盟', gym: '开荒', sweep: '扫荡', daily: '日常', sim: '模拟', loop: '循环' },
       btCalc: '计算', btRecalc: '重新计算', btStop: '停止', btApply: '应用', btApplyGo: '应用并挑战', btGo: '去挑战', btNow: '当前', btBest: '最佳', btFilterAll: '全部',
       btWorking: (p) => `模拟中 ${p}%`, btWon: (w, n) => `${n} 场赢 ${w} 场`, btWonSecs: (w, n, s) => `${n} 场赢 ${w} 场，赢一场约 ${s} 秒`,
       btSecs: (s) => `约 ${s < 60 ? `${s} 秒` : s % 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s / 60} 分钟`}`, btTurns: (n) => `约 ${n} 回合`,
@@ -866,7 +866,7 @@
       ugFossilOut: (n) => `among the ${n} the expeditions out bring back`,
       btLegends: 'Legends', btElite: 'Elite legends', btLeague: 'Elite leagues', btGyms: 'Next to beat', btMega: 'Mega Raids',
       btIgnoreMining: 'Ignore mining', btIgnoreMiningTip: 'Include Pokémon currently out mining in the Underground in battle simulations',
-      btTabs: { all: 'All', raid: 'Events', zone: 'Legends', elite: 'Elite', mega: 'Mega', league: 'Leagues', gym: 'Gyms', sweep: 'Sweep', daily: 'Daily', sim: 'Sim', loop: 'Loop' },
+      btTabs: { all: 'All', raid: 'Events', zone: 'Legends', elite: 'Elite', league: 'Leagues', gym: 'Gyms', sweep: 'Sweep', daily: 'Daily', sim: 'Sim', loop: 'Loop' },
       btCalc: 'Work it out', btRecalc: 'Again', btStop: 'Stop', btApply: 'Apply', btApplyGo: 'Apply & fight', btGo: 'Fight', btNow: 'Current', btBest: 'Best', btFilterAll: 'All',
       btWorking: (p) => `Playing it out ${p}%`, btWon: (w, n) => `Won ${w} of ${n}`, btWonSecs: (w, n, s) => `Won ${w} of ${n}; a win takes about ${s} s`,
       btSecs: (s) => `~${s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`}`, btTurns: (n) => `~${n} turns`,
@@ -8838,7 +8838,7 @@
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
   // version (the daily modes' or the Tower's own) to the Events one (kept as 'raid').
-  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'mega', 'league', 'gym', 'sweep', 'daily', 'sim', 'loop'];
+  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'league', 'gym', 'sweep', 'daily', 'sim', 'loop'];
   let btView = oneOf(store.get('btView', 'raid'), BT_VIEWS, 'raid'), btReg = String(store.get('btReg', '') || '');
   // Fought as the game fights a legend zone: legend zones, Elite tiers, the week's Legendary Mega Raid (tier by tier, as
   // an Elite area), the Mega Raids of the chapters and Arceus's capture fight (the game's legend zone of it, wbz); the
@@ -17868,7 +17868,7 @@ ${manual}
   // Today's draw heads the Events tab, there with it alone before the game has drawn.
   function battleHTML() {
     const t = T(), fights = btFights(), kindOf = (f) => (btHub(f) ? 'raid' : f.kind === 'mch' ? 'mega' : f.kind === 'roam' ? 'zone' : f.kind);
-    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'loop' || (v === 'all' && (fights.length > 0 || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
+    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
     const lone = mainLone(fights), was = lone ? `<div class="cc-bt"><div class="cc-btg">${btBackRow(lone.team, btBackHTML(''))}</div></div>` : '';
     const autoPanel = castAutoPanelHTML();
     if (!views.length) return `${autoPanel}${was && `<div class="cc-sec">${was}</div>`}<div class="cc-sec cc-empty">${t.btNone}</div>`;
@@ -17883,7 +17883,7 @@ ${manual}
       return `${autoPanel}<div class="cc-btviews">${seg}${helpBtn('battle')}</div>${embed}`;
     }
     const seg = (cls, attr, items, sel) => `<div class="cc-seg cc-wide cc-turns${cls}" role="group">${items.map(([k, label, busy]) => `<button type="button" ${attr}="${esc(k)}"${k === sel ? ' class="cc-sel"' : ''}${busy ? ' data-busy' : ''}>${label}</button>`).join('')}</div>`;
-    let list = view === 'all' ? fights.slice() : fights.filter((f) => kindOf(f) === view), regs = '';
+    let list = view === 'all' ? fights.filter((f) => kindOf(f) !== 'mega') : fights.filter((f) => kindOf(f) === view), regs = '';
     if (view === 'zone' || view === 'elite') {
       // The region picked last, else the one you are in, else the first
       const order = (NS.STORY.REGIONS || []).map((r) => r.key), rank = (k) => (order.includes(k) ? order.indexOf(k) : order.length);

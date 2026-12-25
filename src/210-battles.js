@@ -140,7 +140,7 @@
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
   // version (the daily modes' or the Tower's own) to the Events one (kept as 'raid').
-  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'mega', 'league', 'gym', 'sweep', 'daily', 'sim', 'loop'];
+  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'league', 'gym', 'sweep', 'daily', 'sim', 'loop'];
   let btView = oneOf(store.get('btView', 'raid'), BT_VIEWS, 'raid'), btReg = String(store.get('btReg', '') || '');
   // Fought as the game fights a legend zone: legend zones, Elite tiers, the week's Legendary Mega Raid (tier by tier, as
   // an Elite area), the Mega Raids of the chapters and Arceus's capture fight (the game's legend zone of it, wbz); the
