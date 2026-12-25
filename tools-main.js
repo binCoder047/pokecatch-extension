@@ -501,7 +501,7 @@
       castAutoHistOk: (name, rolls, dur) => `${name || '未命名目标'} · 成功${rolls ? ` · 重抽 ${rolls} 次` : ''} · 耗时 ${dur}`,
       castAutoHistFail: (name, rolls, dur, why) => `${name || '未命名目标'} · 失败${rolls ? ` · 重抽 ${rolls} 次` : ''} · 耗时 ${dur}${why ? `：${why}` : ''}`,
       castAutoHistClear: '清空记录', castAutoHistEmpty: '暂无记录',
-      castAutoNote: '开启后，进入可捕获的神兽 / 异色 / 今日团体战 / 阿尔宙斯 / 超级团体战战斗时自动刷新到标题页做离线预测：预测时间在上限内就倒计时自动点「继续」，超过上限或抓不到就自动刷新换种子重抽（最多重抽次数）；捕获或失败都会记录，捕获后自动退出特殊战斗并回到游戏内循环地图。与一键扫荡互斥：扫荡期间不会触发，自动离线开启时也不能开始扫荡。不会改存档。',
+      castAutoNote: '开启后，进入可捕获的神兽 / 异色 / 今日团体战 / 阿尔宙斯 / 超级团体战战斗时自动刷新到标题页做离线预测：算得出捕获时间就倒计时等到该时间再自动点「继续」；只有离线窗口内抓不到时才自动刷新换种子重抽（最多重抽次数）。捕获或失败都会记录，捕获后自动退出特殊战斗并回到游戏内循环地图。与一键扫荡互斥：扫荡期间不会触发，自动离线开启时也不能开始扫荡。不会改存档。',
       castAutoNeedRules: '请先在工具箱里阅读并接受使用规则，离线预测才会生效。',
       castAutoNoFight: '没有找到可预测的捕获战斗', castAutoTargetChanged: '战斗目标已变化', castAutoNoPredict: '离线预测失败',
       castAutoCutWhy: (m) => `预测超过 ${m} 分钟上限`, castAutoLate: '离开超过 8 小时，离线预测算不准', castAutoShut: '关门前抓不到或已关门',
@@ -948,7 +948,7 @@
       castAutoHistOk: (name, rolls, dur) => `${name || 'Unnamed target'} · caught${rolls ? ` · ${rolls} rerolls` : ''} · ${dur}`,
       castAutoHistFail: (name, rolls, dur, why) => `${name || 'Unnamed target'} · failed${rolls ? ` · ${rolls} rerolls` : ''} · ${dur}${why ? `: ${why}` : ''}`,
       castAutoHistClear: 'Clear history', castAutoHistEmpty: 'No records yet',
-      castAutoNote: 'When on, entering a capturable legend / shiny / daily raid / Arceus / legendary mega raid fight reloads to the title screen for an offline forecast: if the catch is within the limit it waits and clicks Continue; otherwise it refreshes for a new seed and retries (up to the reroll limit). Catches and failures are recorded, and after a catch it exits the special fight back to the game’s looping chapter map. It is mutually exclusive with one-click sweep: it stays off during a sweep, and a sweep cannot start while auto forecast is on. The save is never modified.',
+      castAutoNote: 'When on, entering a capturable legend / shiny / daily raid / Arceus / legendary mega raid fight reloads to the title screen for an offline forecast: when a catch time is predicted it waits until that moment before clicking Continue; only when the catch is outside the offline window does it refresh for a new seed (up to the reroll limit). Catches and failures are recorded, and after a catch it exits the special fight back to the game’s looping chapter map. It is mutually exclusive with one-click sweep: it stays off during a sweep, and a sweep cannot start while auto forecast is on. The save is never modified.',
       castAutoNeedRules: 'Accept the usage rules in the toolbox first.',
       castAutoNoFight: 'No capturable fight found to forecast', castAutoTargetChanged: 'The fight target changed', castAutoNoPredict: 'Offline forecast failed',
       castAutoCutWhy: (m) => `Predicted catch exceeds ${m} min`, castAutoLate: 'Away over 8 hours: forecast not reliable', castAutoShut: 'No catch before closing / closed',
@@ -15493,8 +15493,7 @@
     return `<div class="cc-castauto-panel"><div class="cc-castauto-head"><b>${esc(t.castAutoTitle)}</b>` +
       `<button type="button" class="cc-radd" data-cast-auto-toggle>${esc(cfg.on ? t.castAutoOffBtn : t.castAutoOnBtn)}</button>` +
       `${active ? `<button type="button" class="cc-radd" data-cast-auto-stop>${esc(t.castAutoStop)}</button>` : ''}</div>` +
-      `<div class="cc-castauto-row"><label>${esc(t.castAutoCut)}<input class="cc-num" type="number" min="1" max="480" step="1" data-cast-cut value="${cfg.cutMin}"><span>${esc(t.castAutoMin)}</span></label>` +
-      `<label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
+      `<div class="cc-castauto-row"><label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
       `<span class="cc-castauto-state">${esc(status)}</span></div>` +
       `${castAutoHistoryHTML()}` +
       `<p class="cc-castauto-note">${esc(t.castAutoNote)}</p>${rule}</div>`;
@@ -15603,15 +15602,13 @@
     const end = cast.from + o.steps * cast.every;
     const at = Math.max(end, cast.last + CAST_LEAST) + CAST_SPARE;
     const left = cast.late ? 0 : at - now;
-    const cutMs = cfg.cutMin * 60000;
     const roll = run.roll || 0;
     const canReroll = roll < cfg.rolls;
     const deadlineLeft = Number.isFinite(cast.until) ? cast.until - now : Infinity;
     const rerollOrFail = (why) => { if (canReroll) castAutoReroll(run, why); else castAutoFail(why); };
     if (o.end === 'caught' && at < cast.until) {
-      if (left <= cutMs || !canReroll) {
-        setCastAutoRun({ ...run, phase: 'waiting', dueAt: Date.now() + Math.max(0, left), cutMs, limit: cfg.rolls, at, left, updatedAt: Date.now() });
-      } else rerollOrFail(t.castAutoCutWhy(cfg.cutMin));
+      // 只要算得出捕获时间，就等到该时间再点「继续」，不因等待超过上限而提前点继续重抽
+      setCastAutoRun({ ...run, phase: 'waiting', dueAt: Date.now() + Math.max(0, left), limit: cfg.rolls, at, left, updatedAt: Date.now() });
       return;
     }
     if (cast.late) { castAutoFail(t.castAutoLate); return; }

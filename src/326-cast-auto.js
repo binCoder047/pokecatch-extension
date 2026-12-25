@@ -175,8 +175,7 @@
     return `<div class="cc-castauto-panel"><div class="cc-castauto-head"><b>${esc(t.castAutoTitle)}</b>` +
       `<button type="button" class="cc-radd" data-cast-auto-toggle>${esc(cfg.on ? t.castAutoOffBtn : t.castAutoOnBtn)}</button>` +
       `${active ? `<button type="button" class="cc-radd" data-cast-auto-stop>${esc(t.castAutoStop)}</button>` : ''}</div>` +
-      `<div class="cc-castauto-row"><label>${esc(t.castAutoCut)}<input class="cc-num" type="number" min="1" max="480" step="1" data-cast-cut value="${cfg.cutMin}"><span>${esc(t.castAutoMin)}</span></label>` +
-      `<label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
+      `<div class="cc-castauto-row"><label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
       `<span class="cc-castauto-state">${esc(status)}</span></div>` +
       `${castAutoHistoryHTML()}` +
       `<p class="cc-castauto-note">${esc(t.castAutoNote)}</p>${rule}</div>`;
@@ -285,15 +284,13 @@
     const end = cast.from + o.steps * cast.every;
     const at = Math.max(end, cast.last + CAST_LEAST) + CAST_SPARE;
     const left = cast.late ? 0 : at - now;
-    const cutMs = cfg.cutMin * 60000;
     const roll = run.roll || 0;
     const canReroll = roll < cfg.rolls;
     const deadlineLeft = Number.isFinite(cast.until) ? cast.until - now : Infinity;
     const rerollOrFail = (why) => { if (canReroll) castAutoReroll(run, why); else castAutoFail(why); };
     if (o.end === 'caught' && at < cast.until) {
-      if (left <= cutMs || !canReroll) {
-        setCastAutoRun({ ...run, phase: 'waiting', dueAt: Date.now() + Math.max(0, left), cutMs, limit: cfg.rolls, at, left, updatedAt: Date.now() });
-      } else rerollOrFail(t.castAutoCutWhy(cfg.cutMin));
+      // 只要算得出捕获时间，就等到该时间再点「继续」，不因等待超过上限而提前点继续重抽
+      setCastAutoRun({ ...run, phase: 'waiting', dueAt: Date.now() + Math.max(0, left), limit: cfg.rolls, at, left, updatedAt: Date.now() });
       return;
     }
     if (cast.late) { castAutoFail(t.castAutoLate); return; }
