@@ -1455,18 +1455,16 @@
         const st=await send('mega-candy-auto-state');
         if(dailyStop)return {stopped:true};
         if(!st||st.error){
-          if(Date.now()-startedAt>DAILY_WAIT_TIMEOUT_MS)return {timeout:true,error:(st&&st.error)||'等待糖果工厂完成超时（30 分钟），请保持游戏页面前台后重试。'};
+          if(Date.now()-startedAt>DAILY_WAIT_TIMEOUT_MS)return {timeout:true,error:(st&&st.error)||'连续 30 分钟无法读取糖果工厂状态，请保持游戏页面在前台后重试。'};
           continue;
         }
         dailyState=st;
         renderDailyPanel();
         if(st.running){
-          setDailyStatus('糖果工厂进行中 · F'+(Number(st.floor)||0)+'（每 3 分钟检查一次，最多等待 30 分钟）');
+          setDailyStatus('糖果工厂进行中 · F'+(Number(st.floor)||0)+'（每 3 分钟检查一次，直到本轮结束）');
         }
-        if(!st.running&&st.advTower!=='candy')return {finished:true,state:st};
-        if(Date.now()-startedAt>DAILY_WAIT_TIMEOUT_MS){
-          return {timeout:true,state:st,error:'等待糖果工厂完成超时（30 分钟）：本轮可能仍在进行，下次点击会接着等待。'};
-        }
+        // 单轮持续时间可能超过 30 分钟：只在活动轮次真正结束时才结束等待，不再按固定时长判超时
+        if(!st.running)return {finished:true,state:st};
       }
       return {stopped:true};
     }
@@ -1664,7 +1662,7 @@
           if(started?.running)appendDailyLog('检测到第 '+attempt+' 次已在运行中（F'+(Number(started.floor)||0)+'）。');
           else if(started?.started)appendDailyLog('第 '+attempt+' 次已出发（今日 '+started.runsToday+'/'+started.perDay+'）。');
           else throw Error(started?.error||'未能开始糖果工厂。');
-          setDailyStatus('第 '+attempt+'/'+total+' 次 · 已出发，等待本轮完成（每 3 分钟检查一次，最多等待 30 分钟）…','ok');
+          setDailyStatus('第 '+attempt+'/'+total+' 次 · 已出发，等待本轮完成（每 3 分钟检查一次，直到本轮结束）…','ok');
           const waited=await waitDailyCandyDone();
           if(dailyStop){appendDailyLog('已停止等待（当前这轮仍会在游戏里继续跑完）。');break;}
           if(waited.stopped)break;
