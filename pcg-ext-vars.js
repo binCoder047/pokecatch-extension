@@ -10,6 +10,10 @@
       var base = chrome.runtime.getURL('');
       doc.dataset.pcgMisaka = '1';
       doc.dataset.pcgExtBase = base;
+      try {
+        var manifest = chrome.runtime.getManifest();
+        doc.dataset.pcgExtVersion = String(manifest.version || manifest.version_name || '');
+      } catch (_) {}
       doc.style.setProperty('--pcg-panel-bg', 'url("' + chrome.runtime.getURL('assets/panel-back2.jpg') + '")');
       doc.style.setProperty('--pcg-btn-image', 'url("' + chrome.runtime.getURL('assets/misaka-pill.png') + '")');
       return true;

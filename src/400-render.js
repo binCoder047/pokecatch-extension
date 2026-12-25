@@ -113,17 +113,17 @@
     panel.querySelector('[data-risk]').hidden = rulesAccepted && !showingRules;
     els.set.title = t.setTitle;
     els.set.setAttribute('aria-label', t.setTitle);
-    // A newer version: the head's chip, and in the settings the version with links to update and to what's new; Check
-    // now says so while it asks
+    // 自有更新器：显示当前扩展版本，有新版本时顶部出现胶囊，点它打开 updater.html
     checkUpdate();
-    const nv = newVersion();
+    const curV = pcgCurrentVersion(), nv = newVersion();
     els.upd.hidden = !nv;
-    if (nv) { els.upd.textContent = t.updChip(nv); els.upd.title = t.updTip(nv, VERSION); }
-    els.ver.textContent = nv ? `${VERSION} → ${nv}` : `${VERSION}${update?.ver && !updateFailed ? ` · ${t.updLatest}` : ''}`;
+    if (nv) { els.upd.textContent = t.updChip(nv); els.upd.title = t.updTip(nv, curV); }
+    els.ver.textContent = nv ? `${curV} → ${nv}` : `${curV}${update?.ver && !updateFailed ? ` · ${t.updLatest}` : ''}`;
     els.updNow.textContent = updateAsking ? t.updAsking : t.updNow;
     els.updNow.disabled = updateAsking;
     els.updRow.hidden = !nv;
-    if (nv) els.updNotes.href = `https://github.com/${REPO}/releases/tag/v${nv}`;
+    if (nv) els.updNotes.href = `https://github.com/${PCG_UPDATE_REPO}/releases/tag/v${nv}`;
+    pcgRenderKeep();
     els.report.textContent = t.reportCopy(faults.length);
     qtop.hidden = !(tab === 'queue' || (tab === 'shiny' && shSearchOpen));
     if (qtop.hidden) sugEl.hidden = true;
@@ -147,7 +147,7 @@
     if (!NS) html = `<div class="cc-sec cc-empty">${document.readyState === 'complete' ? t.noHook : t.loading}</div>`;
     else if (!ADV() || !NS.STORY?.CHAPTERS) html = `<div class="cc-sec cc-empty">${t.loading}</div>`;
     else {
-      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? (dexView === 'stones' ? stoneHTML() : dexView === 'shiny' ? shinyDexHTML() : dexHTML()) : tab === 'shiny' ? shinyTabHTML() : tab === 'slots' ? casinoHTML() : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : dexHTML()))
+      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? (dexView === 'automega' ? pcgEmbedHTML('mega', { group: 'single', fill: true, height: '560px', title: 'Mega 石自动刷' }) : dexView === 'stones' ? stoneHTML() : dexView === 'shiny' ? shinyDexHTML() : dexHTML()) : tab === 'shiny' ? shinyTabHTML() : tab === 'slots' ? casinoHTML() : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : dexHTML()))
         ?? `<div class="cc-sec cc-empty">${t.tabFault}</div>`;
     }
     if (force || html !== lastHtml) { morph(body, html); lastHtml = html; hydrate(body); }

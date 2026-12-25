@@ -74,7 +74,7 @@
     const dailyTasks=new Set(['candy','raid']);
     let dailyOrder=['candy','raid'];
     const forceSub=new URLSearchParams(location.search).get('sub')||'';
-    const forcedMode=forceSub==='sweep'?'sweep':forceSub==='daily'?'daily':'';
+    const forcedMode=forceSub==='sweep'?'sweep':forceSub==='daily'?'daily':forceSub==='all'?'legend_elite':'';
   let activeMode=forcedMode||'legend_elite';
     let catalog=null;
     let cleared={elite:{},league:{},shinyCaught:{},openElite:{},openChroma:{},chromaStage:{},normalState:{},isRoam:{},openLeague:{}};

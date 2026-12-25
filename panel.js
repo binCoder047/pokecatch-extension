@@ -885,6 +885,12 @@
     }
     if(pcgEmbed){
       openModule(pcgMod || (pcgAllowed && pcgAllowed[0]) || 'filter');
+      if(pcgMod==='mega'){
+        const title=byId('mega-title'); if(title) title.textContent='Mega 石自动刷';
+      }
+      if(pcgSub==='all'){
+        const title=byId('elite-title'); if(title) title.textContent='对战模拟';
+      }
       if(pcgSub==='sweep'||pcgSub==='daily'){
         const isDaily=pcgSub==='daily';
         const title=byId('elite-title'); if(title) title.textContent=isDaily?'一键日常':'一键扫荡';

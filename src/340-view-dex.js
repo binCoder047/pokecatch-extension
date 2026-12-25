@@ -28,11 +28,11 @@
     panel.querySelectorAll('[data-dexview]').forEach((b) => { b.classList.toggle('cc-sel', b.dataset.dexview === dexView); b.setAttribute('aria-pressed', b.dataset.dexview === dexView); });
     // One row for the Pokémon and the stones: the search (and Forms), then Filter, which names how many filters are set
     // and opens the rest under the row; the Shiny Pokédex picks its region on its own page
-    const stones = dexView === 'stones', open = store.get('dexFiltersOpen', false) === true;
+    const stones = dexView === 'stones', plain = dexView === 'mons' || stones, open = store.get('dexFiltersOpen', false) === true;
     const set = stones ? [stoneKind !== 'normal', stoneWay !== 'all', stoneScope !== 'national', stoneFilter !== 'all'] : [dexScope !== 'national', dexFilter !== 'all'];
     const count = set.filter(Boolean).length;
     panel.querySelectorAll('.cc-dextop .cc-dexbar').forEach((el) => {
-      el.hidden = dexView === 'shiny' || el.hasAttribute('data-stonebar') !== stones || (el.hasAttribute('data-dexfold') && !open);
+      el.hidden = !plain || el.hasAttribute('data-stonebar') !== stones || (el.hasAttribute('data-dexfold') && !open);
     });
     panel.querySelectorAll('[data-dex-fold]').forEach((b) => {
       b.setAttribute('aria-expanded', open); b.classList.toggle('cc-on', count > 0);

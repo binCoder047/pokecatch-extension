@@ -3,24 +3,80 @@
   let searchForms = false;   // the search's Forms switch: other forms listed too, as in the Pokédex
   const els = {};
   const MODES = ['off', 'chapter', 'items', 'steps', 'queue'];
-  // A newer version, as the last ask found it (newest and lastAsk, from the boot gate, which asks a copy from Greasy
-  // Fork's own header there and never GitHub, as its rules ask): asked at most every UPDATE_EVERY (from Greasy Fork once a
-  // day, the most its rules allow; a failed ask waits as long); Check now asks at once. One whose code is this one's is
-  // none. A newer version is told once in a toast, the first time it is seen, and stays in the head's chip, which opens
-  // the install link where the userscript manager offers the update.
-  const REPO = 'SeaL773/pokecatch-tools', UPDATE_EVERY = (gfURL ? 24 : 6) * 3600e3;
-  let update = lastAsk(), updateAsking = false;
-  let updateFailed = false;   // whether Check now's last ask failed
-  const newVersion = () => newer(update);
+  // 自有 GitHub 更新源：后台每 30 分钟检查，主面板通过隔离世界桥请求检查结果、打开 updater.html 一键覆盖。
+  const REPO = 'SeaL773/pokecatch-tools', PCG_UPDATE_REPO = 'binCoder047/pokecatch-extension', UPDATE_EVERY = 5 * 60e3;
+  let update = null, updateAsking = false, updateFailed = false, updateCheckedAt = 0;
+  const pcgExtCalls = new Map();
+  let pcgExtCallSeq = 0, pcgExtBridgeBound = false;
+  function pcgExtRequest(method, payload) {
+    return new Promise((resolve) => {
+      try { if (!pcgExtBaseUrl()) { resolve(null); return; } } catch { resolve(null); return; }
+      if (!pcgExtBridgeBound) {
+        pcgExtBridgeBound = true;
+        window.addEventListener('message', (e) => {
+          if (e.origin !== location.origin) return;
+          const d = e.data || {};
+          if (d.type !== 'pcg-ext-response' || typeof d.id !== 'number') return;
+          const waiter = pcgExtCalls.get(d.id);
+          if (!waiter) return;
+          pcgExtCalls.delete(d.id);
+          clearTimeout(waiter.timer);
+          clearInterval(waiter.retry);
+          waiter.resolve(d);
+        });
+      }
+      const id = ++pcgExtCallSeq;
+      const send = () => {
+        if (!pcgExtCalls.has(id)) return;
+        try { window.postMessage({ type: 'pcg-ext-request', id, method, payload: payload || {} }, location.origin); }
+        catch { clearTimeout(timer); clearInterval(retry); pcgExtCalls.delete(id); resolve(null); }
+      };
+      const retry = setInterval(send, 600);
+      const timer = setTimeout(() => {
+        if (!pcgExtCalls.delete(id)) return;
+        clearInterval(retry);
+        resolve(null);
+      }, 10000);
+      pcgExtCalls.set(id, { resolve, timer, retry });
+      send();
+    });
+  }
+  function pcgCurrentVersion() {
+    try { return document.documentElement.dataset.pcgExtVersion || update?.current || VERSION; } catch { return update?.current || VERSION; }
+  }
+  function pcgVersionParts(v) { return String(v || '').replace(/^v/i, '').split(/[^0-9]+/).filter(Boolean).map(Number); }
+  function pcgVersionNewer(latest, current) {
+    const a = pcgVersionParts(latest), b = pcgVersionParts(current);
+    if (!a.length || !b.length) return false;
+    for (let i = 0, n = Math.max(a.length, b.length); i < n; i++) {
+      const x = a[i] || 0, y = b[i] || 0;
+      if (x !== y) return x > y;
+    }
+    return false;
+  }
+  const newVersion = () => {
+    const latest = String(update?.latest || '').trim();
+    if (!latest || !update?.configured || update?.status === 'unconfigured') return null;
+    return pcgVersionNewer(latest, pcgCurrentVersion()) ? latest : null;
+  };
   function checkUpdate(now = false) {
-    update = null; return;
-    if (updateAsking || (!now && update && Math.abs(Date.now() - update.at) < UPDATE_EVERY)) return;
+    if (updateAsking) return;
+    if (!now && updateCheckedAt && Date.now() - updateCheckedAt < UPDATE_EVERY) return;
     updateAsking = true;
-    newest().then((found) => {
+    if (now) render();
+    pcgExtRequest('update-check', { force: !!now }).then((res) => {
       updateAsking = false;
-      update = found;
-      if (now) updateFailed = !found.ok;
-      tellUpdate(now);
+      updateCheckedAt = Date.now();
+      const state = res?.ok ? res.value?.state : null;
+      updateFailed = !res?.ok || !res?.value?.ok || !state || state.status === 'error';
+      if (state) update = { ...state, ver: state.latest || '', at: Date.now(), ok: !updateFailed };
+      if (now || newVersion()) tellUpdate(now);
+      render();
+    }).catch(() => {
+      updateAsking = false;
+      updateCheckedAt = Date.now();
+      updateFailed = true;
+      if (now) tellUpdate(true);
       render();
     });
   }
@@ -29,7 +85,32 @@
     const t = T(), nv = newVersion();
     if (now && updateFailed) showToast(t.updFail);
     else if (nv && (now || store.get('updateTold', '') !== nv)) { store.set('updateTold', nv); showToast(t.updToast(nv)); }
-    else if (now) showToast(t.updUpToDate(VERSION));
+    else if (now) showToast(t.updUpToDate(pcgCurrentVersion()));
+  }
+  function pcgOpenUpdater() {
+    pcgExtRequest('update-open').then((res) => {
+      if (res?.ok && res.value?.ok) return;
+      try { const b = pcgExtBaseUrl(); if (b) window.open(b + 'updater.html', '_blank', 'noopener'); } catch {}
+    });
+  }
+  const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume' };
+  const pcgKeepState = { tab: false, awake: false, resume: false };
+  function pcgRenderKeep() {
+    if (!panel) return;
+    const t = T();
+    panel.querySelectorAll('[data-keep]').forEach((b) => {
+      const on = !!pcgKeepState[b.dataset.keep];
+      b.textContent = on ? t.keepOn : t.keepOff;
+      b.classList.toggle('cc-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+  function pcgLoadKeep() {
+    pcgExtRequest('storage-get', { keys: Object.values(PCG_KEEP_KEYS) }).then((res) => {
+      const v = res?.ok ? res.value : null;
+      if (v) for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = v[key] === true;
+      pcgRenderKeep();
+    }).catch(() => pcgRenderKeep());
   }
   function mountUI(root) {
     if (btn) return;
@@ -47,13 +128,18 @@
 <nav class="cc-tabs">${TABS.map(([k, label, src]) => `<button type="button" data-tab="${k}"><span class="cc-tabi">${pxi(src, 32)}${k === 'queue' ? '<small class="cc-qbadge" data-q-count hidden></small>' : ''}</span><span data-t="${label}"></span></button>`).join('')}</nav>
 <div class="cc-risk" data-risk hidden><b data-t="riskTitle"></b><p data-t="riskText"></p><button type="button" class="cc-link" data-riskok data-t="riskOk"></button></div>
 <div class="cc-qtop" hidden><div class="cc-dexbar"><input class="cc-search" type="search" autocomplete="off"><label class="cc-dexforms"><input type="checkbox" data-q-forms>${ico('check')}<span data-t="dexForms"></span></label></div><div class="cc-sugs" hidden></div></div>
-<div class="cc-dextop" data-for="dex"><div class="cc-seg cc-wide cc-views"><button type="button" data-dexview="mons" data-t="dexMons"></button><button type="button" data-dexview="shiny" data-t="dexShinies"></button><button type="button" data-dexview="stones" data-t="dexStones"></button></div><div class="cc-dexbar" data-monbar><input class="cc-search" type="search" autocomplete="off" data-dex-q><label class="cc-dexforms"><input type="checkbox" data-dex-forms>${ico('check')}<span data-t="dexForms"></span></label><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-monbar data-dexfold><select data-dex-scope></select><select data-dex-filter></select></div><div class="cc-dexbar" data-stonebar><input class="cc-search" type="search" autocomplete="off" data-stone-q><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-stonebar data-dexfold><span class="cc-seg" role="group"><button type="button" data-stonekind="normal"><span></span></button><button type="button" data-stonekind="shiny">${spark()}<span></span></button></span><select data-stone-way></select></div><div class="cc-dexbar" data-stonebar data-dexfold><select data-stone-scope></select><select data-stone-filter></select></div></div>
+<div class="cc-dextop" data-for="dex"><div class="cc-seg cc-wide cc-views"><button type="button" data-dexview="mons" data-t="dexMons"></button><button type="button" data-dexview="shiny" data-t="dexShinies"></button><button type="button" data-dexview="stones" data-t="dexStones"></button><button type="button" data-dexview="automega" data-t="dexAutoMega"></button></div><div class="cc-dexbar" data-monbar><input class="cc-search" type="search" autocomplete="off" data-dex-q><label class="cc-dexforms"><input type="checkbox" data-dex-forms>${ico('check')}<span data-t="dexForms"></span></label><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-monbar data-dexfold><select data-dex-scope></select><select data-dex-filter></select></div><div class="cc-dexbar" data-stonebar><input class="cc-search" type="search" autocomplete="off" data-stone-q><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-stonebar data-dexfold><span class="cc-seg" role="group"><button type="button" data-stonekind="normal"><span></span></button><button type="button" data-stonekind="shiny">${spark()}<span></span></button></span><select data-stone-way></select></div><div class="cc-dexbar" data-stonebar data-dexfold><select data-stone-scope></select><select data-stone-filter></select></div></div>
 <div class="cc-body"></div>
 <div class="cc-pop" data-pop hidden><b data-t="setTitle"></b>
   <div class="cc-poprow"><span data-t="setLang"></span><span class="cc-seg"><button type="button" data-l="zh">中文</button><button type="button" data-l="en">English</button></span></div>
   <div class="cc-poprow"><span data-t="extra"></span><span><input class="cc-num" type="number" min="0" max="20" data-min><span class="cc-dim">–</span><input class="cc-num" type="number" min="0" max="20" data-max><span class="cc-dim" data-t="extraUnit"></span></span></div>
+  <div class="cc-poprow"><span data-t="setResume"></span><button type="button" class="cc-link" data-keep="resume"></button></div>
+  <div class="cc-poprow"><span data-t="setKeepTab"></span><button type="button" class="cc-link" data-keep="tab"></button></div>
+  <div class="cc-poprow"><span data-t="setKeepAwake"></span><button type="button" class="cc-link" data-keep="awake"></button></div>
+  <div class="cc-poprow"><span data-t="setStopAll"></span><button type="button" class="cc-link" data-stopall data-t="stopAllBtn"></button></div>
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
-  <div class="cc-poprow" data-updrow hidden><span></span><span><a class="cc-link" href="${INSTALL_URL}" target="_blank" rel="noopener" data-t="updGo"></a><a class="cc-link" target="_blank" rel="noopener" data-updnotes data-t="updNotes"></a></span></div>
+  <div class="cc-poprow"><span data-t="setUpdater"></span><button type="button" class="cc-link" data-t="updOpen" data-updopen></button></div>
+  <div class="cc-poprow" data-updrow hidden><span></span><span><button type="button" class="cc-link" data-t="updGo" data-updopen></button><a class="cc-link" target="_blank" rel="noopener" data-updnotes data-t="updNotes"></a></span></div>
   <div class="cc-poprow"><span data-t="setRisk"></span><span><button type="button" class="cc-link" data-riskshow data-t="riskShow"></button></span></div>
   <div class="cc-poprow"><span data-t="setReport"></span><span><button type="button" class="cc-link" data-report></button></span></div>
   <div class="cc-poprow"><span data-t="setAuthor"></span><span><a class="cc-link" href="https://github.com/${REPO.split('/')[0]}" target="_blank" rel="noopener">${REPO.split('/')[0]}</a><a class="cc-link" href="https://github.com/${REPO}" target="_blank" rel="noopener" data-t="setStar"></a></span></div>
@@ -87,6 +173,7 @@
     els.min.value = extraMin;
     els.max.value = extraMax;
     syncControls();
+    pcgLoadKeep();
 
     // Pin a fixed element at x, y, kept whole inside the page's visible area (the window less its scrollbars) with a
     // margin, so neither edge nor the button's status dot runs past it
@@ -150,7 +237,7 @@
       tip.style.left = Math.max(8, Math.min(pr.width - w - 8, r.left - pr.left + r.width / 2 - w / 2)) + 'px';
       tip.style.top = (below + h <= pr.height - 8 ? below : Math.max(8, r.top - pr.top - h - 6)) + 'px';
     };
-    els.set.onclick = () => { closeTip(); pop.hidden = !pop.hidden; els.set.classList.toggle('cc-on', !pop.hidden); els.set.setAttribute('aria-expanded', !pop.hidden); };
+    els.set.onclick = () => { closeTip(); pop.hidden = !pop.hidden; els.set.classList.toggle('cc-on', !pop.hidden); els.set.setAttribute('aria-expanded', String(!pop.hidden)); if (!pop.hidden) pcgLoadKeep(); };
     closePop();
     // The game's rules on tools like this one: shown until read, and again from the settings
     panel.querySelector('[data-riskok]').onclick = acceptRules;
@@ -216,8 +303,29 @@
     panel.querySelectorAll('[data-l]').forEach((b) => (b.onclick = () => {
       lang = b.dataset.l; store.set('lang', lang); render(true);
     }));
-    els.upd.onclick = () => window.open(INSTALL_URL, '_blank', 'noopener');
+    els.upd.onclick = () => pcgOpenUpdater();
     els.updNow.onclick = () => { checkUpdate(true); render(); };
+    panel.querySelectorAll('[data-updopen]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); closePop(); pcgOpenUpdater(); }; });
+    panel.querySelectorAll('[data-keep]').forEach((b) => {
+      b.onclick = async () => {
+        const k = b.dataset.keep, key = PCG_KEEP_KEYS[k];
+        if (!key || b.disabled) return;
+        const next = !pcgKeepState[k];
+        b.disabled = true;
+        const res = await pcgExtRequest('storage-set', { items: { [key]: next } });
+        b.disabled = false;
+        if (res?.ok) { pcgKeepState[k] = next; pcgRenderKeep(); }
+        else showToast(T().keepSaveFail);
+      };
+    });
+    const stopAllBtn = panel.querySelector('[data-stopall]');
+    if (stopAllBtn) stopAllBtn.onclick = async () => {
+      if (stopAllBtn.disabled) return;
+      stopAllBtn.disabled = true;
+      const res = await pcgExtRequest('storage-set', { items: { spiderStopAllTasksAt: Date.now() } });
+      stopAllBtn.disabled = false;
+      showToast(res?.ok ? T().stopAllDone : T().keepSaveFail);
+    };
     els.report.onclick = async () => showToast(await copyText(reportText()) ? T().reportCopied : T().reportFail);
     // The 自动 card's step box only sets the step; an emptied box keeps the step it had
     body.addEventListener('change', (e) => {

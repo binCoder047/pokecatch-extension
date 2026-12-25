@@ -87,7 +87,7 @@
   // The Pokédex view lives only in this page: the national Pokédex, every status
   let dexScope = 'national', dexFilter = 'all', dexQuery = '', dexForms = false, dexPage = 0, dexOpen = null;
   // Its Pokémon, the regions' Shiny Pokédexes or its Mega Stones
-  const DEX_VIEWS = ['mons', 'shiny', 'stones'];
+  const DEX_VIEWS = ['mons', 'shiny', 'stones', 'automega'];
   let dexView = oneOf(store.get('dexView', 'mons'), DEX_VIEWS, 'mons');
   function setDexView(v) {
     dexView = oneOf(v, DEX_VIEWS, 'mons'); store.set('dexView', dexView);

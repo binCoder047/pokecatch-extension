@@ -121,6 +121,8 @@
       offNext: (n, what) => `队列 ${num(n)}${what ? ` · ${what}` : ''}`, nextHit: (n, s, d) => `第 ${num(s)} 步 ${n} · 还剩 ${num(d)} 步`, shinyWatch: '等待下一只异色',
       setReport: '反馈', reportCopy: (n) => (n ? `复制诊断信息（${n} 处出错）` : '复制诊断信息'), reportCopied: '已复制：版本、开关和出错位置，不含存档。贴到反馈里即可', reportFail: '浏览器不让复制，请换个浏览器试试',
       setVer: '版本', setAuthor: '原作者', setStar: '去 GitHub 点个 Star', updLatest: '已是最新', updNotes: '更新内容', updNow: '检查更新', updAsking: '检查中…',
+      setUpdater: '自有更新器', updOpen: '打开更新页', setKeepTab: '标签页保活', setKeepAwake: '系统唤醒', setResume: '刷新接续', setStopAll: '全部任务',
+      keepOn: '已开启', keepOff: '已关闭', stopAllBtn: '全任务中止', stopAllDone: '已发送全任务中止', keepSaveFail: '设置失败，请重试',
       secBerries: '果子', keepBerries: '保持生效', renewLeft: (m) => `生效中，剩 ${m} 分钟`, renewOff: '没在生效', renewHave: (n) => `背包 ${n} 个`,
       renewRest: '已暂停，点「继续」后再吃', renewPlace: '这里没有野生对战，野外用的果子先不吃',
       renewSoon: (b) => `即将再吃一颗${b}续上`, keepStart: (b) => `即将吃${b}`, renewNone: (b) => `背包里没有${b}了`, renewNoBag: (b) => `该吃${b}了，需在冒险页面`, renewFailed: (b) => `吃${b}失败，这次不再尝试`,
@@ -184,7 +186,7 @@
       dexAll: '全部状态', dexMissing: '缺失', dexHeld: '已拥有', dexLost: '曾有现缺', dexNever: '从未收录', dexApart: '在另一台电脑', dexOtherForm: '已有其他形态',
       dexForms: '形态', dexFormsTip: '包含其他形态', dexSearch: '搜索名称或编号', dexFilters: '筛选',
       dexReg: '已收录', dexRegHeld: '已收录 · 已拥有', dexHeldN: (n) => `已拥有 ${n}`, dexListed: (n) => `共 ${n} 种`, dexMons: '宝可梦', dexStones: '超级石',
-      dexShinies: '异色图鉴', sdGot: '已收集', sdNeed: (n) => `再 ${n} 种`, sdNext: (n, p) => `再收 ${n} 种，加成升到 +${p}`, sdFull: '已集满',
+      dexShinies: '异色图鉴', sdGot: '已收集', sdNeed: (n) => `再 ${n} 种`, sdNext: (n, p) => `再收 ${n} 种，加成升到 +${p}`, sdFull: '已集满', dexAutoMega: '自动刷石',
       sdTip: (per, max) => `每集满一个地区异色图鉴的十分之一，那个地区所有异色宝可梦的能力 +${per}，最多 +${max}。得到过就算，进化或换走也不会少；传说、幻之宝可梦和交换任务的宝可梦不计入。\n+3 表示这样一只异色一路进化，能补上 3 种。`,
       sdLeft: (reg) => `${reg}还缺`, sdKinds: (n) => `${n} 种`, sdToGet: (n) => `再得 ${n} 只异色就能集满`, sdDone: (reg) => `${reg}异色图鉴已集满`, sdSteer: '去异色页打开',
       sdWays: { evolve: '进化手上的异色', wild: '野外抓', egg: '孵蛋', other: '其他途径' },
@@ -413,7 +415,7 @@
       ugAheadBestTip: (f) => `未点「计算」时按从该出发层向下约 50 层估算到第 ${f} 层；点「计算」后按推荐队伍模拟到的层数准确列出全部掉落`,
       ugFossilOut: (n) => `探险中的队伍带回的 ${n} 只里就有`,
       btLegends: '传说', btElite: '精英·传说', btLeague: '精英·联盟', btGyms: '接下来要打的', btMega: '超级团体战',
-      btTabs: { raid: '活动', zone: '传说', elite: '精英', mega: '超级', league: '联盟', gym: '开荒', sweep: '扫荡', daily: '日常' },
+      btTabs: { raid: '活动', zone: '传说', elite: '精英', mega: '超级', league: '联盟', gym: '开荒', sweep: '扫荡', daily: '日常', sim: '模拟', loop: '循环' },
       btCalc: '计算', btRecalc: '重新计算', btStop: '停止', btApply: '应用', btNow: '当前', btBest: '最佳',
       btWorking: (p) => `模拟中 ${p}%`, btWon: (w, n) => `${n} 场赢 ${w} 场`, btWonSecs: (w, n, s) => `${n} 场赢 ${w} 场，赢一场约 ${s} 秒`,
       btSecs: (s) => `约 ${s < 60 ? `${s} 秒` : s % 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s / 60} 分钟`}`, btTurns: (n) => `约 ${n} 回合`,
@@ -568,6 +570,8 @@
       offNext: (n, what) => `Queue ${num(n)}${what ? ` · ${what}` : ''}`, nextHit: (n, s, d) => `${n} at step ${num(s)} · ${num(d)} to go`, shinyWatch: 'Waiting for the next shiny',
       setReport: 'Report', reportCopy: (n) => (n ? `Copy details (${n} error${n === 1 ? '' : 's'})` : 'Copy details'), reportCopied: 'Copied: version, switches and errors, nothing of your save. Paste it into your report', reportFail: 'The browser would not copy it; try another browser',
       setVer: 'Version', setAuthor: 'Original author', setStar: 'Star it on GitHub', updLatest: 'Up to date', updNotes: "What's new", updNow: 'Check now', updAsking: 'Checking…',
+      setUpdater: 'Own updater', updOpen: 'Open updater', setKeepTab: 'Tab keep-alive', setKeepAwake: 'Keep system awake', setResume: 'Resume after refresh', setStopAll: 'All tasks',
+      keepOn: 'On', keepOff: 'Off', stopAllBtn: 'Stop all tasks', stopAllDone: 'Stop signal sent to all tasks', keepSaveFail: 'Could not save; try again',
       secBerries: 'Berries', keepBerries: 'Keep on', renewLeft: (m) => `working, ${m} min left`, renewOff: 'not working now', renewHave: (n) => `${n} in the bag`,
       renewRest: 'Paused: eats again after Resume', renewPlace: 'No wild battles here, so the berries for them wait',
       renewSoon: (b) => `eating another ${b} to keep it going`, keepStart: (b) => `eating a ${b}`, renewNone: (b) => `no ${b} left in the bag`, renewNoBag: (b) => `a ${b} is due; it goes in on the Adventure screen`, renewFailed: (b) => `eating a ${b} did not work; not trying again this time`,
@@ -631,7 +635,7 @@
       dexAll: 'All statuses', dexMissing: 'Missing', dexHeld: 'Owned', dexLost: 'No longer owned', dexNever: 'Never registered', dexApart: 'In your other PC', dexOtherForm: 'Owned in another form',
       dexForms: 'Forms', dexFormsTip: 'List other forms too', dexSearch: 'Name or number', dexFilters: 'Filter',
       dexReg: 'Registered', dexRegHeld: 'Registered · owned', dexHeldN: (n) => `${n} owned`, dexListed: (n) => `${n} listed`, dexMons: 'Pokémon', dexStones: 'Mega Stones',
-      dexShinies: 'Shiny Pokédex', sdGot: 'Registered', sdNeed: (n) => `${n} more`, sdNext: (n, p) => `${n} more raise the bonus to +${p}`, sdFull: 'Complete',
+      dexShinies: 'Shiny Pokédex', sdGot: 'Registered', sdNeed: (n) => `${n} more`, sdNext: (n, p) => `${n} more raise the bonus to +${p}`, sdFull: 'Complete', dexAutoMega: 'Stone farm',
       sdTip: (per, max) => `Each tenth of a region’s Shiny Pokédex gives all that region’s shiny Pokémon +${per} stats, up to +${max}. A shiny counts once it was yours, evolved or traded since or not; legendaries, mythicals and trade-quest Pokémon don’t count.\n+3: one such shiny, evolved all the way, fills 3 of them.`,
       sdLeft: (reg) => `Missing in ${reg}`, sdKinds: (n) => `${n}`, sdToGet: (n) => `${n} shinies complete it`, sdDone: (reg) => `The ${reg} Shiny Pokédex is complete`, sdSteer: 'Turn it on in Shiny',
       sdWays: { evolve: 'Evolve a shiny you have', wild: 'Catch', egg: 'Hatch', other: 'Other ways' },
@@ -860,7 +864,7 @@
       ugAheadBestTip: (f) => `Without the plan worked out, estimates down to about 50 floors below the start (floor ${f}); run the plan for the exact floor from the recommended team and the full loot`,
       ugFossilOut: (n) => `among the ${n} the expeditions out bring back`,
       btLegends: 'Legends', btElite: 'Elite legends', btLeague: 'Elite leagues', btGyms: 'Next to beat', btMega: 'Mega Raids',
-      btTabs: { raid: 'Events', zone: 'Legends', elite: 'Elite', mega: 'Mega', league: 'Leagues', gym: 'Gyms', sweep: 'Sweep', daily: 'Daily' },
+      btTabs: { raid: 'Events', zone: 'Legends', elite: 'Elite', mega: 'Mega', league: 'Leagues', gym: 'Gyms', sweep: 'Sweep', daily: 'Daily', sim: 'Sim', loop: 'Loop' },
       btCalc: 'Work it out', btRecalc: 'Again', btStop: 'Stop', btApply: 'Apply', btNow: 'Current', btBest: 'Best',
       btWorking: (p) => `Playing it out ${p}%`, btWon: (w, n) => `Won ${w} of ${n}`, btWonSecs: (w, n, s) => `Won ${w} of ${n}; a win takes about ${s} s`,
       btSecs: (s) => `~${s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`}`, btTurns: (n) => `~${n} turns`,
@@ -1088,7 +1092,7 @@
   // The Pokédex view lives only in this page: the national Pokédex, every status
   let dexScope = 'national', dexFilter = 'all', dexQuery = '', dexForms = false, dexPage = 0, dexOpen = null;
   // Its Pokémon, the regions' Shiny Pokédexes or its Mega Stones
-  const DEX_VIEWS = ['mons', 'shiny', 'stones'];
+  const DEX_VIEWS = ['mons', 'shiny', 'stones', 'automega'];
   let dexView = oneOf(store.get('dexView', 'mons'), DEX_VIEWS, 'mons');
   function setDexView(v) {
     dexView = oneOf(v, DEX_VIEWS, 'mons'); store.set('dexView', dexView);
@@ -8737,7 +8741,7 @@
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
   // version (the daily modes' or the Tower's own) to the Events one (kept as 'raid').
-  const BT_VIEWS = ['raid', 'zone', 'elite', 'mega', 'league', 'gym', 'sweep', 'daily'];
+  const BT_VIEWS = ['raid', 'zone', 'elite', 'mega', 'league', 'gym', 'sweep', 'daily', 'sim', 'loop'];
   let btView = oneOf(store.get('btView', 'raid'), BT_VIEWS, 'raid'), btReg = String(store.get('btReg', '') || '');
   // Fought as the game fights a legend zone: legend zones, Elite tiers, the week's Legendary Mega Raid (tier by tier, as
   // an Elite area), the Mega Raids of the chapters and Arceus's capture fight (the game's legend zone of it, wbz); the
@@ -13660,24 +13664,80 @@
   let searchForms = false;   // the search's Forms switch: other forms listed too, as in the Pokédex
   const els = {};
   const MODES = ['off', 'chapter', 'items', 'steps', 'queue'];
-  // A newer version, as the last ask found it (newest and lastAsk, from the boot gate, which asks a copy from Greasy
-  // Fork's own header there and never GitHub, as its rules ask): asked at most every UPDATE_EVERY (from Greasy Fork once a
-  // day, the most its rules allow; a failed ask waits as long); Check now asks at once. One whose code is this one's is
-  // none. A newer version is told once in a toast, the first time it is seen, and stays in the head's chip, which opens
-  // the install link where the userscript manager offers the update.
-  const REPO = 'SeaL773/pokecatch-tools', UPDATE_EVERY = (gfURL ? 24 : 6) * 3600e3;
-  let update = lastAsk(), updateAsking = false;
-  let updateFailed = false;   // whether Check now's last ask failed
-  const newVersion = () => newer(update);
+  // 自有 GitHub 更新源：后台每 30 分钟检查，主面板通过隔离世界桥请求检查结果、打开 updater.html 一键覆盖。
+  const REPO = 'SeaL773/pokecatch-tools', PCG_UPDATE_REPO = 'binCoder047/pokecatch-extension', UPDATE_EVERY = 5 * 60e3;
+  let update = null, updateAsking = false, updateFailed = false, updateCheckedAt = 0;
+  const pcgExtCalls = new Map();
+  let pcgExtCallSeq = 0, pcgExtBridgeBound = false;
+  function pcgExtRequest(method, payload) {
+    return new Promise((resolve) => {
+      try { if (!pcgExtBaseUrl()) { resolve(null); return; } } catch { resolve(null); return; }
+      if (!pcgExtBridgeBound) {
+        pcgExtBridgeBound = true;
+        window.addEventListener('message', (e) => {
+          if (e.origin !== location.origin) return;
+          const d = e.data || {};
+          if (d.type !== 'pcg-ext-response' || typeof d.id !== 'number') return;
+          const waiter = pcgExtCalls.get(d.id);
+          if (!waiter) return;
+          pcgExtCalls.delete(d.id);
+          clearTimeout(waiter.timer);
+          clearInterval(waiter.retry);
+          waiter.resolve(d);
+        });
+      }
+      const id = ++pcgExtCallSeq;
+      const send = () => {
+        if (!pcgExtCalls.has(id)) return;
+        try { window.postMessage({ type: 'pcg-ext-request', id, method, payload: payload || {} }, location.origin); }
+        catch { clearTimeout(timer); clearInterval(retry); pcgExtCalls.delete(id); resolve(null); }
+      };
+      const retry = setInterval(send, 600);
+      const timer = setTimeout(() => {
+        if (!pcgExtCalls.delete(id)) return;
+        clearInterval(retry);
+        resolve(null);
+      }, 10000);
+      pcgExtCalls.set(id, { resolve, timer, retry });
+      send();
+    });
+  }
+  function pcgCurrentVersion() {
+    try { return document.documentElement.dataset.pcgExtVersion || update?.current || VERSION; } catch { return update?.current || VERSION; }
+  }
+  function pcgVersionParts(v) { return String(v || '').replace(/^v/i, '').split(/[^0-9]+/).filter(Boolean).map(Number); }
+  function pcgVersionNewer(latest, current) {
+    const a = pcgVersionParts(latest), b = pcgVersionParts(current);
+    if (!a.length || !b.length) return false;
+    for (let i = 0, n = Math.max(a.length, b.length); i < n; i++) {
+      const x = a[i] || 0, y = b[i] || 0;
+      if (x !== y) return x > y;
+    }
+    return false;
+  }
+  const newVersion = () => {
+    const latest = String(update?.latest || '').trim();
+    if (!latest || !update?.configured || update?.status === 'unconfigured') return null;
+    return pcgVersionNewer(latest, pcgCurrentVersion()) ? latest : null;
+  };
   function checkUpdate(now = false) {
-    update = null; return;
-    if (updateAsking || (!now && update && Math.abs(Date.now() - update.at) < UPDATE_EVERY)) return;
+    if (updateAsking) return;
+    if (!now && updateCheckedAt && Date.now() - updateCheckedAt < UPDATE_EVERY) return;
     updateAsking = true;
-    newest().then((found) => {
+    if (now) render();
+    pcgExtRequest('update-check', { force: !!now }).then((res) => {
       updateAsking = false;
-      update = found;
-      if (now) updateFailed = !found.ok;
-      tellUpdate(now);
+      updateCheckedAt = Date.now();
+      const state = res?.ok ? res.value?.state : null;
+      updateFailed = !res?.ok || !res?.value?.ok || !state || state.status === 'error';
+      if (state) update = { ...state, ver: state.latest || '', at: Date.now(), ok: !updateFailed };
+      if (now || newVersion()) tellUpdate(now);
+      render();
+    }).catch(() => {
+      updateAsking = false;
+      updateCheckedAt = Date.now();
+      updateFailed = true;
+      if (now) tellUpdate(true);
       render();
     });
   }
@@ -13686,7 +13746,32 @@
     const t = T(), nv = newVersion();
     if (now && updateFailed) showToast(t.updFail);
     else if (nv && (now || store.get('updateTold', '') !== nv)) { store.set('updateTold', nv); showToast(t.updToast(nv)); }
-    else if (now) showToast(t.updUpToDate(VERSION));
+    else if (now) showToast(t.updUpToDate(pcgCurrentVersion()));
+  }
+  function pcgOpenUpdater() {
+    pcgExtRequest('update-open').then((res) => {
+      if (res?.ok && res.value?.ok) return;
+      try { const b = pcgExtBaseUrl(); if (b) window.open(b + 'updater.html', '_blank', 'noopener'); } catch {}
+    });
+  }
+  const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume' };
+  const pcgKeepState = { tab: false, awake: false, resume: false };
+  function pcgRenderKeep() {
+    if (!panel) return;
+    const t = T();
+    panel.querySelectorAll('[data-keep]').forEach((b) => {
+      const on = !!pcgKeepState[b.dataset.keep];
+      b.textContent = on ? t.keepOn : t.keepOff;
+      b.classList.toggle('cc-on', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+  function pcgLoadKeep() {
+    pcgExtRequest('storage-get', { keys: Object.values(PCG_KEEP_KEYS) }).then((res) => {
+      const v = res?.ok ? res.value : null;
+      if (v) for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = v[key] === true;
+      pcgRenderKeep();
+    }).catch(() => pcgRenderKeep());
   }
   function mountUI(root) {
     if (btn) return;
@@ -13704,13 +13789,18 @@
 <nav class="cc-tabs">${TABS.map(([k, label, src]) => `<button type="button" data-tab="${k}"><span class="cc-tabi">${pxi(src, 32)}${k === 'queue' ? '<small class="cc-qbadge" data-q-count hidden></small>' : ''}</span><span data-t="${label}"></span></button>`).join('')}</nav>
 <div class="cc-risk" data-risk hidden><b data-t="riskTitle"></b><p data-t="riskText"></p><button type="button" class="cc-link" data-riskok data-t="riskOk"></button></div>
 <div class="cc-qtop" hidden><div class="cc-dexbar"><input class="cc-search" type="search" autocomplete="off"><label class="cc-dexforms"><input type="checkbox" data-q-forms>${ico('check')}<span data-t="dexForms"></span></label></div><div class="cc-sugs" hidden></div></div>
-<div class="cc-dextop" data-for="dex"><div class="cc-seg cc-wide cc-views"><button type="button" data-dexview="mons" data-t="dexMons"></button><button type="button" data-dexview="shiny" data-t="dexShinies"></button><button type="button" data-dexview="stones" data-t="dexStones"></button></div><div class="cc-dexbar" data-monbar><input class="cc-search" type="search" autocomplete="off" data-dex-q><label class="cc-dexforms"><input type="checkbox" data-dex-forms>${ico('check')}<span data-t="dexForms"></span></label><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-monbar data-dexfold><select data-dex-scope></select><select data-dex-filter></select></div><div class="cc-dexbar" data-stonebar><input class="cc-search" type="search" autocomplete="off" data-stone-q><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-stonebar data-dexfold><span class="cc-seg" role="group"><button type="button" data-stonekind="normal"><span></span></button><button type="button" data-stonekind="shiny">${spark()}<span></span></button></span><select data-stone-way></select></div><div class="cc-dexbar" data-stonebar data-dexfold><select data-stone-scope></select><select data-stone-filter></select></div></div>
+<div class="cc-dextop" data-for="dex"><div class="cc-seg cc-wide cc-views"><button type="button" data-dexview="mons" data-t="dexMons"></button><button type="button" data-dexview="shiny" data-t="dexShinies"></button><button type="button" data-dexview="stones" data-t="dexStones"></button><button type="button" data-dexview="automega" data-t="dexAutoMega"></button></div><div class="cc-dexbar" data-monbar><input class="cc-search" type="search" autocomplete="off" data-dex-q><label class="cc-dexforms"><input type="checkbox" data-dex-forms>${ico('check')}<span data-t="dexForms"></span></label><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-monbar data-dexfold><select data-dex-scope></select><select data-dex-filter></select></div><div class="cc-dexbar" data-stonebar><input class="cc-search" type="search" autocomplete="off" data-stone-q><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-stonebar data-dexfold><span class="cc-seg" role="group"><button type="button" data-stonekind="normal"><span></span></button><button type="button" data-stonekind="shiny">${spark()}<span></span></button></span><select data-stone-way></select></div><div class="cc-dexbar" data-stonebar data-dexfold><select data-stone-scope></select><select data-stone-filter></select></div></div>
 <div class="cc-body"></div>
 <div class="cc-pop" data-pop hidden><b data-t="setTitle"></b>
   <div class="cc-poprow"><span data-t="setLang"></span><span class="cc-seg"><button type="button" data-l="zh">中文</button><button type="button" data-l="en">English</button></span></div>
   <div class="cc-poprow"><span data-t="extra"></span><span><input class="cc-num" type="number" min="0" max="20" data-min><span class="cc-dim">–</span><input class="cc-num" type="number" min="0" max="20" data-max><span class="cc-dim" data-t="extraUnit"></span></span></div>
+  <div class="cc-poprow"><span data-t="setResume"></span><button type="button" class="cc-link" data-keep="resume"></button></div>
+  <div class="cc-poprow"><span data-t="setKeepTab"></span><button type="button" class="cc-link" data-keep="tab"></button></div>
+  <div class="cc-poprow"><span data-t="setKeepAwake"></span><button type="button" class="cc-link" data-keep="awake"></button></div>
+  <div class="cc-poprow"><span data-t="setStopAll"></span><button type="button" class="cc-link" data-stopall data-t="stopAllBtn"></button></div>
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
-  <div class="cc-poprow" data-updrow hidden><span></span><span><a class="cc-link" href="${INSTALL_URL}" target="_blank" rel="noopener" data-t="updGo"></a><a class="cc-link" target="_blank" rel="noopener" data-updnotes data-t="updNotes"></a></span></div>
+  <div class="cc-poprow"><span data-t="setUpdater"></span><button type="button" class="cc-link" data-t="updOpen" data-updopen></button></div>
+  <div class="cc-poprow" data-updrow hidden><span></span><span><button type="button" class="cc-link" data-t="updGo" data-updopen></button><a class="cc-link" target="_blank" rel="noopener" data-updnotes data-t="updNotes"></a></span></div>
   <div class="cc-poprow"><span data-t="setRisk"></span><span><button type="button" class="cc-link" data-riskshow data-t="riskShow"></button></span></div>
   <div class="cc-poprow"><span data-t="setReport"></span><span><button type="button" class="cc-link" data-report></button></span></div>
   <div class="cc-poprow"><span data-t="setAuthor"></span><span><a class="cc-link" href="https://github.com/${REPO.split('/')[0]}" target="_blank" rel="noopener">${REPO.split('/')[0]}</a><a class="cc-link" href="https://github.com/${REPO}" target="_blank" rel="noopener" data-t="setStar"></a></span></div>
@@ -13744,6 +13834,7 @@
     els.min.value = extraMin;
     els.max.value = extraMax;
     syncControls();
+    pcgLoadKeep();
 
     // Pin a fixed element at x, y, kept whole inside the page's visible area (the window less its scrollbars) with a
     // margin, so neither edge nor the button's status dot runs past it
@@ -13807,7 +13898,7 @@
       tip.style.left = Math.max(8, Math.min(pr.width - w - 8, r.left - pr.left + r.width / 2 - w / 2)) + 'px';
       tip.style.top = (below + h <= pr.height - 8 ? below : Math.max(8, r.top - pr.top - h - 6)) + 'px';
     };
-    els.set.onclick = () => { closeTip(); pop.hidden = !pop.hidden; els.set.classList.toggle('cc-on', !pop.hidden); els.set.setAttribute('aria-expanded', !pop.hidden); };
+    els.set.onclick = () => { closeTip(); pop.hidden = !pop.hidden; els.set.classList.toggle('cc-on', !pop.hidden); els.set.setAttribute('aria-expanded', String(!pop.hidden)); if (!pop.hidden) pcgLoadKeep(); };
     closePop();
     // The game's rules on tools like this one: shown until read, and again from the settings
     panel.querySelector('[data-riskok]').onclick = acceptRules;
@@ -13873,8 +13964,29 @@
     panel.querySelectorAll('[data-l]').forEach((b) => (b.onclick = () => {
       lang = b.dataset.l; store.set('lang', lang); render(true);
     }));
-    els.upd.onclick = () => window.open(INSTALL_URL, '_blank', 'noopener');
+    els.upd.onclick = () => pcgOpenUpdater();
     els.updNow.onclick = () => { checkUpdate(true); render(); };
+    panel.querySelectorAll('[data-updopen]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); closePop(); pcgOpenUpdater(); }; });
+    panel.querySelectorAll('[data-keep]').forEach((b) => {
+      b.onclick = async () => {
+        const k = b.dataset.keep, key = PCG_KEEP_KEYS[k];
+        if (!key || b.disabled) return;
+        const next = !pcgKeepState[k];
+        b.disabled = true;
+        const res = await pcgExtRequest('storage-set', { items: { [key]: next } });
+        b.disabled = false;
+        if (res?.ok) { pcgKeepState[k] = next; pcgRenderKeep(); }
+        else showToast(T().keepSaveFail);
+      };
+    });
+    const stopAllBtn = panel.querySelector('[data-stopall]');
+    if (stopAllBtn) stopAllBtn.onclick = async () => {
+      if (stopAllBtn.disabled) return;
+      stopAllBtn.disabled = true;
+      const res = await pcgExtRequest('storage-set', { items: { spiderStopAllTasksAt: Date.now() } });
+      stopAllBtn.disabled = false;
+      showToast(res?.ok ? T().stopAllDone : T().keepSaveFail);
+    };
     els.report.onclick = async () => showToast(await copyText(reportText()) ? T().reportCopied : T().reportFail);
     // The 自动 card's step box only sets the step; an emptied box keeps the step it had
     body.addEventListener('change', (e) => {
@@ -16005,11 +16117,11 @@
     panel.querySelectorAll('[data-dexview]').forEach((b) => { b.classList.toggle('cc-sel', b.dataset.dexview === dexView); b.setAttribute('aria-pressed', b.dataset.dexview === dexView); });
     // One row for the Pokémon and the stones: the search (and Forms), then Filter, which names how many filters are set
     // and opens the rest under the row; the Shiny Pokédex picks its region on its own page
-    const stones = dexView === 'stones', open = store.get('dexFiltersOpen', false) === true;
+    const stones = dexView === 'stones', plain = dexView === 'mons' || stones, open = store.get('dexFiltersOpen', false) === true;
     const set = stones ? [stoneKind !== 'normal', stoneWay !== 'all', stoneScope !== 'national', stoneFilter !== 'all'] : [dexScope !== 'national', dexFilter !== 'all'];
     const count = set.filter(Boolean).length;
     panel.querySelectorAll('.cc-dextop .cc-dexbar').forEach((el) => {
-      el.hidden = dexView === 'shiny' || el.hasAttribute('data-stonebar') !== stones || (el.hasAttribute('data-dexfold') && !open);
+      el.hidden = !plain || el.hasAttribute('data-stonebar') !== stones || (el.hasAttribute('data-dexfold') && !open);
     });
     panel.querySelectorAll('[data-dex-fold]').forEach((b) => {
       b.setAttribute('aria-expanded', open); b.classList.toggle('cc-on', count > 0);
@@ -17600,14 +17712,19 @@ ${manual}
   // Today's draw heads the Events tab, there with it alone before the game has drawn.
   function battleHTML() {
     const t = T(), fights = btFights(), kindOf = (f) => (btHub(f) ? 'raid' : f.kind === 'mch' ? 'mega' : f.kind === 'roam' ? 'zone' : f.kind);
-    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
+    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'loop' || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
     const lone = mainLone(fights), was = lone ? `<div class="cc-bt"><div class="cc-btg">${btBackRow(lone.team, btBackHTML(''))}</div></div>` : '';
     const autoPanel = castAutoPanelHTML();
     if (!views.length) return `${autoPanel}${was && `<div class="cc-sec">${was}</div>`}<div class="cc-sec cc-empty">${t.btNone}</div>`;
     const view = views.includes(btView) ? btView : views[0], job = btJob ? fights.find((f) => f.key === btJob.key) : null;
-    if (view === 'sweep' || view === 'daily') {
+    if (view === 'sweep' || view === 'daily' || view === 'sim' || view === 'loop') {
       const seg = `<div class="cc-seg cc-wide cc-turns cc-views" role="group">${views.map((v) => `<button type="button" data-bt-view="${v}"${v === view ? ' class="cc-sel"' : ''}>${t.btTabs[v]}</button>`).join('')}</div>`;
-      return `${autoPanel}<div class="cc-btviews">${seg}${helpBtn('battle')}</div>${pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' })}`;
+      const embed = view === 'sim'
+        ? pcgEmbedHTML('elite', { sub: 'all', fill: true, height: '640px', title: '对战模拟' })
+        : view === 'loop'
+          ? pcgEmbedHTML('loop', { group: 'single', fill: true, height: '560px', title: '定点循环' })
+          : pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' });
+      return `${autoPanel}<div class="cc-btviews">${seg}${helpBtn('battle')}</div>${embed}`;
     }
     const seg = (cls, attr, items, sel) => `<div class="cc-seg cc-wide cc-turns${cls}" role="group">${items.map(([k, label, busy]) => `<button type="button" ${attr}="${esc(k)}"${k === sel ? ' class="cc-sel"' : ''}${busy ? ' data-busy' : ''}>${label}</button>`).join('')}</div>`;
     let list = fights.filter((f) => kindOf(f) === view), regs = '';
@@ -17943,17 +18060,17 @@ ${manual}
     panel.querySelector('[data-risk]').hidden = rulesAccepted && !showingRules;
     els.set.title = t.setTitle;
     els.set.setAttribute('aria-label', t.setTitle);
-    // A newer version: the head's chip, and in the settings the version with links to update and to what's new; Check
-    // now says so while it asks
+    // 自有更新器：显示当前扩展版本，有新版本时顶部出现胶囊，点它打开 updater.html
     checkUpdate();
-    const nv = newVersion();
+    const curV = pcgCurrentVersion(), nv = newVersion();
     els.upd.hidden = !nv;
-    if (nv) { els.upd.textContent = t.updChip(nv); els.upd.title = t.updTip(nv, VERSION); }
-    els.ver.textContent = nv ? `${VERSION} → ${nv}` : `${VERSION}${update?.ver && !updateFailed ? ` · ${t.updLatest}` : ''}`;
+    if (nv) { els.upd.textContent = t.updChip(nv); els.upd.title = t.updTip(nv, curV); }
+    els.ver.textContent = nv ? `${curV} → ${nv}` : `${curV}${update?.ver && !updateFailed ? ` · ${t.updLatest}` : ''}`;
     els.updNow.textContent = updateAsking ? t.updAsking : t.updNow;
     els.updNow.disabled = updateAsking;
     els.updRow.hidden = !nv;
-    if (nv) els.updNotes.href = `https://github.com/${REPO}/releases/tag/v${nv}`;
+    if (nv) els.updNotes.href = `https://github.com/${PCG_UPDATE_REPO}/releases/tag/v${nv}`;
+    pcgRenderKeep();
     els.report.textContent = t.reportCopy(faults.length);
     qtop.hidden = !(tab === 'queue' || (tab === 'shiny' && shSearchOpen));
     if (qtop.hidden) sugEl.hidden = true;
@@ -17977,7 +18094,7 @@ ${manual}
     if (!NS) html = `<div class="cc-sec cc-empty">${document.readyState === 'complete' ? t.noHook : t.loading}</div>`;
     else if (!ADV() || !NS.STORY?.CHAPTERS) html = `<div class="cc-sec cc-empty">${t.loading}</div>`;
     else {
-      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? (dexView === 'stones' ? stoneHTML() : dexView === 'shiny' ? shinyDexHTML() : dexHTML()) : tab === 'shiny' ? shinyTabHTML() : tab === 'slots' ? casinoHTML() : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : dexHTML()))
+      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? (dexView === 'automega' ? pcgEmbedHTML('mega', { group: 'single', fill: true, height: '560px', title: 'Mega 石自动刷' }) : dexView === 'stones' ? stoneHTML() : dexView === 'shiny' ? shinyDexHTML() : dexHTML()) : tab === 'shiny' ? shinyTabHTML() : tab === 'slots' ? casinoHTML() : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : dexHTML()))
         ?? `<div class="cc-sec cc-empty">${t.tabFault}</div>`;
     }
     if (force || html !== lastHtml) { morph(body, html); lastHtml = html; hydrate(body); }
