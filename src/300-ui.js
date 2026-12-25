@@ -407,6 +407,8 @@
       const ugmauto = e.target.closest('[data-ug-manual-auto]');
       if (ugmauto) { ugManualCalc(ugmauto.dataset.ugManualAuto, true); return; }
       if (e.target.closest('[data-ug-eta]')) { ugEtaOn = !ugEtaOn; store.set('ugEta', ugEtaOn); ugEtaSent = null; ugEtaSync(); render(true); return; }
+      const ugAutoBtn = e.target.closest('[data-ug-auto]');
+      if (ugAutoBtn) { if (ugAutoBtn.dataset.ugAuto === 'start') ugAutoStart(); else ugAutoStop(); return; }
       const ugta = e.target.closest('[data-ug-ten-apply]');
       if (ugta) { ugTenApply(+ugta.dataset.ugTenApply); return; }
       const ugtv = e.target.closest('[data-ug-ten]');

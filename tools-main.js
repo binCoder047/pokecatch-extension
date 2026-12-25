@@ -397,6 +397,18 @@
       ugScoreGeode: '晶洞权重', ugScoreTiers: ['普通', '少见', '稀有', '传说', '至尊'],
       ugScoreCandy: '神奇糖果', ugScoreFossil: '化石', ugScoreShard: '碎片', ugScoreOther: '其他道具', ugScoreMoney: '金币 / 1000₽', ugScoreFloor: '每层（平手）',
       ugScoreChanged: '评分权重已更新，请重新计算排班。',
+      ugAutoTitle: '自动挖矿', ugAutoStart: '开始自动挖矿', ugAutoStop: '停止自动挖矿',
+      ugAutoHint: '按当前评分和排班自动出发、领取，直到今天次数用完；队伍里有正在战斗的精灵时会自动通过“仍然派出”确认。',
+      ugAutoOn: '自动挖矿中', ugAutoCalc: '正在计算/重算排班…', ugAutoWait: '今日次数已派完，等待领取…',
+      ugAutoSent: (runN, bay) => `已派出 #${runN} 到栏位 ${bay}`,
+      ugAutoCollected: (n) => `已自动领取 ${n} 支队伍`,
+      ugAutoDone: '今日挖矿已完成',
+      ugAutoStopped: '已停止自动挖矿',
+      ugAutoStoppedError: (msg) => `自动挖矿已停止：${msg}`,
+      ugAutoWaitMin: (m) => `约 ${m} 分钟后归来`,
+      ugAutoLeft: (left, out) => `今日还剩 ${left} 趟 · 在外 ${out} 支`,
+      ugAutoStale: '排班已失效', ugAutoThemeChanged: '矿道变化', ugAutoSendFail: '出发失败',
+      ugAutoDayChanged: '日期已变化', ugAutoTabLock: '当前标签不是主存档页', ugAutoPlanFail: '排班计算失败',
       ugAhead: '接下来的收益', ugAheadAt: (s) => `从第 ${s} 层出发`, ugAheadIf: (s, f) => `从第 ${s} 层出发 · 估算到 ${f} 层`, ugAheadNone: '这几层没有掉落',
       ugAheadBestTip: (f) => `未点「计算」时按从该出发层向下约 50 层估算到第 ${f} 层；点「计算」后按推荐队伍模拟到的层数准确列出全部掉落`,
       ugFossilOut: (n) => `探险中的队伍带回的 ${n} 只里就有`,
@@ -832,6 +844,18 @@
       ugScoreGeode: 'Geode weights', ugScoreTiers: ['Common', 'Uncommon', 'Rare', 'Legendary', 'Supreme'],
       ugScoreCandy: 'Rare Candy', ugScoreFossil: 'Fossil', ugScoreShard: 'Shards', ugScoreOther: 'Other items', ugScoreMoney: 'Money / 1000₽', ugScoreFloor: 'Per floor (tie)',
       ugScoreChanged: 'Scoring weights updated. Recalculate the plan.',
+      ugAutoTitle: 'Auto mining', ugAutoStart: 'Start auto mining', ugAutoStop: 'Stop auto mining',
+      ugAutoHint: 'Automatically sends and collects trips using the current scoring and schedule until today\'s runs are done; battle confirmations are accepted automatically.',
+      ugAutoOn: 'Auto mining', ugAutoCalc: 'Calculating / recalculating schedule…', ugAutoWait: 'All runs sent; waiting to collect…',
+      ugAutoSent: (runN, bay) => `Sent #${runN} to bay ${bay}`,
+      ugAutoCollected: (n) => `Collected ${n} expedition(s)`,
+      ugAutoDone: 'Today\'s mining is complete',
+      ugAutoStopped: 'Auto mining stopped',
+      ugAutoStoppedError: (msg) => `Auto mining stopped: ${msg}`,
+      ugAutoWaitMin: (m) => `back in about ${m} min`,
+      ugAutoLeft: (left, out) => `${left} run(s) left today · ${out} out`,
+      ugAutoStale: 'schedule is stale', ugAutoThemeChanged: 'tunnel changed', ugAutoSendFail: 'send failed',
+      ugAutoDayChanged: 'the day changed', ugAutoTabLock: 'this tab is not the save owner', ugAutoPlanFail: 'schedule failed',
       ugAhead: 'Loot ahead', ugAheadAt: (s) => `from floor ${s}`, ugAheadIf: (s, f) => `from floor ${s} · est. to ${f}`, ugAheadNone: 'No loot on these floors',
       ugAheadBestTip: (f) => `Without the plan worked out, estimates down to about 50 floors below the start (floor ${f}); run the plan for the exact floor from the recommended team and the full loot`,
       ugFossilOut: (n) => `among the ${n} the expeditions out bring back`,
@@ -6974,8 +6998,26 @@
   const ugScoreCfg = () => { try { return window.PcgMineScore?.get?.() || UG_SCORE_DEFAULT; } catch { return UG_SCORE_DEFAULT; } };
   const ugScoreSig = (cfg = ugScoreCfg()) => { try { return window.PcgMineScore?.sig?.(cfg) || JSON.stringify(cfg); } catch { return JSON.stringify(cfg); } };
   let ugScoreOpen = (() => { try { return store.get('mineScoreOpen', false) === true; } catch { return false; } })();
+  const UG_AUTO_KEY = 'ugAuto';
+  const ugAutoBlank = () => ({ on: false, day: null, startedAt: 0, sent: 0, collected: 0, status: '', fail: 0, calc: false });
+  let ugAuto = (() => {
+    try {
+      const raw = store.get(UG_AUTO_KEY, null);
+      return raw && typeof raw === 'object' ? { ...ugAutoBlank(), ...raw, on: raw.on === true, calc: false } : ugAutoBlank();
+    } catch { return ugAutoBlank(); }
+  })();
+  let ugAutoBusy = false;
+  function ugAutoPersist() {
+    try {
+      store.set(UG_AUTO_KEY, {
+        on: !!ugAuto.on, day: ugAuto.day || null, startedAt: ugAuto.startedAt || 0,
+        sent: ugAuto.sent || 0, collected: ugAuto.collected || 0, status: ugAuto.status || '',
+      });
+    } catch {}
+  }
   function ugMineScoreChanged() {
     if (ugJob) ugJob.stop = true;
+    if (ugAuto?.on) { ugAuto.on = false; ugAuto.status = T().ugAutoStoppedError(T().ugScoreChanged); ugAutoPersist(); }
     ugBest = null;
     ugTenNote = '';
     ugManualState.clear();
@@ -7944,6 +7986,165 @@
       ugTenNote = r?.notice || r?.error || '';
     } catch (e) { ugTenNote = '一键应用失败，请重试。'; fault('expedition apply', e); }
     finally { ugTenBusy = false; render(true); }
+  }
+  // ---- 自动挖矿：按当前排班自动出发/领取，直到今天次数用完 ----
+  function ugAutoLine(st) {
+    const t = T();
+    if (!ugAuto?.on) return ugAuto?.status || '';
+    const parts = [];
+    if (ugAuto.status) parts.push(ugAuto.status);
+    if (st) {
+      parts.push(t.ugAutoLeft(st.left, st.slots.length));
+      const ends = st.slots.map((s) => Number(s.end) || 0).filter((x) => x > 0);
+      if (ends.length) {
+        const ms = Math.min(...ends) - Date.now();
+        if (ms > 0) parts.push(t.ugAutoWaitMin(Math.max(1, Math.ceil(ms / 60000))));
+      }
+    }
+    return parts.filter(Boolean).join(' · ');
+  }
+  function ugAutoStart() {
+    const st = ugState(), t = T();
+    if (!st) return;
+    if (st.left <= 0 && !st.slots.length) { ugAuto.status = t.ugAutoDone; ugAutoPersist(); render(true); return; }
+    if (NS?.TabLock?.mine?.() === false) {
+      ugAuto.on = false; ugAuto.status = t.ugAutoStoppedError(t.ugAutoTabLock); ugAutoPersist(); render(true); return;
+    }
+    ugAuto = { ...ugAutoBlank(), on: true, day: st.day, startedAt: Date.now(), status: t.ugAutoOn };
+    ugAutoPersist(); render(true);
+    setTimeout(() => { try { void ugAutoTick(); } catch {} }, 200);
+  }
+  function ugAutoStop(msg) {
+    const t = T();
+    ugAuto.on = false;
+    ugAuto.status = msg || t.ugAutoStopped;
+    if (ugAuto.calc && ugJob) ugJob.stop = true;
+    ugAuto.calc = false;
+    ugAutoPersist(); render(true);
+  }
+  function ugAutoConfirmModals() {
+    if (!ugAuto?.on) return;
+    try {
+      for (const modal of document.querySelectorAll('#modal-root .modal')) {
+        const btn = modal.querySelector('.modal-actions button.primary');
+        if (!btn || btn.disabled) continue;
+        const text = modal.textContent || '', label = btn.textContent || '';
+        if (/正在战斗中|combat en ce moment|combattent en ce moment/i.test(text) || /仍然派出|Envoyer quand même/i.test(label)) btn.click();
+      }
+    } catch {}
+  }
+  function ugAutoRefreshGame() {
+    try {
+      if (document.querySelector('#ug-root')) NS.App?.refresh?.();
+      else NS.App?.refreshHeader?.();
+    } catch {}
+  }
+  async function ugAutoRecalc(t) {
+    ugAuto.status = t.ugAutoCalc;
+    ugAuto.calc = true;
+    ugAutoPersist(); render(true);
+    try {
+      if (!ugBest) { try { await ugRestorePlan(); } catch {} }
+      if (ugAuto?.on && !ugBest?.plan?.ten) await ugFind();
+    } finally { ugAuto.calc = false; }
+    if (!ugAuto?.on) return;
+    ugAutoPersist(); render(true);
+  }
+  async function ugAutoTick() {
+    if (!ugAuto?.on || ugAutoBusy) return;
+    const t = T(), st0 = ugState();
+    if (!st0) return;
+    if (ugAuto.day && ugAuto.day !== st0.day) { ugAutoStop(t.ugAutoStoppedError(t.ugAutoDayChanged)); return; }
+    if (NS?.TabLock?.mine?.() === false) { ugAutoStop(t.ugAutoStoppedError(t.ugAutoTabLock)); return; }
+    ugAutoBusy = true;
+    try {
+      ugAutoConfirmModals();
+      const U = NS?.Underground, G = NS?.Game;
+      if (!U || typeof U.collect !== 'function' || typeof U.send !== 'function') return;
+      let st = st0, got = 0;
+      // 先领取已经结束的探险
+      for (const bay of ugBays(st)) {
+        const slot = bay.slot;
+        if (!slot || !bay.prog?.done) continue;
+        try { U.collect(slot.id); } catch (e) { fault('auto collect', e); }
+        const after = ugState();
+        if (after && !after.slots.some((s) => s.id === slot.id)) {
+          got++; ugAuto.collected = (ugAuto.collected || 0) + 1;
+        }
+      }
+      if (got) {
+        try { G?.save?.(); } catch {}
+        ugAutoRefreshGame();
+        ugAuto.status = t.ugAutoCollected(got); ugAuto.fail = 0;
+        ugAutoPersist(); render(true);
+        return;
+      }
+      st = ugState(); if (!st) return;
+      if (st.left <= 0 && !st.slots.length) { ugAutoStop(t.ugAutoDone); return; }
+      if (st.left <= 0) { if (ugAuto.status !== t.ugAutoWait) { ugAuto.status = t.ugAutoWait; ugAutoPersist(); } return; }
+      const bays = ugBays(st);
+      if (!bays.some((b) => !b.slot)) {
+        if (!ugAuto.status) { ugAuto.status = t.ugAutoOn; ugAutoPersist(); }
+        return;
+      }
+      if (ugJob) { if (ugAuto.status !== t.ugAutoCalc) { ugAuto.status = t.ugAutoCalc; ugAutoPersist(); } return; }
+      const n0 = ugSeedNext(st);
+      const sc = ugBest?.plan?.ten && ugBest.plan.schedules?.scenarios?.[ugBest.plan.scenario || 0];
+      const action = sc?.actions?.find?.((x) => x?.kind === 'send' && x.runN === n0);
+      if (!action || ugBest?.day !== st.day) {
+        ugAuto.fail = (ugAuto.fail || 0) + 1;
+        if (ugAuto.fail >= 3) { ugAutoStop(t.ugAutoStoppedError(t.ugAutoStale)); return; }
+        await ugAutoRecalc(t);
+        return;
+      }
+      const bay = bays.find((b) => b.bay === action.bay);
+      const team = Array.isArray(action.mons) ? action.mons : [];
+      const uids = team.map((m) => m && m.uid);
+      const start = Math.max(1, Number(action.result?.start) || 1);
+      const teamOk = team.length === 3 && new Set(uids.map(String)).size === 3 && ugStepOk(st, { mons: team });
+      if (!bay || bay.slot || !ugStarts(st).includes(start) || !teamOk) {
+        ugAuto.fail = (ugAuto.fail || 0) + 1;
+        if (ugAuto.fail >= 3) { ugAutoStop(t.ugAutoStoppedError(t.ugAutoStale)); return; }
+        await ugAutoRecalc(t);
+        return;
+      }
+      let actualTheme = bay.next;
+      if (!actualTheme) { try { actualTheme = U.theme?.(action.bay)?.key || null; } catch {} }
+      if (actualTheme && actualTheme !== action.th) {
+        ugAuto.fail = (ugAuto.fail || 0) + 1;
+        if (ugAuto.fail >= 3) { ugAutoStop(t.ugAutoStoppedError(t.ugAutoThemeChanged)); return; }
+        await ugAutoRecalc(t);
+        return;
+      }
+      // 好友借出的精灵若还不在存档副本里，先写入 S.fl.copies，让游戏按 uid 找到它
+      try {
+        for (const m of team) if (m && m.lent) {
+          const c = G.S.fl?.copies || {};
+          if (!c[String(m.uid)]) { G.S.fl = G.S.fl || {}; G.S.fl.copies = c; c[String(m.uid)] = m; }
+        }
+      } catch {}
+      let sent = null;
+      try { sent = await U.send(uids, action.bay, start); } catch (e) { sent = { error: String(e?.message || e) }; }
+      if (!ugAuto?.on) return;
+      if (!sent || sent.error) {
+        const msg = String(sent?.error || t.ugAutoSendFail);
+        ugAuto.fail = (ugAuto.fail || 0) + 1;
+        if (ugAuto.fail >= 5) { ugAutoStop(t.ugAutoStoppedError(msg)); return; }
+        ugAuto.status = `${t.ugAutoSendFail}：${msg}`; ugAutoPersist(); render(true);
+        return;
+      }
+      try { G?.save?.(); } catch {}
+      ugAutoRefreshGame();
+      ugAuto.sent = (ugAuto.sent || 0) + 1; ugAuto.fail = 0;
+      ugAuto.status = t.ugAutoSent(n0, action.bay + 1);
+      ugAutoPersist(); render(true);
+    } catch (e) {
+      fault('auto mining', e);
+      const msg = String(e?.message || e);
+      ugAuto.fail = (ugAuto.fail || 0) + 1;
+      if (ugAuto.fail >= 5) ugAutoStop(T().ugAutoStoppedError(msg));
+      else { ugAuto.status = `${T().ugAutoSendFail}：${msg}`; ugAutoPersist(); render(true); }
+    } finally { ugAutoBusy = false; }
   }
   // ---- What to send: a team for each bay's known tunnel ----
   // Each bay free now sends now, each bay out sends once back, and the runs after go round after round, to tunnels drawn
@@ -13127,6 +13328,10 @@
 #cc-panel .cc-ugscore-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 10px}
 #cc-panel .cc-ugscore-item{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--faint)}
 #cc-panel .cc-ugscore-num{width:100%;box-sizing:border-box;height:28px}
+#cc-panel .cc-ugauto{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card2);display:flex;flex-direction:column;gap:4px}
+#cc-panel .cc-ugauto.is-on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+#cc-panel .cc-ugauto-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#cc-panel .cc-ugauto-msg{color:var(--acc)}
 #cc-panel .cc-done{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--good);white-space:nowrap}
 #cc-panel .cc-done .cc-ico{width:13px;height:13px}
 #cc-panel .cc-bt{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--card2)}
@@ -13853,6 +14058,8 @@
       const ugmauto = e.target.closest('[data-ug-manual-auto]');
       if (ugmauto) { ugManualCalc(ugmauto.dataset.ugManualAuto, true); return; }
       if (e.target.closest('[data-ug-eta]')) { ugEtaOn = !ugEtaOn; store.set('ugEta', ugEtaOn); ugEtaSent = null; ugEtaSync(); render(true); return; }
+      const ugAutoBtn = e.target.closest('[data-ug-auto]');
+      if (ugAutoBtn) { if (ugAutoBtn.dataset.ugAuto === 'start') ugAutoStart(); else ugAutoStop(); return; }
       const ugta = e.target.closest('[data-ug-ten-apply]');
       if (ugta) { ugTenApply(+ugta.dataset.ugTenApply); return; }
       const ugtv = e.target.closest('[data-ug-ten]');
@@ -16944,6 +17151,17 @@ ${manual}
     }).join('');
     return rows ? `<div class="cc-sec"><div class="cc-label"><span>${t.ugGeodeNext}</span>${helpBtn('ugGeode')}</div>${rows}</div>` : '';
   }
+  function ugAutoHTML(st) {
+    const t = T(), on = !!ugAuto?.on;
+    const done = st && st.left <= 0 && !st.slots.length;
+    const btn = on
+      ? `<button type="button" class="cc-radd cc-auto-btn" data-ug-auto="stop">${esc(t.ugAutoStop)}</button>`
+      : `<button type="button" class="cc-radd cc-auto-btn" data-ug-auto="start"${done ? ' disabled' : ''}>${esc(t.ugAutoStart)}</button>`;
+    const line = ugAutoLine(st);
+    return `<div class="cc-ugauto${on ? ' is-on' : ''}"><div class="cc-ugauto-hd"><b>${esc(t.ugAutoTitle)}</b>${btn}</div>`
+      + (line ? `<div class="cc-ugn cc-ugauto-msg">${esc(line)}</div>` : '')
+      + `<div class="cc-ugn">${esc(t.ugAutoHint)}</div></div>`;
+  }
   function ugScoreCfgHTML() {
     const t = T(), cfg = ugScoreCfg(), presets = t.ugScorePresets || {}, tiers = t.ugScoreTiers || [];
     const val = (v) => esc(String(Number(v) || 0));
@@ -16977,7 +17195,7 @@ ${manual}
     // v4.3：保留计算结果——刷新/重进地下时从计算核心已保存的方案恢复推荐队伍
     if (!ugBest && !ugJob) { try { ugRestorePlan(); } catch {} }
     let html = '';
-    for (const part of [ugTodayHTML, ugScoreCfgHTML, ugTeamsHTML, ugIncomeHTML, ugFossilHTML, ugGeodeHTML, ugLogHTML]) {
+    for (const part of [ugTodayHTML, ugAutoHTML, ugScoreCfgHTML, ugTeamsHTML, ugIncomeHTML, ugFossilHTML, ugGeodeHTML, ugLogHTML]) {
       try { html += part(st); } catch { html += `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
     }
     return html;
@@ -17774,6 +17992,7 @@ ${manual}
       part('drops', trackDrops);
       part('expedition log', ugRecord);
       part('expedition import', ugFromSync);
+      part('auto mining', () => { void ugAutoTick().catch((e) => { try { fault('auto mining', e); } catch {} }); });
       part('main team', mainOut);
       part('coin pusher', pushTick);
       if (!document.hidden && !restoring && store.get(LOOP_KEY, null)) restoreLoops();

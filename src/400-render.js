@@ -168,6 +168,7 @@
       part('drops', trackDrops);
       part('expedition log', ugRecord);
       part('expedition import', ugFromSync);
+      part('auto mining', () => { void ugAutoTick().catch((e) => { try { fault('auto mining', e); } catch {} }); });
       part('main team', mainOut);
       part('coin pusher', pushTick);
       if (!document.hidden && !restoring && store.get(LOOP_KEY, null)) restoreLoops();

@@ -465,6 +465,10 @@
 #cc-panel .cc-ugscore-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:6px 10px}
 #cc-panel .cc-ugscore-item{display:flex;flex-direction:column;gap:2px;font-size:11px;color:var(--faint)}
 #cc-panel .cc-ugscore-num{width:100%;box-sizing:border-box;height:28px}
+#cc-panel .cc-ugauto{padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card2);display:flex;flex-direction:column;gap:4px}
+#cc-panel .cc-ugauto.is-on{border-color:var(--acc);box-shadow:0 0 0 1px var(--acc) inset}
+#cc-panel .cc-ugauto-hd{display:flex;align-items:center;justify-content:space-between;gap:8px}
+#cc-panel .cc-ugauto-msg{color:var(--acc)}
 #cc-panel .cc-done{display:inline-flex;align-items:center;gap:3px;font-size:12px;font-weight:600;color:var(--good);white-space:nowrap}
 #cc-panel .cc-done .cc-ico{width:13px;height:13px}
 #cc-panel .cc-bt{display:flex;flex-direction:column;gap:6px;padding:8px 10px;border-radius:10px;background:var(--card2)}

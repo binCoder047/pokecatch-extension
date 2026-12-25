@@ -529,6 +529,17 @@ ${manual}
     }).join('');
     return rows ? `<div class="cc-sec"><div class="cc-label"><span>${t.ugGeodeNext}</span>${helpBtn('ugGeode')}</div>${rows}</div>` : '';
   }
+  function ugAutoHTML(st) {
+    const t = T(), on = !!ugAuto?.on;
+    const done = st && st.left <= 0 && !st.slots.length;
+    const btn = on
+      ? `<button type="button" class="cc-radd cc-auto-btn" data-ug-auto="stop">${esc(t.ugAutoStop)}</button>`
+      : `<button type="button" class="cc-radd cc-auto-btn" data-ug-auto="start"${done ? ' disabled' : ''}>${esc(t.ugAutoStart)}</button>`;
+    const line = ugAutoLine(st);
+    return `<div class="cc-ugauto${on ? ' is-on' : ''}"><div class="cc-ugauto-hd"><b>${esc(t.ugAutoTitle)}</b>${btn}</div>`
+      + (line ? `<div class="cc-ugn cc-ugauto-msg">${esc(line)}</div>` : '')
+      + `<div class="cc-ugn">${esc(t.ugAutoHint)}</div></div>`;
+  }
   function ugScoreCfgHTML() {
     const t = T(), cfg = ugScoreCfg(), presets = t.ugScorePresets || {}, tiers = t.ugScoreTiers || [];
     const val = (v) => esc(String(Number(v) || 0));
@@ -562,7 +573,7 @@ ${manual}
     // v4.3：保留计算结果——刷新/重进地下时从计算核心已保存的方案恢复推荐队伍
     if (!ugBest && !ugJob) { try { ugRestorePlan(); } catch {} }
     let html = '';
-    for (const part of [ugTodayHTML, ugScoreCfgHTML, ugTeamsHTML, ugIncomeHTML, ugFossilHTML, ugGeodeHTML, ugLogHTML]) {
+    for (const part of [ugTodayHTML, ugAutoHTML, ugScoreCfgHTML, ugTeamsHTML, ugIncomeHTML, ugFossilHTML, ugGeodeHTML, ugLogHTML]) {
       try { html += part(st); } catch { html += `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
     }
     return html;
