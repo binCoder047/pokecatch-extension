@@ -8,26 +8,27 @@
     decorateFolds(tpl.content);
     patch(el, tpl.content);
   }
-  let foldStateCache = null;
-  function foldState() {
-    if (foldStateCache) return foldStateCache;
-    const raw = store.get('foldedSections', {});
-    foldStateCache = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
-    return foldStateCache;
+  let foldStateCache = {}, foldContextAt = '';
+  function foldContext() {
+    return tab === 'dex' ? `dex:${dexView}` : tab === 'battle' ? `battle:${btView}` : tab === 'slots' ? `slots:${casinoView}` : tab;
   }
+  function syncFoldContext() {
+    const c = foldContext();
+    if (c !== foldContextAt) { foldStateCache = {}; foldContextAt = c; }
+  }
+  function resetFolds() { foldStateCache = {}; foldContextAt = foldContext(); }
   function toggleFold(key) {
     if (!key) return;
-    const state = foldState();
-    if (state[key]) delete state[key]; else state[key] = true;
-    store.set('foldedSections', state);
+    if (foldStateCache[key]) delete foldStateCache[key]; else foldStateCache[key] = true;
     render(true);
   }
   function decorateFolds(root) {
-    const state = foldState(), t = T();
+    syncFoldContext();
+    const state = foldStateCache, t = T();
     const seen = new Map();
     const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().replace(/[0-9]+/g, '#');
     const keyOf = (base) => { const n = seen.get(base) || 0; seen.set(base, n + 1); return n ? `${base}#${n}` : base; };
-    const context = tab === 'dex' ? `dex:${dexView}` : tab === 'battle' ? `battle:${btView}` : tab === 'slots' ? `slots:${casinoView}` : tab;
+    const context = foldContextAt;
     const add = (card, head, base) => {
       if (!card || !head || head.querySelector('.cc-fold-toggle')) return;
       const key = keyOf(base), open = !state[key];

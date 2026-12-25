@@ -95,6 +95,7 @@
   const btBackRow = (team, btn) => btLineHTML(T().btMainWas, '', btTeamHTML(team), btn, true);
   function btRowHTML(f, fights) {
     const t = T(), LZ = NS.LegendZones, ST = NS.STORY, r = btRes[f.key], job = btJob?.key === f.key ? btJob : null;
+    const eliteForm = f.kind === 'elite' && (() => { try { return LZ.get(f.id)?.chromaOf != null; } catch { return false; } })();
     // An Elite tier; the ✦ step, the shiny to catch with one Ball on each win at the game's rate; the Legendary Mega
     // Raid's capture step, caught that way too
     const tierText = (x) => (x === BT_CHROMA ? t.btChroma(cxPct()) : x === BT_MCAP ? t.btMcap(cxPct()) : t.btTier(BT_ROMAN[x - 1] || x));
@@ -180,7 +181,7 @@
     // A ✦ step's queue button (toggleCx): the queue puts in its best team and fights it until the catch; a legend zone's
     // or a roaming legend's, as on the Pokédex (queueBtn): the queue goes into the zone once it is open, or to the
     // chapter the legend is in, until it is caught
-    const cxOn = f.kind === 'elite' && f.tier === BT_CHROMA ? cxQueued(f.id) : null;
+    const cxOn = f.kind === 'elite' && f.tier === BT_CHROMA && cxStage(f.id) === 2 ? cxQueued(f.id) : null;
     const qBtn = cxOn != null ? `<button type="button" class="cc-radd cc-qadd${cxOn ? ' cc-in' : ''}" data-cx-add="${f.id}" aria-pressed="${cxOn}" title="${esc(cxOn ? t.aRemove : t.cxAdd)}">${ico(cxOn ? 'check' : 'plus')}${cxOn ? t.dexIn : t.dexAdd}</button>`
       : f.kind === 'zone' || f.kind === 'roam' ? queueBtn(f.foe) : '';
     // A Legendary Mega Raid's steps as the game's reward track lays them out, each to be worked out, the one picked
@@ -190,6 +191,10 @@
     if (f.kind === 'mraid') {
       const MR = NS.MegaRaid, done = (x) => { try { return x === BT_MCAP ? !!MR.capDone(f.id) : x === BT_CHROMA ? LZ.chromaStage(f.id) === 3 : LZ.eliteBest(f.id) >= x; } catch { return false; } };
       steps = `<div class="cc-seg cc-wide cc-turns" role="group" aria-label="${esc(t.btMegaPick)}">${BT_MEGA_STEPS.map((x) => `<button type="button" data-bt-mstep="${f.id}:${x}"${x === f.tier ? ' class="cc-sel"' : ''} aria-pressed="${x === f.tier}"${btJob?.key === btMegaKey(f.id, f.week, x, f.ahead) ? ' data-busy' : ''} title="${esc(tierText(x))}">${x === BT_MCAP ? t.btMegaCap : x === BT_CHROMA ? '✦' : BT_ROMAN[x - 1]}${done(x) ? ico('check') : ''}</button>`).join('')}</div>`;
+    } else if (f.kind === 'elite' && !eliteForm) {
+      const done = (x) => { try { return x === BT_CHROMA ? LZ.chromaStage(f.id) === 3 : (LZ.eliteBest(f.id) || 0) >= x; } catch { return false; } };
+      const keyOf = (x) => `elite:${f.id}:${btTierKey(x, x === BT_CHROMA ? (LZ.chromaStage(f.id) || 2) : 0)}`;
+      steps = `<div class="cc-seg cc-wide cc-turns" role="group" aria-label="${esc(t.btElitePick)}">${[1, 2, 3, 4, 5, BT_CHROMA].map((x) => `<button type="button" data-bt-etier="${f.id}:${x}"${x === f.tier ? ' class="cc-sel"' : ''} aria-pressed="${x === f.tier}"${btJob?.key === keyOf(x) ? ' data-busy' : ''} title="${esc(tierText(x))}">${x === BT_CHROMA ? t.btEliteShiny : BT_ROMAN[x - 1]}${done(x) ? ico('check') : ''}</button>`).join('')}</div>`;
     }
     // The card's rows (a gym's opponents, then the teams), lined up as one grid, and what goes below them
     let body = '', rows = '', folds = '';

@@ -427,7 +427,7 @@
       btBanSet: '应用禁用', btBanUndo: '还原禁用', btBanMine: '已禁用',
       btOpenNow: '开放中', btSealed: '封印未解', btTier: (r) => `精英 ${r}`, btMcap: (p) => `捕获 · 每胜 ${p}% 抓到`, btLeagueName: (r) => `${r}联盟`,
       btChroma: (p) => `精英 ✦ · 每胜 ${p}% 抓到`,
-      btMegaWeek: '本周传说超级团体战', btMegaNext: (w) => `传说超级团体战 · ${w} 开放`, btMegaCap: '捕获', btMegaPick: '要计算的阶', btMch: (c) => c, btMchTrainer: (who, c) => `训练家挑战 · ${who} · ${c}`, btShinyBoss: '异色',
+      btMegaWeek: '本周传说超级团体战', btMegaNext: (w) => `传说超级团体战 · ${w} 开放`, btMegaCap: '捕获', btMegaPick: '要计算的阶', btElitePick: '选择挑战的精英阶', btEliteShiny: '✦ 异色', btMch: (c) => c, btMchTrainer: (who, c) => `训练家挑战 · ${who} · ${c}`, btShinyBoss: '异色',
       btHere: '本章', btWayFrom: (c) => `从${c}打起`, btFighting: '这场对战正在进行，打完再应用', btStale: '有队员已不能上场，请重新计算', btMoved: '游戏里的队伍已换过，请重新计算', btChanged: '有队员的等级、等阶或招式变了，请重新计算',
       btSky: (a) => `按${a}计算`, btSkyFrom: (b, a) => `按${a}计算，从现在的章节进去会是${b}`, btSkyNow: (b, a) => `现在是${b}，胜率是按${a}算的，请重新计算`, btSkyThen: (b, a) => `开放时会是${b}，胜率是按${a}算的，请重新计算`,
       btNear: '差不多', btMainBack: '还原原来的队伍', btMainWas: '原来的队伍',
@@ -876,7 +876,7 @@
       btBanSet: 'Apply bans', btBanUndo: 'Put back', btBanMine: 'Banned',
       btOpenNow: 'Open now', btSealed: 'Still sealed', btTier: (r) => `Elite ${r}`, btMcap: (p) => `Capture · ${p}% to catch per win`, btLeagueName: (r) => `${r} League`,
       btChroma: (p) => `Elite ✦ · ${p}% to catch per win`,
-      btMegaWeek: 'Legendary Mega Raid of the week', btMegaNext: (w) => `Legendary Mega Raid · opens ${w}`, btMegaCap: 'Capture', btMegaPick: 'Step to work out', btMch: (c) => c, btMchTrainer: (who, c) => `Trainer challenge · ${who} · ${c}`, btShinyBoss: 'shiny',
+      btMegaWeek: 'Legendary Mega Raid of the week', btMegaNext: (w) => `Legendary Mega Raid · opens ${w}`, btMegaCap: 'Capture', btMegaPick: 'Step to work out', btElitePick: 'Elite tier to challenge', btEliteShiny: '✦ Shiny', btMch: (c) => c, btMchTrainer: (who, c) => `Trainer challenge · ${who} · ${c}`, btShinyBoss: 'shiny',
       btHere: 'This chapter', btWayFrom: (c) => `from ${c}`, btFighting: 'This fight is under way; apply once it is over', btStale: 'A team member can no longer fight; work it out again', btMoved: 'The team changed in the game; work it out again', btChanged: "A team member's level, rank or moves changed; work it out again",
       btSky: (a) => `Worked out for ${a}`, btSkyFrom: (b, a) => `Worked out for ${a}; going in from here: ${b}`, btSkyNow: (b, a) => `Now ${b}; worked out for ${a}. Work it out again`, btSkyThen: (b, a) => `When it opens: ${b}; worked out for ${a}. Work it out again`,
       btNear: 'About the same', btMainBack: 'Put team back', btMainWas: 'My team before',
@@ -1107,7 +1107,12 @@
   // Queued Mega Stones are hunted by the queue in its order, as its Pokémon are; a chapter's Mega Raid is fought only by
   // a team its search gives at least raidMin percent of wins
   const clampPct = (v, d) => { const n = Math.round(+v); return Number.isFinite(n) ? Math.max(5, Math.min(95, n)) : d; };
-  let raidMin = clampPct(store.get('raidMin', 30), 30);
+  // 旧默认值 30% 一次性迁到 90%；之后仍保留用户手动改的值
+  if (store.get('raidMinDefault90', false) !== true) {
+    if (store.get('raidMin', null) === 30) store.set('raidMin', 90);
+    store.set('raidMinDefault90', true);
+  }
+  let raidMin = clampPct(store.get('raidMin', 90), 90);
   // Species whose wild shiny the landing steers to, and its switch
   let shinyPicks = new Set(idList(store.get('shinyPicks', [])));
   let shinyAuto = store.get('shinyAuto', false) === true;
@@ -8736,7 +8741,7 @@
   let btRes = {}, btJob = null, btAll = null;
   // The step picked on a Legendary Mega Raid's card, by its zone, for the page's life: its fight is worked out at that
   // step, else at the one the game has it at
-  const btMegaPick = {};
+  const btMegaPick = {}, btElitePick = {};
   // The tab picked on the Battles page: a kind of fight (the game's Event page as one: Arceus, the raids, the daily
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
@@ -8796,7 +8801,9 @@
           if (z.wb) continue;
           try {
             // A legend still to catch in a region reached; an Elite tier needs the legend caught, so its region was reached
-            const st = LZ.state(z), tier = btTierOf(z), chroma = tier === BT_CHROMA ? LZ.chromaStage(z.id) : 0;
+            const st = LZ.state(z), autoTier = btTierOf(z), picked = z.chromaOf == null ? btElitePick[z.id] : null;
+            const tier = [1, 2, 3, 4, 5, BT_CHROMA].includes(picked) ? picked : autoTier;
+            const chroma = tier === BT_CHROMA ? (LZ.chromaStage(z.id) || 2) : 0;
             if (!z.roam && regionOpen(z.region) && (st === 'open' || st === 'closed' || st === 'sealed')) list.push({ kind: 'zone', key: `zone:${z.id}`, id: z.id, reg: z.region, foe: zoneFoe(z) ?? z.id, state: st, team: `zone:${z.id}` });
             if (tier && (z.chromaOf != null || LZ.eliteShown(z))) list.push({ kind: 'elite', key: `elite:${z.id}:${btTierKey(tier, chroma)}`, id: z.id, reg: z.region, foe: LZ.eliteFoe(z) ?? z.id, tier, chroma, shut: z.chromaOf == null && !LZ.eliteOpen(z), team: `zone:${z.id}` });
           } catch {}
@@ -13871,7 +13878,7 @@
     const setOpen = (on, byKey = false) => {
       if (!on && matchMedia(PHONE).matches && toastEl?.classList.contains('cc-undo')) hideToast();
       if (byKey) btn.focus({ preventScroll: true });
-      panel.classList.toggle('cc-open', on); store.set('open', on); if (on) toFront(); render(true); keepOnScreen();
+      panel.classList.toggle('cc-open', on); store.set('open', on); if (on) { toFront(); resetFolds(); } render(true); keepOnScreen();
     };
     // The button drags too: a press that moves 5px or more moves it instead of opening the panel
     let btnMoved = false;
@@ -14245,6 +14252,8 @@
       }
       const btm = e.target.closest('[data-bt-mstep]');
       if (btm) { const [id, step] = btm.dataset.btMstep.split(':').map(Number); btMegaPick[id] = step; render(true); return; }
+      const bte = e.target.closest('[data-bt-etier]');
+      if (bte) { const [id, tier] = bte.dataset.btEtier.split(':').map(Number); btElitePick[id] = tier; render(true); return; }
       const casino = e.target.closest('[data-casino]');
       if (casino) { casinoView = oneOf(casino.dataset.casino, ['slots', 'spin', 'pachi', 'push'], 'slots'); store.set('casinoView', casinoView); render(true); return; }
       if (e.target.closest('[data-push-qty]')) { cyclePushQty(); render(true); return; }
@@ -17432,6 +17441,7 @@ ${manual}
   const btBackRow = (team, btn) => btLineHTML(T().btMainWas, '', btTeamHTML(team), btn, true);
   function btRowHTML(f, fights) {
     const t = T(), LZ = NS.LegendZones, ST = NS.STORY, r = btRes[f.key], job = btJob?.key === f.key ? btJob : null;
+    const eliteForm = f.kind === 'elite' && (() => { try { return LZ.get(f.id)?.chromaOf != null; } catch { return false; } })();
     // An Elite tier; the ✦ step, the shiny to catch with one Ball on each win at the game's rate; the Legendary Mega
     // Raid's capture step, caught that way too
     const tierText = (x) => (x === BT_CHROMA ? t.btChroma(cxPct()) : x === BT_MCAP ? t.btMcap(cxPct()) : t.btTier(BT_ROMAN[x - 1] || x));
@@ -17517,7 +17527,7 @@ ${manual}
     // A ✦ step's queue button (toggleCx): the queue puts in its best team and fights it until the catch; a legend zone's
     // or a roaming legend's, as on the Pokédex (queueBtn): the queue goes into the zone once it is open, or to the
     // chapter the legend is in, until it is caught
-    const cxOn = f.kind === 'elite' && f.tier === BT_CHROMA ? cxQueued(f.id) : null;
+    const cxOn = f.kind === 'elite' && f.tier === BT_CHROMA && cxStage(f.id) === 2 ? cxQueued(f.id) : null;
     const qBtn = cxOn != null ? `<button type="button" class="cc-radd cc-qadd${cxOn ? ' cc-in' : ''}" data-cx-add="${f.id}" aria-pressed="${cxOn}" title="${esc(cxOn ? t.aRemove : t.cxAdd)}">${ico(cxOn ? 'check' : 'plus')}${cxOn ? t.dexIn : t.dexAdd}</button>`
       : f.kind === 'zone' || f.kind === 'roam' ? queueBtn(f.foe) : '';
     // A Legendary Mega Raid's steps as the game's reward track lays them out, each to be worked out, the one picked
@@ -17527,6 +17537,10 @@ ${manual}
     if (f.kind === 'mraid') {
       const MR = NS.MegaRaid, done = (x) => { try { return x === BT_MCAP ? !!MR.capDone(f.id) : x === BT_CHROMA ? LZ.chromaStage(f.id) === 3 : LZ.eliteBest(f.id) >= x; } catch { return false; } };
       steps = `<div class="cc-seg cc-wide cc-turns" role="group" aria-label="${esc(t.btMegaPick)}">${BT_MEGA_STEPS.map((x) => `<button type="button" data-bt-mstep="${f.id}:${x}"${x === f.tier ? ' class="cc-sel"' : ''} aria-pressed="${x === f.tier}"${btJob?.key === btMegaKey(f.id, f.week, x, f.ahead) ? ' data-busy' : ''} title="${esc(tierText(x))}">${x === BT_MCAP ? t.btMegaCap : x === BT_CHROMA ? '✦' : BT_ROMAN[x - 1]}${done(x) ? ico('check') : ''}</button>`).join('')}</div>`;
+    } else if (f.kind === 'elite' && !eliteForm) {
+      const done = (x) => { try { return x === BT_CHROMA ? LZ.chromaStage(f.id) === 3 : (LZ.eliteBest(f.id) || 0) >= x; } catch { return false; } };
+      const keyOf = (x) => `elite:${f.id}:${btTierKey(x, x === BT_CHROMA ? (LZ.chromaStage(f.id) || 2) : 0)}`;
+      steps = `<div class="cc-seg cc-wide cc-turns" role="group" aria-label="${esc(t.btElitePick)}">${[1, 2, 3, 4, 5, BT_CHROMA].map((x) => `<button type="button" data-bt-etier="${f.id}:${x}"${x === f.tier ? ' class="cc-sel"' : ''} aria-pressed="${x === f.tier}"${btJob?.key === keyOf(x) ? ' data-busy' : ''} title="${esc(tierText(x))}">${x === BT_CHROMA ? t.btEliteShiny : BT_ROMAN[x - 1]}${done(x) ? ico('check') : ''}</button>`).join('')}</div>`;
     }
     // The card's rows (a gym's opponents, then the teams), lined up as one grid, and what goes below them
     let body = '', rows = '', folds = '';
@@ -17971,26 +17985,27 @@ ${manual}
     decorateFolds(tpl.content);
     patch(el, tpl.content);
   }
-  let foldStateCache = null;
-  function foldState() {
-    if (foldStateCache) return foldStateCache;
-    const raw = store.get('foldedSections', {});
-    foldStateCache = raw && typeof raw === 'object' && !Array.isArray(raw) ? { ...raw } : {};
-    return foldStateCache;
+  let foldStateCache = {}, foldContextAt = '';
+  function foldContext() {
+    return tab === 'dex' ? `dex:${dexView}` : tab === 'battle' ? `battle:${btView}` : tab === 'slots' ? `slots:${casinoView}` : tab;
   }
+  function syncFoldContext() {
+    const c = foldContext();
+    if (c !== foldContextAt) { foldStateCache = {}; foldContextAt = c; }
+  }
+  function resetFolds() { foldStateCache = {}; foldContextAt = foldContext(); }
   function toggleFold(key) {
     if (!key) return;
-    const state = foldState();
-    if (state[key]) delete state[key]; else state[key] = true;
-    store.set('foldedSections', state);
+    if (foldStateCache[key]) delete foldStateCache[key]; else foldStateCache[key] = true;
     render(true);
   }
   function decorateFolds(root) {
-    const state = foldState(), t = T();
+    syncFoldContext();
+    const state = foldStateCache, t = T();
     const seen = new Map();
     const norm = (s) => String(s || '').replace(/\s+/g, ' ').trim().replace(/[0-9]+/g, '#');
     const keyOf = (base) => { const n = seen.get(base) || 0; seen.set(base, n + 1); return n ? `${base}#${n}` : base; };
-    const context = tab === 'dex' ? `dex:${dexView}` : tab === 'battle' ? `battle:${btView}` : tab === 'slots' ? `slots:${casinoView}` : tab;
+    const context = foldContextAt;
     const add = (card, head, base) => {
       if (!card || !head || head.querySelector('.cc-fold-toggle')) return;
       const key = keyOf(base), open = !state[key];

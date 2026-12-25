@@ -45,7 +45,7 @@
   let btRes = {}, btJob = null, btAll = null;
   // The step picked on a Legendary Mega Raid's card, by its zone, for the page's life: its fight is worked out at that
   // step, else at the one the game has it at
-  const btMegaPick = {};
+  const btMegaPick = {}, btElitePick = {};
   // The tab picked on the Battles page: a kind of fight (the game's Event page as one: Arceus, the raids, the daily
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
@@ -105,7 +105,9 @@
           if (z.wb) continue;
           try {
             // A legend still to catch in a region reached; an Elite tier needs the legend caught, so its region was reached
-            const st = LZ.state(z), tier = btTierOf(z), chroma = tier === BT_CHROMA ? LZ.chromaStage(z.id) : 0;
+            const st = LZ.state(z), autoTier = btTierOf(z), picked = z.chromaOf == null ? btElitePick[z.id] : null;
+            const tier = [1, 2, 3, 4, 5, BT_CHROMA].includes(picked) ? picked : autoTier;
+            const chroma = tier === BT_CHROMA ? (LZ.chromaStage(z.id) || 2) : 0;
             if (!z.roam && regionOpen(z.region) && (st === 'open' || st === 'closed' || st === 'sealed')) list.push({ kind: 'zone', key: `zone:${z.id}`, id: z.id, reg: z.region, foe: zoneFoe(z) ?? z.id, state: st, team: `zone:${z.id}` });
             if (tier && (z.chromaOf != null || LZ.eliteShown(z))) list.push({ kind: 'elite', key: `elite:${z.id}:${btTierKey(tier, chroma)}`, id: z.id, reg: z.region, foe: LZ.eliteFoe(z) ?? z.id, tier, chroma, shut: z.chromaOf == null && !LZ.eliteOpen(z), team: `zone:${z.id}` });
           } catch {}

@@ -102,7 +102,12 @@
   // Queued Mega Stones are hunted by the queue in its order, as its Pokémon are; a chapter's Mega Raid is fought only by
   // a team its search gives at least raidMin percent of wins
   const clampPct = (v, d) => { const n = Math.round(+v); return Number.isFinite(n) ? Math.max(5, Math.min(95, n)) : d; };
-  let raidMin = clampPct(store.get('raidMin', 30), 30);
+  // 旧默认值 30% 一次性迁到 90%；之后仍保留用户手动改的值
+  if (store.get('raidMinDefault90', false) !== true) {
+    if (store.get('raidMin', null) === 30) store.set('raidMin', 90);
+    store.set('raidMinDefault90', true);
+  }
+  let raidMin = clampPct(store.get('raidMin', 90), 90);
   // Species whose wild shiny the landing steers to, and its switch
   let shinyPicks = new Set(idList(store.get('shinyPicks', [])));
   let shinyAuto = store.get('shinyAuto', false) === true;
