@@ -1027,6 +1027,11 @@
     if (NS?.TabLock?.mine?.() === false) {
       ugAuto.on = false; ugAuto.status = t.ugAutoStoppedError(t.ugAutoTabLock); ugAutoPersist(); render(true); return;
     }
+    // 中途开始：若旧方案是在手动挖矿之前算的（出发编号已经前进），先丢弃旧方案，按当前剩余次数重新排班
+    const n0 = ugSeedNext(st);
+    if (ugBest && (ugBest.day !== st.day || ugBest.currentRunN !== n0)) {
+      ugBest = null; ugTenNote = ''; ugRestoreOff = false;
+    }
     ugAuto = { ...ugAutoBlank(), on: true, day: st.day, startedAt: Date.now(), status: t.ugAutoOn };
     ugAutoPersist(); render(true);
     setTimeout(() => { try { void ugAutoTick(); } catch {} }, 200);

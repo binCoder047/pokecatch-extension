@@ -398,7 +398,7 @@
       ugScoreCandy: '神奇糖果', ugScoreFossil: '化石', ugScoreShard: '碎片', ugScoreOther: '其他道具', ugScoreMoney: '金币 / 1000₽', ugScoreFloor: '每层（平手）',
       ugScoreChanged: '评分权重已更新，请重新计算排班。',
       ugAutoTitle: '自动挖矿', ugAutoStart: '开始自动挖矿', ugAutoStop: '停止自动挖矿',
-      ugAutoHint: '按当前评分和排班自动出发、领取，直到今天次数用完；队伍里有正在战斗的精灵时会自动通过“仍然派出”确认。',
+      ugAutoHint: '按当前评分和排班自动出发、领取，直到今天次数用完；可中途开始，已手动挖过的次数会自动跳过；队伍里有正在战斗的精灵时会自动通过“仍然派出”确认。',
       ugAutoOn: '自动挖矿中', ugAutoCalc: '正在计算/重算排班…', ugAutoWait: '今日次数已派完，等待领取…',
       ugAutoSent: (runN, bay) => `已派出 #${runN} 到栏位 ${bay}`,
       ugAutoCollected: (n) => `已自动领取 ${n} 支队伍`,
@@ -845,7 +845,7 @@
       ugScoreCandy: 'Rare Candy', ugScoreFossil: 'Fossil', ugScoreShard: 'Shards', ugScoreOther: 'Other items', ugScoreMoney: 'Money / 1000₽', ugScoreFloor: 'Per floor (tie)',
       ugScoreChanged: 'Scoring weights updated. Recalculate the plan.',
       ugAutoTitle: 'Auto mining', ugAutoStart: 'Start auto mining', ugAutoStop: 'Stop auto mining',
-      ugAutoHint: 'Automatically sends and collects trips using the current scoring and schedule until today\'s runs are done; battle confirmations are accepted automatically.',
+      ugAutoHint: 'Automatically sends and collects trips using the current scoring and schedule until today\'s runs are done; can start mid-day and skips runs already sent; battle confirmations are accepted automatically.',
       ugAutoOn: 'Auto mining', ugAutoCalc: 'Calculating / recalculating schedule…', ugAutoWait: 'All runs sent; waiting to collect…',
       ugAutoSent: (runN, bay) => `Sent #${runN} to bay ${bay}`,
       ugAutoCollected: (n) => `Collected ${n} expedition(s)`,
@@ -8009,6 +8009,11 @@
     if (st.left <= 0 && !st.slots.length) { ugAuto.status = t.ugAutoDone; ugAutoPersist(); render(true); return; }
     if (NS?.TabLock?.mine?.() === false) {
       ugAuto.on = false; ugAuto.status = t.ugAutoStoppedError(t.ugAutoTabLock); ugAutoPersist(); render(true); return;
+    }
+    // 中途开始：若旧方案是在手动挖矿之前算的（出发编号已经前进），先丢弃旧方案，按当前剩余次数重新排班
+    const n0 = ugSeedNext(st);
+    if (ugBest && (ugBest.day !== st.day || ugBest.currentRunN !== n0)) {
+      ugBest = null; ugTenNote = ''; ugRestoreOff = false;
     }
     ugAuto = { ...ugAutoBlank(), on: true, day: st.day, startedAt: Date.now(), status: t.ugAutoOn };
     ugAutoPersist(); render(true);
