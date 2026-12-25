@@ -56,9 +56,9 @@
         box.append(row);
       }
       if (taste) {
-        // v4.4：性格加成固定两行——加成（红）在上，减项（绿）在下
-        const ups = taste.up.map(([k, v]) => (SHORT[k] ? `${SHORT[k]}+${Math.round(100 * v)}%` : '')).filter(Boolean);
-        const dns = taste.dn && SHORT[taste.dn] ? [`${SHORT[taste.dn]}-${Math.round(100 * taste.dis)}%`] : [];
+        // v4.6：加成（红）在左列、减项（绿）在右列，竖向排列且不显示 %
+        const ups = taste.up.map(([k, v]) => (SHORT[k] ? `${SHORT[k]}+${Math.round(100 * v)}` : '')).filter(Boolean);
+        const dns = taste.dn && SHORT[taste.dn] ? [`${SHORT[taste.dn]}-${Math.round(100 * taste.dis)}`] : [];
         if (ups.length || dns.length) {
           const row = document.createElement('span');
           row.className = 'pcg-tt-taste';

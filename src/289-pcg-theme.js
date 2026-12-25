@@ -73,12 +73,12 @@
 @media(max-width:600px){#cc-panel{right:8px;left:8px;width:auto}#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c}#cc-panel .cc-tabs button{height:44px;font-size:10.5px}#cc-btn{right:4px;top:calc(50% - 99px);width:79px;height:198px;border-radius:0}}
 /* v4.3 游戏「队伍/电脑」BOX：宝可梦图标上的性格加成与进阶宝石 */
 .pc-cell.pcg-has-tags{position:relative}
-/* v4.5：性格加减移到图标左下角，不再居中遮挡；借出角标仍留在左下角最底部 */
+/* v4.6：性格加减分左右两列竖排在卡片两侧，避让图标中间与底部等级；借出角标仍在左下角 */
 .pcg-box-tags{position:absolute;inset:0;pointer-events:none;z-index:4;line-height:1.1;font-family:system-ui,"Microsoft YaHei UI",sans-serif}
-.pcg-tt-taste{position:absolute;left:3px;bottom:max(22px,24%);display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:calc(100% - 6px);pointer-events:none}
-.pcg-tt-up,.pcg-tt-dn{display:block;padding:0 3px;border-radius:3px;background:rgba(10,12,18,.84);font:700 10px/1.2 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:10px!important;line-height:1.2!important;white-space:nowrap;letter-spacing:0}
-.pcg-tt-up{color:rgba(255,123,123,.82)}
-.pcg-tt-dn{color:rgba(126,217,87,.82)}
+.pcg-tt-taste{position:absolute;inset:0;pointer-events:none}
+.pcg-tt-up,.pcg-tt-dn{position:absolute;top:50%;transform:translateY(-50%);display:block;padding:2px 1px;border-radius:3px;background:rgba(10,12,18,.78);font:700 9px/1.05 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:9px!important;line-height:1.05!important;white-space:nowrap;letter-spacing:0;writing-mode:vertical-rl;text-orientation:upright;text-align:center;pointer-events:none}
+.pcg-tt-up{left:1px;color:rgba(255,123,123,.9)}
+.pcg-tt-dn{right:1px;color:rgba(126,217,87,.9)}
 .pcg-tt-lent{position:absolute;left:1px;bottom:1px;display:inline-flex;align-items:center;padding:0 4px;border-radius:4px;background:rgba(18,56,86,.88);box-shadow:inset 0 0 0 1px rgba(127,211,255,.55);color:#bfe8ff;font-size:11px;font-weight:800;line-height:1.35;white-space:nowrap}
 html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 /* 宝石列表图标左上角显示属性（龙 / 电 / 火…） */
