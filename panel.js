@@ -888,6 +888,9 @@
       if(pcgMod==='mega'){
         const title=byId('mega-title'); if(title) title.textContent='Mega 石自动刷';
       }
+      if(pcgMod==='casino'){
+        const title=byId('casino-title'); if(title) title.textContent='老虎机';
+      }
       if(pcgSub==='all'){
         const title=byId('elite-title'); if(title) title.textContent='对战模拟';
       }

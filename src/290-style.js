@@ -789,6 +789,7 @@
 .dexcard .cc-dexadd{min-height:32px}
 }
 /* 可折叠区块：标题左侧箭头按钮，折叠时隐藏该卡片除标题外的内容 */
+#cc-panel .cc-fold-head{cursor:pointer;user-select:none}
 #cc-panel .cc-fold-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;width:20px;height:20px;margin:0 2px 0 -4px;padding:0;border:0;border-radius:6px;background:none;color:var(--dim);cursor:pointer}
 #cc-panel .cc-fold-toggle:hover{background:rgba(255,255,255,.08);color:var(--text)}
 #cc-panel .cc-fold-toggle .cc-ico{width:13px;height:13px;transition:transform .15s}

@@ -133,7 +133,7 @@
   // tries and state; and the berries the settings keep going (renewTick), theirs
   let huntBerry = store.get('huntBerry', false) === true, huntQueued = null, huntRun = { sig: '', tries: 0 }, huntState = null;
   let renewKeys = new Set([].concat(store.get('renew', [])).filter(keyLike)), renewQueued = null, renewRun = { sig: '', tries: 0 }, renewState = null;
-  let casinoView = oneOf(store.get('casinoView', 'slots'), ['slots', 'spin', 'pachi', 'push'], 'slots');
+  let casinoView = oneOf(store.get('casinoView', 'slots'), ['slots', 'pachi', 'push'], 'slots');
   // The coin pusher's automatic drops (off until you turn them on), the medals in each of their rounds (×N, cycled as on
   // the game's button), the coins they keep, and the prizes to win (the automatic drops stop once all are won;
   // cc-pushGoal held a single one before)

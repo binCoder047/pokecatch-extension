@@ -1140,7 +1140,7 @@
   // tries and state; and the berries the settings keep going (renewTick), theirs
   let huntBerry = store.get('huntBerry', false) === true, huntQueued = null, huntRun = { sig: '', tries: 0 }, huntState = null;
   let renewKeys = new Set([].concat(store.get('renew', [])).filter(keyLike)), renewQueued = null, renewRun = { sig: '', tries: 0 }, renewState = null;
-  let casinoView = oneOf(store.get('casinoView', 'slots'), ['slots', 'spin', 'pachi', 'push'], 'slots');
+  let casinoView = oneOf(store.get('casinoView', 'slots'), ['slots', 'pachi', 'push'], 'slots');
   // The coin pusher's automatic drops (off until you turn them on), the medals in each of their rounds (×N, cycled as on
   // the game's button), the coins they keep, and the prizes to win (the automatic drops stop once all are won;
   // cc-pushGoal held a single one before)
@@ -13680,6 +13680,7 @@
 .dexcard .cc-dexadd{min-height:32px}
 }
 /* 可折叠区块：标题左侧箭头按钮，折叠时隐藏该卡片除标题外的内容 */
+#cc-panel .cc-fold-head{cursor:pointer;user-select:none}
 #cc-panel .cc-fold-toggle{display:inline-flex;align-items:center;justify-content:center;flex:none;width:20px;height:20px;margin:0 2px 0 -4px;padding:0;border:0;border-radius:6px;background:none;color:var(--dim);cursor:pointer}
 #cc-panel .cc-fold-toggle:hover{background:rgba(255,255,255,.08);color:var(--text)}
 #cc-panel .cc-fold-toggle .cc-ico{width:13px;height:13px;transition:transform .15s}
@@ -14145,6 +14146,11 @@
     body.addEventListener('click', (e) => {
       const fold = e.target.closest('[data-fold-key]');
       if (fold) { e.preventDefault(); e.stopPropagation(); toggleFold(fold.dataset.foldKey); return; }
+      const foldHead = e.target.closest('.cc-fold-head');
+      if (foldHead && !e.target.closest('button, a, input, select, textarea, label')) {
+        const btn = foldHead.querySelector('[data-fold-key]');
+        if (btn) { e.preventDefault(); e.stopPropagation(); toggleFold(btn.dataset.foldKey); return; }
+      }
       const go = e.target.closest('[data-goto]');
       if (go) { if (go.dataset.goview) setDexView(go.dataset.goview); goTab(go.dataset.goto); return; }
       // The 自动 card: 重玩本章 picks the replay condition last used; the paused choice resumes; 关 is a real off
@@ -14276,7 +14282,7 @@
       if (bte) { const [id, tier] = bte.dataset.btEtier.split(':').map(Number); btElitePick[id] = tier; render(true); return; }
       if (e.target.closest('[data-bt-mining]')) { btToggleIgnoreMining(); return; }
       const casino = e.target.closest('[data-casino]');
-      if (casino) { casinoView = oneOf(casino.dataset.casino, ['slots', 'spin', 'pachi', 'push'], 'slots'); store.set('casinoView', casinoView); render(true); return; }
+      if (casino) { casinoView = oneOf(casino.dataset.casino, ['slots', 'pachi', 'push'], 'slots'); store.set('casinoView', casinoView); render(true); return; }
       if (e.target.closest('[data-push-qty]')) { cyclePushQty(); render(true); return; }
       if (e.target.closest('[data-push-odds]')) { pushOddsStart(); render(true); return; }
       const pgoal = e.target.closest('[data-push-goal]');
@@ -16777,9 +16783,9 @@ ${prizes}`;
   }
   function casinoHTML() {
     const t = T();
-    const seg = `<div class="cc-seg cc-wide cc-views">${[['slots', t.csSlots], ['spin', t.csSpin], ['pachi', t.csPachi], ['push', t.csPush]].map(([k, l]) => `<button type="button" data-casino="${k}"${k === casinoView ? ' class="cc-sel"' : ''}>${l}</button>`).join('')}</div>`;
+    const seg = `<div class="cc-seg cc-wide cc-views">${[['slots', t.csSlots], ['pachi', t.csPachi], ['push', t.csPush]].map(([k, l]) => `<button type="button" data-casino="${k}"${k === casinoView ? ' class="cc-sel"' : ''}>${l}</button>`).join('')}</div>`;
     let html;
-    try { html = casinoView === 'spin' ? pcgEmbedHTML('casino', { sub: 'slots', fill: true, height: '520px', title: '游戏城 · 预算与连转' }) : casinoView === 'pachi' ? pachiHTML() : casinoView === 'push' ? pushHTML() : slotHTML(); } catch { html = `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
+    try { html = casinoView === 'slots' ? pcgEmbedHTML('casino', { sub: 'slots', fill: true, height: '560px', title: '老虎机 · 预算与连转' }) : casinoView === 'pachi' ? pachiHTML() : pushHTML(); } catch { html = `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
     // The pusher's card would only repeat the segment's name: its tip ends the segment row, as on Battles
     return `<div class="cc-btviews">${seg}${casinoView === 'push' ? helpBtn('push') : ''}</div>${html}`;
   }

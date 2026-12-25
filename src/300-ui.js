@@ -447,6 +447,11 @@
     body.addEventListener('click', (e) => {
       const fold = e.target.closest('[data-fold-key]');
       if (fold) { e.preventDefault(); e.stopPropagation(); toggleFold(fold.dataset.foldKey); return; }
+      const foldHead = e.target.closest('.cc-fold-head');
+      if (foldHead && !e.target.closest('button, a, input, select, textarea, label')) {
+        const btn = foldHead.querySelector('[data-fold-key]');
+        if (btn) { e.preventDefault(); e.stopPropagation(); toggleFold(btn.dataset.foldKey); return; }
+      }
       const go = e.target.closest('[data-goto]');
       if (go) { if (go.dataset.goview) setDexView(go.dataset.goview); goTab(go.dataset.goto); return; }
       // The 自动 card: 重玩本章 picks the replay condition last used; the paused choice resumes; 关 is a real off
@@ -578,7 +583,7 @@
       if (bte) { const [id, tier] = bte.dataset.btEtier.split(':').map(Number); btElitePick[id] = tier; render(true); return; }
       if (e.target.closest('[data-bt-mining]')) { btToggleIgnoreMining(); return; }
       const casino = e.target.closest('[data-casino]');
-      if (casino) { casinoView = oneOf(casino.dataset.casino, ['slots', 'spin', 'pachi', 'push'], 'slots'); store.set('casinoView', casinoView); render(true); return; }
+      if (casino) { casinoView = oneOf(casino.dataset.casino, ['slots', 'pachi', 'push'], 'slots'); store.set('casinoView', casinoView); render(true); return; }
       if (e.target.closest('[data-push-qty]')) { cyclePushQty(); render(true); return; }
       if (e.target.closest('[data-push-odds]')) { pushOddsStart(); render(true); return; }
       const pgoal = e.target.closest('[data-push-goal]');
