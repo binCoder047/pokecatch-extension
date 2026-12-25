@@ -81,5 +81,7 @@
 .pcg-tt-dn{color:rgba(126,217,87,.82)}
 .pcg-tt-lent{position:absolute;left:1px;bottom:1px;display:inline-flex;align-items:center;padding:0 4px;border-radius:4px;background:rgba(18,56,86,.88);box-shadow:inset 0 0 0 1px rgba(127,211,255,.55);color:#bfe8ff;font-size:11px;font-weight:800;line-height:1.35;white-space:nowrap}
 html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
+/* 宝石列表图标左上角显示属性（龙 / 电 / 火…） */
+.pcg-gem-type{position:absolute;left:1px;top:1px;z-index:2;display:block;padding:0 2px;border-radius:3px;background:rgba(10,12,18,.88);box-shadow:inset 0 0 0 1px var(--pcg-gem-color,rgba(255,255,255,.18));color:#fff;font:700 8px/1.35 system-ui,"Microsoft YaHei UI",sans-serif;white-space:nowrap;letter-spacing:0;pointer-events:none}
 @media(max-width:640px){#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c;overflow:visible}#cc-panel .cc-tabs button{height:44px}}
 `;

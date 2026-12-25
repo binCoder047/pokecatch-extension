@@ -1,13 +1,19 @@
 /* misaka版 v4.4：游戏「队伍/电脑」BOX 里的宝可梦图标标注（纯 DOM 标注 .pc-cell[data-uid]，不依赖由谁提供地下计算引擎，和独立蛛扩展共存时仍可用）。
    · 已有性格（口味）的宝可梦：在图标上写性格加成（如 攻+10% 特攻-10%，13px）；悬停看完整能力名；
    · 好友借出的宝可梦：图标上标「借」（悬停看向谁借的）；
-   v4.4 起不再在 BOX 图标上显示升阶需要的宝石。 */
+   v4.4 起不再在 BOX 图标上显示升阶需要的宝石；
+   · 地下宝石列表图标：左上角显示属性名（龙 / 电 / 火…）。 */
 (function () {
   'use strict';
   if (window.__PCG_PC_TAGS__) return;
   window.__PCG_PC_TAGS__ = true;
   const SHORT = { atk: '攻', def: '防', spa: '特攻', spd: '特防', spe: '速' };
   const LONG = { atk: '攻击', def: '防御', spa: '特攻', spd: '特防', spe: '速度' };
+  const GEM_TYPE_ZH = {
+    normal: '一般', fire: '火', water: '水', grass: '草', electric: '电', ice: '冰',
+    fighting: '格斗', poison: '毒', ground: '地面', flying: '飞行', psychic: '超能', bug: '虫',
+    rock: '岩石', ghost: '幽灵', dragon: '龙', dark: '恶', steel: '钢', fairy: '妖精',
+  };
   const ns = () => { try { return window.__PCG_NS__ || null; } catch (_) { return null; } };
   function findMon(G, uid) {
     if (uid == null || uid === '') return null;
@@ -74,6 +80,26 @@
       cell.classList.remove('pcg-has-tags');
     }
   }
+  function gemTypeOf(cell) {
+    const img = cell.querySelector('img');
+    const src = img ? (img.getAttribute('src') || img.src || '') : '';
+    const m = /gem-([a-z]+)/i.exec(src);
+    return m ? m[1].toLowerCase() : '';
+  }
+  function decorateGemCell(S, cell) {
+    const type = gemTypeOf(cell);
+    const name = GEM_TYPE_ZH[type] || '';
+    const old = cell.querySelector(':scope > .pcg-gem-type');
+    if (!name) { old?.remove(); return; }
+    if (old && old.dataset.type === type && old.textContent === name) return;
+    old?.remove();
+    const tag = document.createElement('span');
+    tag.className = 'pcg-gem-type';
+    tag.dataset.type = type;
+    tag.textContent = name;
+    try { const color = S?.TYPES?.[type]?.color; if (color) tag.style.setProperty('--pcg-gem-color', color); } catch (_) {}
+    cell.append(tag);
+  }
   let queued = false, running = false;
   function pass() {
     queued = false;
@@ -81,6 +107,8 @@
     if (!S || !S.Game || !S.Game.S) return;
     const cells = document.querySelectorAll('.pc-cell[data-uid]');
     for (const cell of cells) { try { decorateCell(S, S.Game, cell); } catch (_) {} }
+    const gems = document.querySelectorAll('.bag-cell.ug-gem');
+    for (const cell of gems) { try { decorateGemCell(S, cell); } catch (_) {} }
   }
   function schedule() {
     if (queued) return;
@@ -92,10 +120,10 @@
     running = true;
     try {
       const mo = new MutationObserver(schedule);
-      mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-uid'] });
+      mo.observe(document.documentElement, { childList: true, subtree: true, attributes: true, attributeFilter: ['data-uid', 'src'] });
     } catch (_) {}
-    // 性格变化不一定会重绘格子：可见时定期补一次（签名不变则不动 DOM）
-    setInterval(() => { if (!document.hidden && document.querySelector('.pc-cell[data-uid]')) pass(); }, 1000);
+    // 性格变化/宝石格复用不一定会重绘结构：可见时定期补一次（签名不变则不动 DOM）
+    setInterval(() => { if (!document.hidden && document.querySelector('.pc-cell[data-uid], .bag-cell.ug-gem')) pass(); }, 1000);
     schedule();
   }
   // 游戏模块表在启动时被 Object.freeze 捕获（pcg-ns-hook.js），拿到后开始标注
