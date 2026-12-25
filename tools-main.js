@@ -417,7 +417,7 @@
       btLegends: '传说', btElite: '精英·传说', btLeague: '精英·联盟', btGyms: '接下来要打的', btMega: '超级团体战',
       btIgnoreMining: '忽略挖矿', btIgnoreMiningTip: '开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算',
       btTabs: { raid: '活动', zone: '传说', elite: '精英', mega: '超级', league: '联盟', gym: '开荒', sweep: '扫荡', daily: '日常', sim: '模拟', loop: '循环' },
-      btCalc: '计算', btRecalc: '重新计算', btStop: '停止', btApply: '应用', btNow: '当前', btBest: '最佳',
+      btCalc: '计算', btRecalc: '重新计算', btStop: '停止', btApply: '应用', btApplyGo: '应用并挑战', btGo: '去挑战', btNow: '当前', btBest: '最佳',
       btWorking: (p) => `模拟中 ${p}%`, btWon: (w, n) => `${n} 场赢 ${w} 场`, btWonSecs: (w, n, s) => `${n} 场赢 ${w} 场，赢一场约 ${s} 秒`,
       btSecs: (s) => `约 ${s < 60 ? `${s} 秒` : s % 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s / 60} 分钟`}`, btTurns: (n) => `约 ${n} 回合`,
       btSame: '已是最佳', btApplied: '已应用', btNoWin: '一局没赢', btAll: '全部计算', btQueued: '排队中',
@@ -867,7 +867,7 @@
       btLegends: 'Legends', btElite: 'Elite legends', btLeague: 'Elite leagues', btGyms: 'Next to beat', btMega: 'Mega Raids',
       btIgnoreMining: 'Ignore mining', btIgnoreMiningTip: 'Include Pokémon currently out mining in the Underground in battle simulations',
       btTabs: { raid: 'Events', zone: 'Legends', elite: 'Elite', mega: 'Mega', league: 'Leagues', gym: 'Gyms', sweep: 'Sweep', daily: 'Daily', sim: 'Sim', loop: 'Loop' },
-      btCalc: 'Work it out', btRecalc: 'Again', btStop: 'Stop', btApply: 'Apply', btNow: 'Current', btBest: 'Best',
+      btCalc: 'Work it out', btRecalc: 'Again', btStop: 'Stop', btApply: 'Apply', btApplyGo: 'Apply & fight', btGo: 'Fight', btNow: 'Current', btBest: 'Best',
       btWorking: (p) => `Playing it out ${p}%`, btWon: (w, n) => `Won ${w} of ${n}`, btWonSecs: (w, n, s) => `Won ${w} of ${n}; a win takes about ${s} s`,
       btSecs: (s) => `~${s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`}`, btTurns: (n) => `~${n} turns`,
       btSame: 'Best', btApplied: 'Applied', btNoWin: 'No wins', btAll: 'Work out all', btQueued: 'Queued',
@@ -8745,11 +8745,93 @@
   // step, else at the one the game has it at
   const btMegaPick = {}, btElitePick = {};
   let btIgnoreMining = store.get('btIgnoreMining', false) === true;
+  let btNotice = null, btNoticeTimer = 0;
+  const btGamePending = new Map();
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || e.origin !== location.origin) return;
+    const m = e.data;
+    if (m && m.type === 'pc-ch:d' && typeof m.id === 'string' && btGamePending.has(m.id)) {
+      const cb = btGamePending.get(m.id);
+      btGamePending.delete(m.id);
+      cb(m.data);
+    }
+  });
+  function btGameReq(op, options, timeout = 8000) {
+    return new Promise((resolve) => {
+      const id = 'u-bt-' + Math.random().toString(36).slice(2) + '-' + Date.now();
+      const timer = setTimeout(() => { btGamePending.delete(id); resolve({ error: '游戏页面响应超时' }); }, timeout);
+      btGamePending.set(id, (data) => { clearTimeout(timer); resolve(data); });
+      window.postMessage({ type: 'pc-ch:r', id, op, options }, location.origin);
+    });
+  }
+  function btCanStart(f) {
+    if (!f) return false;
+    if (f.kind === 'bloc' || f.kind === 'candy') return !!f.day && !f.played;
+    if (f.kind === 'zone') return f.state === 'open';
+    if (f.kind === 'elite') return !f.shut;
+    if (f.kind === 'wb') return !!f.left;
+    return f.kind === 'roam' || f.kind === 'league';
+  }
+  function btStartBloc() {
+    const BB = NS.BlocBoss;
+    if (!BB) return { error: '当前游戏版本无法读取宝可方块首领' };
+    let why = '';
+    try { why = BB.why?.() || ''; } catch {}
+    if (why === 'played') return { done: true };
+    if (why === 'locked') return { error: '宝可方块首领尚未解锁' };
+    if (why === 'day') return { error: '今日宝可方块首领数据尚未加载，请先打开游戏活动页' };
+    if (why === 'team') return { error: '宝可方块首领队伍不符合规则，请重新计算并应用' };
+    if (!BB.today?.()) return { error: '今日宝可方块首领数据尚未加载' };
+    try { NS.Screens?.raid?.open?.('bloc'); } catch {}
+    const btn = document.querySelector('#screen-raid.active [data-bb-go]');
+    if (btn && !btn.disabled && btn.getClientRects().length) { btn.click(); return { started: true }; }
+    try {
+      const res = BB.attack?.();
+      if (!res) return { error: '未能开始宝可方块首领挑战' };
+      try { NS.App?.refresh?.(); } catch {}
+      return { started: true, res };
+    } catch (e) {
+      return { error: '开始宝可方块首领挑战失败：' + String(e?.message || e) };
+    }
+  }
+  function btStartWb() {
+    try { NS.Screens?.raid?.open?.('wb'); } catch {}
+    const btn = document.querySelector('#screen-raid.active [data-wbz-go]');
+    if (btn && !btn.disabled && btn.getClientRects().length) { btn.click(); return { started: true }; }
+    return { error: '当前无法直接攻击阿尔宙斯（可能今日次数已用完或阶段未开放）' };
+  }
+  async function btStartFight(key) {
+    if (btJob) return;
+    const f = btFights().find((x) => x.key === key);
+    if (!f || !btCanStart(f)) return;
+    let res = { error: '该类型暂不支持一键挑战' };
+    try {
+      if (f.kind === 'bloc') res = btStartBloc();
+      else if (f.kind === 'wb') res = btStartWb();
+      else if (f.kind === 'candy') res = await btGameReq('candy-auto-start', { from: 1 });
+      else if (f.kind === 'zone') res = await btGameReq('elite-start-battle', { mode: 'legend_normal', zoneId: f.id });
+      else if (f.kind === 'elite') res = await btGameReq('elite-start-battle', { mode: 'legend_elite', zoneId: f.id, foeId: f.foe, tier: f.tier });
+      else if (f.kind === 'roam') res = await btGameReq('elite-start-battle', { mode: 'roam_normal', zoneId: f.id });
+      else if (f.kind === 'league') res = await btGameReq('elite-start-battle', { mode: 'league_elite', region: f.reg, tier: f.tier });
+    } catch (e) { res = { error: e?.message || String(e) }; }
+    let text = '已触发挑战', bad = false;
+    if (res?.error) { text = '挑战未开始：' + res.error; bad = true; }
+    else if (res?.done) { text = '今日次数已用完，无法再挑战。'; bad = true; }
+    else if (res?.caught) { text = '已经捕获过，无需再挑战。'; }
+    else if (!res?.started && !res?.running && !res?.raidReady) { text = '未能开始挑战，请检查游戏内当前状态。'; bad = true; }
+    btNotice = { key, text, bad };
+    clearTimeout(btNoticeTimer);
+    if (!bad) btNoticeTimer = setTimeout(() => {
+      if (btNotice?.key === key) { btNotice = null; try { render(true); } catch {} }
+    }, 3000);
+    render(true);
+  }
   function btToggleIgnoreMining() {
     if (btJob || btAll) return;
     btIgnoreMining = !btIgnoreMining;
     store.set('btIgnoreMining', btIgnoreMining);
     btRes = {};
+    btNotice = null;
     render(true);
   }
   // The tab picked on the Battles page: a kind of fight (the game's Event page as one: Arceus, the raids, the daily
@@ -13408,7 +13490,7 @@
 #cc-panel .cc-btout{opacity:.45}
 #cc-panel .cc-btcut{opacity:.35;filter:grayscale(1)}
 #cc-panel .cc-btsep{margin-left:8px}
-#cc-panel .cc-bte{justify-self:end}
+#cc-panel .cc-bte{justify-self:end;display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap}
 #cc-panel .cc-seg button[data-busy]::after{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 #cc-panel .cc-seg+.cc-bt{margin-top:8px}
 #cc-panel .cc-btg>.cc-bte>[data-bt-which="back"]{max-width:92px;height:auto;min-height:32px;padding:4px 10px;line-height:1.2;white-space:normal}
@@ -14248,8 +14330,16 @@
       const btc = e.target.closest('[data-bt-calc]');
       if (btc) { btCompute(btc.dataset.btCalc); render(true); return; }
       if (e.target.closest('[data-bt-stop]')) { if (btJob) btJob.stop = true; render(true); return; }
+      const btg = e.target.closest('[data-bt-go]');
+      if (btg && !btg.hasAttribute('data-bt-apply')) { void btStartFight(btg.dataset.btGo); return; }
       const bta = e.target.closest('[data-bt-apply]');
-      if (bta) { btApply(bta.dataset.btApply, bta.dataset.btWhich || 'best', bta.dataset.btBans === '1'); render(true); return; }
+      if (bta) {
+        btNotice = null;
+        const ok = btApply(bta.dataset.btApply, bta.dataset.btWhich || 'best', bta.dataset.btBans === '1');
+        render(true);
+        if (ok && bta.dataset.btGo === '1') void btStartFight(bta.dataset.btApply);
+        return;
+      }
       const btw = e.target.closest('[data-tw-ban]');
       if (btw) { btTowerBan(btw.dataset.twBan); render(true); return; }
       const btu = e.target.closest('[data-bt-unban]');
@@ -17599,8 +17689,8 @@ ${manual}
       // when they deal less
       const line = (label, x, end = '') => btLineHTML(label, btScoreHTML(f, x), btTeamHTML(x.uids), end);
       const label = r.now.game ? t.btWbGame : t.btNow, base = 'was' in r ? r.was : r.now, put = r.best.uids.join() === r.now.uids.join();
-      const head = r.best.uids.join() === base.uids.join() ? line(label, r.now, put ? (r.applied ? doneHTML(t.btApplied) : quiet(t.btSame)) : '')
-        : line(label, r.now) + line(t.btBest, r.best, put ? doneHTML(t.btApplied) : `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}"${btJob ? ' disabled' : ''}>${t.btApply}</button>`);
+      const head = r.best.uids.join() === base.uids.join() ? line(label, r.now, put ? (r.applied ? btAppliedHTML(f) : quiet(t.btSame) + btGoBtn(f)) : '')
+        : line(label, r.now) + line(t.btBest, r.best, put ? btAppliedHTML(f) : btApplyHTML(f, r.best.uids));
       body = `<div class="cc-btg">${head}${r.later.map((x, i) => line(t.btWbNext(i + 2), x)).join('')}</div>`
         + (r.later.length ? `<div class="cc-btc"${r.total > r.gameTotal ? ` title="${esc(t.btWbGameTotal(num(r.gameTotal)))}"` : ''}>${esc(t.btWbTotal(r.later.length + 1, num(r.total)))}</div>` : '')
         + (r.stale || btChanged(r, [r.now, r.best]) ? `<div class="cc-btc cc-btlo">${r.stale ? t.btStale : t.btChanged}</div>` : '');
@@ -17631,7 +17721,7 @@ ${manual}
       const near = split && !put ? btNearHTML(r.best, r.now) : '';
       if (r.trained) rows += btHeadHTML(t.btLvNow);
       if (r.now) rows += line(t.btNow, r.now, split ? '' : lost ? quiet(t.btNoWin) : put ? back || (r.applied ? doneHTML(t.btApplied) : quiet(t.btSame)) : '');
-      if (split || !r.now) rows += line(t.btBest, r.best, lost ? quiet(t.btNoWin) : put ? back || doneHTML(t.btApplied) : btApplyHTML(f, r.best.uids), near);
+      if (split || !r.now) rows += line(t.btBest, r.best, lost ? quiet(t.btNoWin) : put ? back || btAppliedHTML(f) : btApplyHTML(f, r.best.uids), near);
       if (r.trained) rows += btTrainedRowHTML(f, r, split, back);
       const warn = r.stale ? t.btStale : moved ? t.btMoved : btChanged(r, [r.now, (split || !r.now) && r.best, r.trained]) ? t.btChanged : '';
       const notes = (r.when > NS.Game.now() ? `<div class="cc-btc">${t.btAtOpen}</div>` : '') + (r.sky ? btSkyNote(f, r) : '') + (warn ? `<div class="cc-btc cc-btlo">${warn}</div>` : '');
@@ -17649,14 +17739,26 @@ ${manual}
     folds = castRowHTML(f, job ? null : r) + folds;
     // A gym's leader's team, its levels on the sprites, under the level cap there, heading the rows
     if (f.kind === 'gym') rows = btLineHTML(t.btFoeTeam, `<span class="cc-btl">${esc(t.btCap(f.cap))}</span>`, `<span class="cc-ugsp">${btGymTeam(f).map(([id, lv]) => `<span class="cc-pic" title="${esc(`${rawName(id)} Lv.${lv}`)}">${spr(id, 30, 26)}<i class="cc-lvb">${lv}</i></span>`).join('')}</span>`) + rows;
-    return `<div class="cc-bt"><div class="cc-bth"><span class="cc-sp">${img ? `<img src="${esc(img)}" width="28" height="28" alt=""${imgTip ? ` title="${esc(imgTip)}"` : ''}>` : icon != null ? spr(icon, 32, 28, shiny) : ''}</span>${badge}<span class="cc-btname"><b>${name}</b><small>${sub}</small></span>${qBtn}${btn}</div>${steps}${rows ? `<div class="cc-btg">${rows}</div>` : ''}${body}${folds}</div>`;
+    const notice = btNotice?.key === f.key ? `<div class="cc-btc${btNotice.bad ? ' cc-btlo' : ''}">${esc(btNotice.text)}</div>` : '';
+    return `<div class="cc-bt"><div class="cc-bth"><span class="cc-sp">${img ? `<img src="${esc(img)}" width="28" height="28" alt=""${imgTip ? ` title="${esc(imgTip)}"` : ''}>` : icon != null ? spr(icon, 32, 28, shiny) : ''}</span>${badge}<span class="cc-btname"><b>${name}</b><small>${sub}</small></span>${qBtn}${btn}</div>${steps}${rows ? `<div class="cc-btg">${rows}</div>` : ''}${body}${notice}${folds}</div>`;
   }
   // Apply for a team (which: the best, or a gym planner's trained one; with bans, Apply bans), waiting for the fight, run
   // or raid under way and for Pokémon out on an expedition, saying why on hover
   function btApplyHTML(f, uids, which = 'best', label = T().btApply, bans = false) {
-    const t = T(), busy = btBusy(f), away = btAwayNote(uids), why = busy ? (f.kind === 'candy' ? t.btRunning : f.kind === 'raid' ? t.btRaidBusy : t.btFighting) : away;
-    return `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}"${which === 'best' ? '' : ` data-bt-which="${which}"`}${bans ? ' data-bt-bans="1"' : ''}${busy || away || btJob ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${label}</button>`;
+    const t = T(), busy = btBusy(f), away = btAwayNote(uids), why = busy ? (f.kind === 'candy' ? t.btRunning : f.kind === 'raid' ? t.btRaidBusy : t.btFighting) : away, dis = busy || away || btJob;
+    const apply = `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}"${which === 'best' ? '' : ` data-bt-which="${which}"`}${bans ? ' data-bt-bans="1"' : ''}${dis ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${label}</button>`;
+    if (which !== 'best' || bans || !btCanStart(f)) return apply;
+    const go = `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}" data-bt-go="1"${dis ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${t.btApplyGo}</button>`;
+    return apply + go;
   }
+  // Apply is done: a button that goes straight into the fight, where the game lets it be started from here
+  function btGoBtn(f) {
+    const t = T();
+    if (!btCanStart(f)) return '';
+    const busy = btBusy(f), dis = busy || btJob, why = busy ? (f.kind === 'candy' ? t.btRunning : f.kind === 'raid' ? t.btRaidBusy : t.btFighting) : '';
+    return `<button type="button" class="cc-radd" data-bt-go="${esc(f.key)}"${dis ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${t.btGo}</button>`;
+  }
+  function btAppliedHTML(f) { return doneHTML(T().btApplied) + btGoBtn(f); }
   // The moves the best team sets aside (btBanTry), as a row of the card under its own heading: its chance with them, on
   // the runs its own row shows it without, with each Pokémon cutting moves and the moves it keeps, then Apply bans (the
   // team put in too) or, once they are set, Put back. Without, or with the fight not worked out (r null), a row of the

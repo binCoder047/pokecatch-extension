@@ -226,8 +226,8 @@
       // when they deal less
       const line = (label, x, end = '') => btLineHTML(label, btScoreHTML(f, x), btTeamHTML(x.uids), end);
       const label = r.now.game ? t.btWbGame : t.btNow, base = 'was' in r ? r.was : r.now, put = r.best.uids.join() === r.now.uids.join();
-      const head = r.best.uids.join() === base.uids.join() ? line(label, r.now, put ? (r.applied ? doneHTML(t.btApplied) : quiet(t.btSame)) : '')
-        : line(label, r.now) + line(t.btBest, r.best, put ? doneHTML(t.btApplied) : `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}"${btJob ? ' disabled' : ''}>${t.btApply}</button>`);
+      const head = r.best.uids.join() === base.uids.join() ? line(label, r.now, put ? (r.applied ? btAppliedHTML(f) : quiet(t.btSame) + btGoBtn(f)) : '')
+        : line(label, r.now) + line(t.btBest, r.best, put ? btAppliedHTML(f) : btApplyHTML(f, r.best.uids));
       body = `<div class="cc-btg">${head}${r.later.map((x, i) => line(t.btWbNext(i + 2), x)).join('')}</div>`
         + (r.later.length ? `<div class="cc-btc"${r.total > r.gameTotal ? ` title="${esc(t.btWbGameTotal(num(r.gameTotal)))}"` : ''}>${esc(t.btWbTotal(r.later.length + 1, num(r.total)))}</div>` : '')
         + (r.stale || btChanged(r, [r.now, r.best]) ? `<div class="cc-btc cc-btlo">${r.stale ? t.btStale : t.btChanged}</div>` : '');
@@ -258,7 +258,7 @@
       const near = split && !put ? btNearHTML(r.best, r.now) : '';
       if (r.trained) rows += btHeadHTML(t.btLvNow);
       if (r.now) rows += line(t.btNow, r.now, split ? '' : lost ? quiet(t.btNoWin) : put ? back || (r.applied ? doneHTML(t.btApplied) : quiet(t.btSame)) : '');
-      if (split || !r.now) rows += line(t.btBest, r.best, lost ? quiet(t.btNoWin) : put ? back || doneHTML(t.btApplied) : btApplyHTML(f, r.best.uids), near);
+      if (split || !r.now) rows += line(t.btBest, r.best, lost ? quiet(t.btNoWin) : put ? back || btAppliedHTML(f) : btApplyHTML(f, r.best.uids), near);
       if (r.trained) rows += btTrainedRowHTML(f, r, split, back);
       const warn = r.stale ? t.btStale : moved ? t.btMoved : btChanged(r, [r.now, (split || !r.now) && r.best, r.trained]) ? t.btChanged : '';
       const notes = (r.when > NS.Game.now() ? `<div class="cc-btc">${t.btAtOpen}</div>` : '') + (r.sky ? btSkyNote(f, r) : '') + (warn ? `<div class="cc-btc cc-btlo">${warn}</div>` : '');
@@ -276,14 +276,26 @@
     folds = castRowHTML(f, job ? null : r) + folds;
     // A gym's leader's team, its levels on the sprites, under the level cap there, heading the rows
     if (f.kind === 'gym') rows = btLineHTML(t.btFoeTeam, `<span class="cc-btl">${esc(t.btCap(f.cap))}</span>`, `<span class="cc-ugsp">${btGymTeam(f).map(([id, lv]) => `<span class="cc-pic" title="${esc(`${rawName(id)} Lv.${lv}`)}">${spr(id, 30, 26)}<i class="cc-lvb">${lv}</i></span>`).join('')}</span>`) + rows;
-    return `<div class="cc-bt"><div class="cc-bth"><span class="cc-sp">${img ? `<img src="${esc(img)}" width="28" height="28" alt=""${imgTip ? ` title="${esc(imgTip)}"` : ''}>` : icon != null ? spr(icon, 32, 28, shiny) : ''}</span>${badge}<span class="cc-btname"><b>${name}</b><small>${sub}</small></span>${qBtn}${btn}</div>${steps}${rows ? `<div class="cc-btg">${rows}</div>` : ''}${body}${folds}</div>`;
+    const notice = btNotice?.key === f.key ? `<div class="cc-btc${btNotice.bad ? ' cc-btlo' : ''}">${esc(btNotice.text)}</div>` : '';
+    return `<div class="cc-bt"><div class="cc-bth"><span class="cc-sp">${img ? `<img src="${esc(img)}" width="28" height="28" alt=""${imgTip ? ` title="${esc(imgTip)}"` : ''}>` : icon != null ? spr(icon, 32, 28, shiny) : ''}</span>${badge}<span class="cc-btname"><b>${name}</b><small>${sub}</small></span>${qBtn}${btn}</div>${steps}${rows ? `<div class="cc-btg">${rows}</div>` : ''}${body}${notice}${folds}</div>`;
   }
   // Apply for a team (which: the best, or a gym planner's trained one; with bans, Apply bans), waiting for the fight, run
   // or raid under way and for Pokémon out on an expedition, saying why on hover
   function btApplyHTML(f, uids, which = 'best', label = T().btApply, bans = false) {
-    const t = T(), busy = btBusy(f), away = btAwayNote(uids), why = busy ? (f.kind === 'candy' ? t.btRunning : f.kind === 'raid' ? t.btRaidBusy : t.btFighting) : away;
-    return `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}"${which === 'best' ? '' : ` data-bt-which="${which}"`}${bans ? ' data-bt-bans="1"' : ''}${busy || away || btJob ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${label}</button>`;
+    const t = T(), busy = btBusy(f), away = btAwayNote(uids), why = busy ? (f.kind === 'candy' ? t.btRunning : f.kind === 'raid' ? t.btRaidBusy : t.btFighting) : away, dis = busy || away || btJob;
+    const apply = `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}"${which === 'best' ? '' : ` data-bt-which="${which}"`}${bans ? ' data-bt-bans="1"' : ''}${dis ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${label}</button>`;
+    if (which !== 'best' || bans || !btCanStart(f)) return apply;
+    const go = `<button type="button" class="cc-radd" data-bt-apply="${esc(f.key)}" data-bt-go="1"${dis ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${t.btApplyGo}</button>`;
+    return apply + go;
   }
+  // Apply is done: a button that goes straight into the fight, where the game lets it be started from here
+  function btGoBtn(f) {
+    const t = T();
+    if (!btCanStart(f)) return '';
+    const busy = btBusy(f), dis = busy || btJob, why = busy ? (f.kind === 'candy' ? t.btRunning : f.kind === 'raid' ? t.btRaidBusy : t.btFighting) : '';
+    return `<button type="button" class="cc-radd" data-bt-go="${esc(f.key)}"${dis ? ' disabled' : ''}${why ? ` title="${esc(why)}"` : ''}>${t.btGo}</button>`;
+  }
+  function btAppliedHTML(f) { return doneHTML(T().btApplied) + btGoBtn(f); }
   // The moves the best team sets aside (btBanTry), as a row of the card under its own heading: its chance with them, on
   // the runs its own row shows it without, with each Pokémon cutting moves and the moves it keeps, then Apply bans (the
   // team put in too) or, once they are set, Put back. Without, or with the fight not worked out (r null), a row of the

@@ -517,7 +517,7 @@
 #cc-panel .cc-btout{opacity:.45}
 #cc-panel .cc-btcut{opacity:.35;filter:grayscale(1)}
 #cc-panel .cc-btsep{margin-left:8px}
-#cc-panel .cc-bte{justify-self:end}
+#cc-panel .cc-bte{justify-self:end;display:inline-flex;align-items:center;justify-content:flex-end;gap:4px;flex-wrap:wrap}
 #cc-panel .cc-seg button[data-busy]::after{content:"";width:6px;height:6px;border-radius:50%;background:currentColor}
 #cc-panel .cc-seg+.cc-bt{margin-top:8px}
 #cc-panel .cc-btg>.cc-bte>[data-bt-which="back"]{max-width:92px;height:auto;min-height:32px;padding:4px 10px;line-height:1.2;white-space:normal}

@@ -549,8 +549,16 @@
       const btc = e.target.closest('[data-bt-calc]');
       if (btc) { btCompute(btc.dataset.btCalc); render(true); return; }
       if (e.target.closest('[data-bt-stop]')) { if (btJob) btJob.stop = true; render(true); return; }
+      const btg = e.target.closest('[data-bt-go]');
+      if (btg && !btg.hasAttribute('data-bt-apply')) { void btStartFight(btg.dataset.btGo); return; }
       const bta = e.target.closest('[data-bt-apply]');
-      if (bta) { btApply(bta.dataset.btApply, bta.dataset.btWhich || 'best', bta.dataset.btBans === '1'); render(true); return; }
+      if (bta) {
+        btNotice = null;
+        const ok = btApply(bta.dataset.btApply, bta.dataset.btWhich || 'best', bta.dataset.btBans === '1');
+        render(true);
+        if (ok && bta.dataset.btGo === '1') void btStartFight(bta.dataset.btApply);
+        return;
+      }
       const btw = e.target.closest('[data-tw-ban]');
       if (btw) { btTowerBan(btw.dataset.twBan); render(true); return; }
       const btu = e.target.closest('[data-bt-unban]');

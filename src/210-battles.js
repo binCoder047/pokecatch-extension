@@ -47,11 +47,93 @@
   // step, else at the one the game has it at
   const btMegaPick = {}, btElitePick = {};
   let btIgnoreMining = store.get('btIgnoreMining', false) === true;
+  let btNotice = null, btNoticeTimer = 0;
+  const btGamePending = new Map();
+  window.addEventListener('message', (e) => {
+    if (e.source !== window || e.origin !== location.origin) return;
+    const m = e.data;
+    if (m && m.type === 'pc-ch:d' && typeof m.id === 'string' && btGamePending.has(m.id)) {
+      const cb = btGamePending.get(m.id);
+      btGamePending.delete(m.id);
+      cb(m.data);
+    }
+  });
+  function btGameReq(op, options, timeout = 8000) {
+    return new Promise((resolve) => {
+      const id = 'u-bt-' + Math.random().toString(36).slice(2) + '-' + Date.now();
+      const timer = setTimeout(() => { btGamePending.delete(id); resolve({ error: '游戏页面响应超时' }); }, timeout);
+      btGamePending.set(id, (data) => { clearTimeout(timer); resolve(data); });
+      window.postMessage({ type: 'pc-ch:r', id, op, options }, location.origin);
+    });
+  }
+  function btCanStart(f) {
+    if (!f) return false;
+    if (f.kind === 'bloc' || f.kind === 'candy') return !!f.day && !f.played;
+    if (f.kind === 'zone') return f.state === 'open';
+    if (f.kind === 'elite') return !f.shut;
+    if (f.kind === 'wb') return !!f.left;
+    return f.kind === 'roam' || f.kind === 'league';
+  }
+  function btStartBloc() {
+    const BB = NS.BlocBoss;
+    if (!BB) return { error: '当前游戏版本无法读取宝可方块首领' };
+    let why = '';
+    try { why = BB.why?.() || ''; } catch {}
+    if (why === 'played') return { done: true };
+    if (why === 'locked') return { error: '宝可方块首领尚未解锁' };
+    if (why === 'day') return { error: '今日宝可方块首领数据尚未加载，请先打开游戏活动页' };
+    if (why === 'team') return { error: '宝可方块首领队伍不符合规则，请重新计算并应用' };
+    if (!BB.today?.()) return { error: '今日宝可方块首领数据尚未加载' };
+    try { NS.Screens?.raid?.open?.('bloc'); } catch {}
+    const btn = document.querySelector('#screen-raid.active [data-bb-go]');
+    if (btn && !btn.disabled && btn.getClientRects().length) { btn.click(); return { started: true }; }
+    try {
+      const res = BB.attack?.();
+      if (!res) return { error: '未能开始宝可方块首领挑战' };
+      try { NS.App?.refresh?.(); } catch {}
+      return { started: true, res };
+    } catch (e) {
+      return { error: '开始宝可方块首领挑战失败：' + String(e?.message || e) };
+    }
+  }
+  function btStartWb() {
+    try { NS.Screens?.raid?.open?.('wb'); } catch {}
+    const btn = document.querySelector('#screen-raid.active [data-wbz-go]');
+    if (btn && !btn.disabled && btn.getClientRects().length) { btn.click(); return { started: true }; }
+    return { error: '当前无法直接攻击阿尔宙斯（可能今日次数已用完或阶段未开放）' };
+  }
+  async function btStartFight(key) {
+    if (btJob) return;
+    const f = btFights().find((x) => x.key === key);
+    if (!f || !btCanStart(f)) return;
+    let res = { error: '该类型暂不支持一键挑战' };
+    try {
+      if (f.kind === 'bloc') res = btStartBloc();
+      else if (f.kind === 'wb') res = btStartWb();
+      else if (f.kind === 'candy') res = await btGameReq('candy-auto-start', { from: 1 });
+      else if (f.kind === 'zone') res = await btGameReq('elite-start-battle', { mode: 'legend_normal', zoneId: f.id });
+      else if (f.kind === 'elite') res = await btGameReq('elite-start-battle', { mode: 'legend_elite', zoneId: f.id, foeId: f.foe, tier: f.tier });
+      else if (f.kind === 'roam') res = await btGameReq('elite-start-battle', { mode: 'roam_normal', zoneId: f.id });
+      else if (f.kind === 'league') res = await btGameReq('elite-start-battle', { mode: 'league_elite', region: f.reg, tier: f.tier });
+    } catch (e) { res = { error: e?.message || String(e) }; }
+    let text = '已触发挑战', bad = false;
+    if (res?.error) { text = '挑战未开始：' + res.error; bad = true; }
+    else if (res?.done) { text = '今日次数已用完，无法再挑战。'; bad = true; }
+    else if (res?.caught) { text = '已经捕获过，无需再挑战。'; }
+    else if (!res?.started && !res?.running && !res?.raidReady) { text = '未能开始挑战，请检查游戏内当前状态。'; bad = true; }
+    btNotice = { key, text, bad };
+    clearTimeout(btNoticeTimer);
+    if (!bad) btNoticeTimer = setTimeout(() => {
+      if (btNotice?.key === key) { btNotice = null; try { render(true); } catch {} }
+    }, 3000);
+    render(true);
+  }
   function btToggleIgnoreMining() {
     if (btJob || btAll) return;
     btIgnoreMining = !btIgnoreMining;
     store.set('btIgnoreMining', btIgnoreMining);
     btRes = {};
+    btNotice = null;
     render(true);
   }
   // The tab picked on the Battles page: a kind of fight (the game's Event page as one: Arceus, the raids, the daily
