@@ -179,8 +179,25 @@
     // 自有更新器：显示当前扩展版本，有新版本时顶部出现胶囊，点它打开 updater.html
     checkUpdate();
     const curV = pcgCurrentVersion(), nv = newVersion();
-    els.upd.hidden = !nv;
-    if (nv) { els.upd.textContent = t.updChip(nv); els.upd.title = t.updTip(nv, curV); }
+    els.upd.hidden = false;
+    els.upd.disabled = updateAsking;
+    if (nv) {
+      els.upd.className = 'cc-updchip';
+      els.upd.textContent = t.updChip(nv);
+      els.upd.title = t.updTip(nv, curV);
+    } else if (updateAsking) {
+      els.upd.className = 'cc-updchip cc-updwait';
+      els.upd.textContent = t.updAsking;
+      els.upd.title = t.updNow;
+    } else if (updateFailed || update?.status === 'error') {
+      els.upd.className = 'cc-updchip cc-updfail';
+      els.upd.textContent = t.updChipFail;
+      els.upd.title = t.updRecheck;
+    } else {
+      els.upd.className = 'cc-updchip cc-updok';
+      els.upd.textContent = t.updLatest;
+      els.upd.title = t.updRecheck;
+    }
     els.ver.textContent = nv ? `${curV} → ${nv}` : `${curV}${update?.ver && !updateFailed ? ` · ${t.updLatest}` : ''}`;
     els.updNow.textContent = updateAsking ? t.updAsking : t.updNow;
     els.updNow.disabled = updateAsking;

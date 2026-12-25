@@ -120,7 +120,7 @@
       modeFault: '出错停住了，设置里可复制诊断信息', tabFault: '这一页出错了，其他页照常。设置里可复制诊断信息',
       offNext: (n, what) => `队列 ${num(n)}${what ? ` · ${what}` : ''}`, nextHit: (n, s, d) => `第 ${num(s)} 步 ${n} · 还剩 ${num(d)} 步`, shinyWatch: '等待下一只异色',
       setReport: '反馈', reportCopy: (n) => (n ? `复制诊断信息（${n} 处出错）` : '复制诊断信息'), reportCopied: '已复制：版本、开关和出错位置，不含存档。贴到反馈里即可', reportFail: '浏览器不让复制，请换个浏览器试试',
-      setVer: '版本', setAuthor: '原作者', setStar: '去 GitHub 点个 Star', updLatest: '已是最新', updNotes: '更新内容', updNow: '检查更新', updAsking: '检查中…',
+      setVer: '版本', setAuthor: '原作者', setStar: '去 GitHub 点个 Star', updLatest: '已是最新版', updNotes: '更新内容', updNow: '检查更新', updAsking: '检查更新中…', updChipFail: '检查更新失败', updRecheck: '点击重新检查更新',
       setUpdater: '自有更新器', updOpen: '打开更新页', setKeepTab: '标签页保活', setKeepAwake: '系统唤醒', setResume: '刷新接续', setStopAll: '全部任务',
       setSideBtn: '侧边按钮图片', sideBtnUpload: '上传图片', sideBtnReset: '恢复默认', sideBtnUploaded: '已更新侧边按钮图片', sideBtnResetDone: '已恢复默认侧边按钮图片', sideBtnFail: '图片读取或保存失败，请重试', sideBtnScale: '侧边按钮大小', sideBtnName: '侧边按钮名字', sideBtnNamePh: '留空不显示',
       keepOn: '已开启', keepOff: '已关闭', stopAllBtn: '全任务中止', stopAllDone: '已发送全任务中止', keepSaveFail: '设置失败，请重试',
@@ -571,7 +571,7 @@
       modeFault: 'Stopped by an error; copy the details in Settings', tabFault: 'This page ran into an error; the others still work. Copy the details in Settings',
       offNext: (n, what) => `Queue ${num(n)}${what ? ` · ${what}` : ''}`, nextHit: (n, s, d) => `${n} at step ${num(s)} · ${num(d)} to go`, shinyWatch: 'Waiting for the next shiny',
       setReport: 'Report', reportCopy: (n) => (n ? `Copy details (${n} error${n === 1 ? '' : 's'})` : 'Copy details'), reportCopied: 'Copied: version, switches and errors, nothing of your save. Paste it into your report', reportFail: 'The browser would not copy it; try another browser',
-      setVer: 'Version', setAuthor: 'Original author', setStar: 'Star it on GitHub', updLatest: 'Up to date', updNotes: "What's new", updNow: 'Check now', updAsking: 'Checking…',
+      setVer: 'Version', setAuthor: 'Original author', setStar: 'Star it on GitHub', updLatest: 'Up to date', updNotes: "What's new", updNow: 'Check now', updAsking: 'Checking for updates…', updChipFail: 'Update check failed', updRecheck: 'Click to check again',
       setUpdater: 'Own updater', updOpen: 'Open updater', setKeepTab: 'Tab keep-alive', setKeepAwake: 'Keep system awake', setResume: 'Resume after refresh', setStopAll: 'All tasks',
       setSideBtn: 'Side button image', sideBtnUpload: 'Upload', sideBtnReset: 'Default', sideBtnUploaded: 'Side button image updated', sideBtnResetDone: 'Default side button image restored', sideBtnFail: 'Could not read or save the image; try again', sideBtnScale: 'Side button size', sideBtnName: 'Side button name', sideBtnNamePh: 'Leave empty to hide',
       keepOn: 'On', keepOff: 'Off', stopAllBtn: 'Stop all tasks', stopAllDone: 'Stop signal sent to all tasks', keepSaveFail: 'Could not save; try again',
@@ -13053,6 +13053,13 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 #cc-panel .cc-gap{flex:1}
 #cc-panel .cc-updchip{display:inline-flex;align-items:center;gap:5px;flex:none;height:24px;padding:0 9px 0 8px;border:1px solid rgba(246,196,69,.45);border-radius:999px;background:rgba(246,196,69,.12);color:var(--acc);font-size:11.5px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer}
 #cc-panel .cc-updchip::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--acc);box-shadow:0 0 6px rgba(246,196,69,.8)}
+#cc-panel .cc-updchip:disabled{opacity:.78;cursor:default}
+#cc-panel .cc-updchip.cc-updok{border-color:rgba(126,217,87,.42);background:rgba(126,217,87,.1);color:var(--good)}
+#cc-panel .cc-updchip.cc-updok::before{background:var(--good);box-shadow:0 0 6px rgba(126,217,87,.75)}
+#cc-panel .cc-updchip.cc-updwait{border-color:rgba(246,196,69,.32);background:rgba(246,196,69,.08);color:var(--soft)}
+#cc-panel .cc-updchip.cc-updwait::before{background:var(--acc);box-shadow:none}
+#cc-panel .cc-updchip.cc-updfail{border-color:rgba(255,123,123,.45);background:rgba(255,123,123,.1);color:var(--bad)}
+#cc-panel .cc-updchip.cc-updfail::before{background:var(--bad);box-shadow:0 0 6px rgba(255,123,123,.7)}
 #cc-panel .cc-iconbtn{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--dim);cursor:pointer}
 #cc-panel .cc-iconbtn:hover,#cc-panel .cc-iconbtn.cc-on{color:var(--text);background:var(--card2)}
 #cc-panel .cc-iconbtn .cc-ico{width:18px;height:18px}
@@ -13882,7 +13889,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     if (!latest || !update?.configured || update?.status === 'unconfigured') return null;
     return pcgVersionNewer(latest, pcgCurrentVersion()) ? latest : null;
   };
-  function checkUpdate(now = false) {
+  function checkUpdate(now = false, quiet = false) {
     if (updateAsking) return;
     if (!now && updateCheckedAt && Date.now() - updateCheckedAt < UPDATE_EVERY) return;
     updateAsking = true;
@@ -13893,13 +13900,13 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       const state = res?.ok ? res.value?.state : null;
       updateFailed = !res?.ok || !res?.value?.ok || !state || state.status === 'error';
       if (state) update = { ...state, ver: state.latest || '', at: Date.now(), ok: !updateFailed };
-      if (now || newVersion()) tellUpdate(now);
+      if (!quiet && (now || newVersion())) tellUpdate(now);
       render();
     }).catch(() => {
       updateAsking = false;
       updateCheckedAt = Date.now();
       updateFailed = true;
-      if (now) tellUpdate(true);
+      if (now && !quiet) tellUpdate(true);
       render();
     });
   }
@@ -14099,10 +14106,13 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     panel.addEventListener('pointerdown', toFront);
     // Closed from the keyboard (byKey) it leaves the focus on its button; closed with the pointer, on the page, so the next
     // key is the game's. On a phone that button lies where a message's Undo is, which goes with the panel
+    let updateOpenAt = 0;
     const setOpen = (on, byKey = false) => {
       if (!on && matchMedia(PHONE).matches && toastEl?.classList.contains('cc-undo')) hideToast();
       if (byKey) btn.focus({ preventScroll: true });
-      panel.classList.toggle('cc-open', on); store.set('open', on); if (on) toFront(); render(true); keepOnScreen();
+      panel.classList.toggle('cc-open', on); store.set('open', on); if (on) toFront();
+      if (on && Date.now() - updateOpenAt > 15000) { updateOpenAt = Date.now(); checkUpdate(true, true); }
+      render(true); keepOnScreen();
     };
     // The button drags too: a press that moves 5px or more moves it instead of opening the panel
     let btnMoved = false;
@@ -14209,7 +14219,11 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     panel.querySelectorAll('[data-l]').forEach((b) => (b.onclick = () => {
       lang = b.dataset.l; store.set('lang', lang); render(true);
     }));
-    els.upd.onclick = () => pcgOpenUpdater();
+    els.upd.onclick = () => {
+      if (updateAsking) return;
+      if (newVersion()) pcgOpenUpdater();
+      else checkUpdate(true);
+    };
     els.updNow.onclick = () => { checkUpdate(true); render(); };
     panel.querySelectorAll('[data-updopen]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); closePop(); pcgOpenUpdater(); }; });
     panel.querySelectorAll('[data-keep]').forEach((b) => {
@@ -18474,8 +18488,25 @@ ${manual}
     // 自有更新器：显示当前扩展版本，有新版本时顶部出现胶囊，点它打开 updater.html
     checkUpdate();
     const curV = pcgCurrentVersion(), nv = newVersion();
-    els.upd.hidden = !nv;
-    if (nv) { els.upd.textContent = t.updChip(nv); els.upd.title = t.updTip(nv, curV); }
+    els.upd.hidden = false;
+    els.upd.disabled = updateAsking;
+    if (nv) {
+      els.upd.className = 'cc-updchip';
+      els.upd.textContent = t.updChip(nv);
+      els.upd.title = t.updTip(nv, curV);
+    } else if (updateAsking) {
+      els.upd.className = 'cc-updchip cc-updwait';
+      els.upd.textContent = t.updAsking;
+      els.upd.title = t.updNow;
+    } else if (updateFailed || update?.status === 'error') {
+      els.upd.className = 'cc-updchip cc-updfail';
+      els.upd.textContent = t.updChipFail;
+      els.upd.title = t.updRecheck;
+    } else {
+      els.upd.className = 'cc-updchip cc-updok';
+      els.upd.textContent = t.updLatest;
+      els.upd.title = t.updRecheck;
+    }
     els.ver.textContent = nv ? `${curV} → ${nv}` : `${curV}${update?.ver && !updateFailed ? ` · ${t.updLatest}` : ''}`;
     els.updNow.textContent = updateAsking ? t.updAsking : t.updNow;
     els.updNow.disabled = updateAsking;

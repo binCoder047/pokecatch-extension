@@ -42,6 +42,13 @@
 #cc-panel .cc-gap{flex:1}
 #cc-panel .cc-updchip{display:inline-flex;align-items:center;gap:5px;flex:none;height:24px;padding:0 9px 0 8px;border:1px solid rgba(246,196,69,.45);border-radius:999px;background:rgba(246,196,69,.12);color:var(--acc);font-size:11.5px;font-weight:600;line-height:1;white-space:nowrap;cursor:pointer}
 #cc-panel .cc-updchip::before{content:"";width:6px;height:6px;border-radius:50%;background:var(--acc);box-shadow:0 0 6px rgba(246,196,69,.8)}
+#cc-panel .cc-updchip:disabled{opacity:.78;cursor:default}
+#cc-panel .cc-updchip.cc-updok{border-color:rgba(126,217,87,.42);background:rgba(126,217,87,.1);color:var(--good)}
+#cc-panel .cc-updchip.cc-updok::before{background:var(--good);box-shadow:0 0 6px rgba(126,217,87,.75)}
+#cc-panel .cc-updchip.cc-updwait{border-color:rgba(246,196,69,.32);background:rgba(246,196,69,.08);color:var(--soft)}
+#cc-panel .cc-updchip.cc-updwait::before{background:var(--acc);box-shadow:none}
+#cc-panel .cc-updchip.cc-updfail{border-color:rgba(255,123,123,.45);background:rgba(255,123,123,.1);color:var(--bad)}
+#cc-panel .cc-updchip.cc-updfail::before{background:var(--bad);box-shadow:0 0 6px rgba(255,123,123,.7)}
 #cc-panel .cc-iconbtn{display:grid;place-items:center;flex:none;width:32px;height:32px;padding:0;border:0;border-radius:8px;background:none;color:var(--dim);cursor:pointer}
 #cc-panel .cc-iconbtn:hover,#cc-panel .cc-iconbtn.cc-on{color:var(--text);background:var(--card2)}
 #cc-panel .cc-iconbtn .cc-ico{width:18px;height:18px}

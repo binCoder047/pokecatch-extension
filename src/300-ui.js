@@ -59,7 +59,7 @@
     if (!latest || !update?.configured || update?.status === 'unconfigured') return null;
     return pcgVersionNewer(latest, pcgCurrentVersion()) ? latest : null;
   };
-  function checkUpdate(now = false) {
+  function checkUpdate(now = false, quiet = false) {
     if (updateAsking) return;
     if (!now && updateCheckedAt && Date.now() - updateCheckedAt < UPDATE_EVERY) return;
     updateAsking = true;
@@ -70,13 +70,13 @@
       const state = res?.ok ? res.value?.state : null;
       updateFailed = !res?.ok || !res?.value?.ok || !state || state.status === 'error';
       if (state) update = { ...state, ver: state.latest || '', at: Date.now(), ok: !updateFailed };
-      if (now || newVersion()) tellUpdate(now);
+      if (!quiet && (now || newVersion())) tellUpdate(now);
       render();
     }).catch(() => {
       updateAsking = false;
       updateCheckedAt = Date.now();
       updateFailed = true;
-      if (now) tellUpdate(true);
+      if (now && !quiet) tellUpdate(true);
       render();
     });
   }
@@ -276,10 +276,13 @@
     panel.addEventListener('pointerdown', toFront);
     // Closed from the keyboard (byKey) it leaves the focus on its button; closed with the pointer, on the page, so the next
     // key is the game's. On a phone that button lies where a message's Undo is, which goes with the panel
+    let updateOpenAt = 0;
     const setOpen = (on, byKey = false) => {
       if (!on && matchMedia(PHONE).matches && toastEl?.classList.contains('cc-undo')) hideToast();
       if (byKey) btn.focus({ preventScroll: true });
-      panel.classList.toggle('cc-open', on); store.set('open', on); if (on) toFront(); render(true); keepOnScreen();
+      panel.classList.toggle('cc-open', on); store.set('open', on); if (on) toFront();
+      if (on && Date.now() - updateOpenAt > 15000) { updateOpenAt = Date.now(); checkUpdate(true, true); }
+      render(true); keepOnScreen();
     };
     // The button drags too: a press that moves 5px or more moves it instead of opening the panel
     let btnMoved = false;
@@ -386,7 +389,11 @@
     panel.querySelectorAll('[data-l]').forEach((b) => (b.onclick = () => {
       lang = b.dataset.l; store.set('lang', lang); render(true);
     }));
-    els.upd.onclick = () => pcgOpenUpdater();
+    els.upd.onclick = () => {
+      if (updateAsking) return;
+      if (newVersion()) pcgOpenUpdater();
+      else checkUpdate(true);
+    };
     els.updNow.onclick = () => { checkUpdate(true); render(); };
     panel.querySelectorAll('[data-updopen]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); closePop(); pcgOpenUpdater(); }; });
     panel.querySelectorAll('[data-keep]').forEach((b) => {
