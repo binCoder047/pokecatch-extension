@@ -26,7 +26,7 @@
     if (opts.sub) q.set('sub', opts.sub);
     const src = base + 'panel.html?' + q.toString();
     const style = `height:${opts.height || '520px'}`;
-    return `<div class="pcg-embed${(opts.group || opts.fill) ? ' pcg-embed-tab' : ''}" style="${esc(style)}"><iframe src="${esc(src)}" title="${esc(opts.title || 'Misaka 模块')}" allow="clipboard-write"></iframe></div>`;
+    return `<div class="pcg-embed${(opts.group || opts.fill) ? ' pcg-embed-tab' : ''}" style="${esc(style)}"><iframe src="${esc(src)}" title="${esc(opts.title || 'Pokémon 模块')}" allow="clipboard-write"></iframe></div>`;
   }
   function pcgMegaItems() {
     try {

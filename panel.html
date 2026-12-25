@@ -1,6 +1,6 @@
 <!doctype html>
 <html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Misaka</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="egg-overlay.css"><link rel="stylesheet" href="pcg-embed.css"></head>
+<head><meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1"><title>Pokémon</title><link rel="stylesheet" href="panel.css"><link rel="stylesheet" href="egg-overlay.css"><link rel="stylesheet" href="pcg-embed.css"></head>
 <body>
 <div class="raid-strip" role="status"><strong>今日团闪：</strong><span id="today-raid-shinies">等待游戏载入</span></div>
 <div id="build-warning" hidden><span id="build-note" role="status">当前游戏版本未适配，可能出错</span><button id="verify-build" type="button">适配</button></div>
@@ -24,7 +24,7 @@
   <div class="module-pane">
 <section id="mega-module" class="module-content" hidden aria-labelledby="mega-title">
 <header class="module-header mega-header">
-  <div class="title"><div class="title-row"><h1 id="mega-title">Misaka · Mega石自动刷</h1></div><p id="summary" role="status">正在读取游戏页…</p></div>
+  <div class="title"><div class="title-row"><h1 id="mega-title">Pokémon</h1></div><p id="summary" role="status">正在读取游戏页…</p></div>
   <section class="task"><div><strong id="task" role="status">待机</strong><small id="task-step"></small><small id="task-note"></small></div><button id="stop" hidden>停止刷取</button></section>
 </header>
 <details id="mega-queue-fold" class="mega-fold" open>
@@ -742,7 +742,7 @@
     </details>
     <details class="casino-block">
       <summary>更新源设置</summary>
-      <p class="update-meta">只从你自己的仓库拉取更新，不会覆盖成 Misaka/蛛官方版。填 GitHub 仓库（如 <code>yourname/pokecatch-extension</code>）或完整的 <code>update.json</code> 地址；留空即使用 <code>update-config.js</code> 里的默认值。</p>
+      <p class="update-meta">只从你自己的仓库拉取更新，不会覆盖成上游官方版。填 GitHub 仓库（如 <code>yourname/pokecatch-extension</code>）或完整的 <code>update.json</code> 地址；留空即使用 <code>update-config.js</code> 里的默认值。</p>
       <input id="update-source-input" type="text" placeholder="owner/repo 或 https://.../update.json" autocomplete="off" spellcheck="false">
       <div class="update-actions">
         <button id="update-source-save" type="button">保存并检查</button>
@@ -755,7 +755,7 @@
       <ul>
         <li><strong>一键覆盖安装：</strong>首次在更新页选择一次插件根目录并授权，之后点击一键即可下载并覆盖新版本文件。</li>
         <li><strong>自动重载：</strong>覆盖完成后会重载扩展并刷新已打开的游戏页面。</li>
-        <li><strong>自有更新源：</strong>上游 Misaka/蛛/游戏更新仍由你提供地址后重新合并，这个更新器只分发我们自己仓库发布的版本。</li>
+        <li><strong>自有更新源：</strong>上游 Pokémon/蛛/游戏更新仍由你提供地址后重新合并，这个更新器只分发我们自己仓库发布的版本。</li>
       </ul>
     </section>
   </div>

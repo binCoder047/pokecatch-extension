@@ -2,7 +2,7 @@
   const ordinal = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
   const TEXT = {
     zh: {
-      title: 'Misaka', tabChapter: '本章', tabHunt: '追捕', tabDex: '图鉴', tabShiny: '路闪', tabSlots: '游戏城', tabMine: '地下', tabBattle: '对战', tabCultivate: '培育', tabOptimize: '优化',
+      title: 'Pokémon', tabChapter: '本章', tabHunt: '追捕', tabDex: '图鉴', tabShiny: '路闪', tabSlots: '游戏城', tabMine: '地下', tabBattle: '对战', tabCultivate: '培育', tabOptimize: '优化',
       aHelp: '说明', aClose: '关闭', aSheet: '上下拖动移动，点按切换全高', aRemove: '移除', undo: '撤销',
       indoor: '室内', other: '其他时段或天气', uncaught: '未收录', unknown: '无法推算',
       last: (s, n) => `最后目标在第 ${s} 步，还剩 ${n} 步`, lastHere: '本步即最后目标',
@@ -21,7 +21,7 @@
       renewSoon: (b) => `即将再吃一颗${b}续上`, keepStart: (b) => `即将吃${b}`, renewNone: (b) => `背包里没有${b}了`, renewNoBag: (b) => `该吃${b}了，需在冒险页面`, renewFailed: (b) => `吃${b}失败，这次不再尝试`,
       riskTitle: '游戏规则风险', riskText: '游戏 v0.6.0 起，替你玩或提前读取抽取结果都算作弊，本工具两样都有。确认作弊会清空存档；再犯，或清空的存档又回来，永久封号。首次确认后，已开启的自动操作才会运行。', riskOk: '我知道了', setRisk: '游戏规则', riskShow: '风险说明',
       updChip: (v) => `新版本 ${v}`, updGo: '更新', updTip: (v, cur) => `点击安装 ${v}（当前 ${cur}）`,
-      updToast: (v) => `Misaka 有新版本 ${v}，点面板顶部的「新版本 ${v}」更新`, updUpToDate: (v) => `已是最新版本 ${v}`, updFail: '检查更新失败，请稍后再试',
+      updToast: (v) => `Pokémon 有新版本 ${v}，点面板顶部的「新版本 ${v}」更新`, updUpToDate: (v) => `已是最新版本 ${v}`, updFail: '检查更新失败，请稍后再试',
       willReplay: (s) => `本轮会在第 ${s} 步之后重玩`, itemNext: (s, d) => `下个道具点在第 ${num(s)} 步 · 还剩 ${num(d)} 步`, replayIn: (d) => `还剩 ${num(d)} 步重玩`,
       special: '活动、联盟、塔和传说区域里不计算', specialWait: '在活动、联盟、塔或传说区里，出来后继续',
       loading: '等待游戏加载…', noHook: '未能连接游戏，请刷新页面', paused: '连续几轮路线里都没有目标，已暂停自动重玩',
@@ -449,7 +449,7 @@
       },
     },
     en: {
-      title: 'Misaka', tabChapter: 'Chapter', tabHunt: 'Hunt', tabDex: 'Dex', tabShiny: 'Route Shinies', tabSlots: 'Casino', tabMine: 'Mining', tabBattle: 'Battles', tabCultivate: 'Train', tabOptimize: 'Optimize',
+      title: 'Pokémon', tabChapter: 'Chapter', tabHunt: 'Hunt', tabDex: 'Dex', tabShiny: 'Route Shinies', tabSlots: 'Casino', tabMine: 'Mining', tabBattle: 'Battles', tabCultivate: 'Train', tabOptimize: 'Optimize',
       aHelp: 'Help', aClose: 'Close', aSheet: 'Drag to move it up or down; tap for full height', aRemove: 'Remove', undo: 'Undo',
       indoor: 'Indoors', other: 'Needs another time or weather', uncaught: 'Not caught', unknown: 'Unavailable',
       last: (s, n) => `Last target at step ${s}, ${n} to go`, lastHere: 'This is the last target step',
