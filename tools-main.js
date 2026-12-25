@@ -12994,7 +12994,7 @@
 .pc-cell.pcg-has-tags{position:relative}
 /* v4.5：性格加减移到图标左下角，不再居中遮挡；借出角标仍留在左下角最底部 */
 .pcg-box-tags{position:absolute;inset:0;pointer-events:none;z-index:4;line-height:1.1;font-family:system-ui,"Microsoft YaHei UI",sans-serif}
-.pcg-tt-taste{position:absolute;left:2px;bottom:38%;display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:calc(100% - 4px);pointer-events:none}
+.pcg-tt-taste{position:absolute;left:3px;bottom:max(22px,24%);display:flex;flex-direction:column;align-items:flex-start;gap:1px;max-width:calc(100% - 6px);pointer-events:none}
 .pcg-tt-up,.pcg-tt-dn{display:block;padding:0 3px;border-radius:3px;background:rgba(10,12,18,.84);font:700 10px/1.2 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:10px!important;line-height:1.2!important;white-space:nowrap;letter-spacing:0}
 .pcg-tt-up{color:rgba(255,123,123,.82)}
 .pcg-tt-dn{color:rgba(126,217,87,.82)}
