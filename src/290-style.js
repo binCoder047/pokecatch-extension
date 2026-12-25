@@ -685,6 +685,7 @@
 .cc-castauto-head b{margin-right:auto}
 .cc-castauto-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:var(--fs-caption,14px);color:var(--muted,#9aa3bb)}
 .cc-castauto-row label{display:inline-flex;align-items:center;gap:4px}
+.cc-castauto-row input[type="checkbox"]{width:14px;height:14px;margin:0;accent-color:var(--acc,#f6c445);cursor:pointer}
 .cc-castauto-row .cc-num{width:64px}
 .cc-castauto-state{flex:1 1 180px;min-width:160px;color:var(--text,#fff)}
 .cc-castauto-note{margin:0;font-size:var(--fs-micro,13px);line-height:1.45;color:var(--muted,#9aa3bb)}

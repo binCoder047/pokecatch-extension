@@ -370,6 +370,7 @@
       min.value = raidMin; tick(true);
     });
     body.addEventListener('change', (e) => {
+      if (e.target.matches?.('[data-cast-cap]')) { setCastAutoCfg({ capOn: e.target.checked }); render(true); return; }
       if (e.target.matches?.('[data-cast-cut]')) { setCastAutoCfg({ cutMin: e.target.value }); render(true); return; }
       if (e.target.matches?.('[data-cast-rolls]')) { setCastAutoCfg({ rolls: e.target.value }); render(true); }
     });

@@ -45,6 +45,7 @@
     const cut = Number(src.cutMin), rolls = Number(src.rolls);
     return {
       on: src.on === true,
+      capOn: src.capOn !== false,
       cutMin: Number.isFinite(cut) ? Math.max(1, Math.min(480, Math.round(cut))) : 10,
       rolls: Number.isFinite(rolls) ? Math.max(0, Math.min(1000, Math.round(rolls))) : 100,
     };
@@ -54,6 +55,7 @@
     const cut = Number(next.cutMin), rolls = Number(next.rolls);
     const clean = {
       on: next.on === true,
+      capOn: next.capOn !== false,
       cutMin: Number.isFinite(cut) ? Math.max(1, Math.min(480, Math.round(cut))) : 10,
       rolls: Number.isFinite(rolls) ? Math.max(0, Math.min(1000, Math.round(rolls))) : 100,
     };
@@ -153,7 +155,10 @@
     if (!run) return t.castAutoIdle;
     if (run.phase === 'away') return t.castAutoAway(run.roll || 0, cfg.rolls);
     if (run.phase === 'waiting') return t.castAutoWaiting(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
-    if (run.phase === 'rerolling') return t.castAutoRerolling(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
+    if (run.phase === 'rerolling') {
+      const text = t.castAutoRerolling(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
+      return run.why ? `${text} · ${run.why}` : text;
+    }
     if (run.phase === 'entering') return t.castAutoEntering;
     if (run.phase === 'caught') return run.returned ? t.castAutoCaughtLoop(run.name || '') : t.castAutoCaught(run.name || '');
     if (run.phase === 'failed') return t.castAutoFailed(run.reason || '');
@@ -175,7 +180,9 @@
     return `<div class="cc-castauto-panel"><div class="cc-castauto-head"><b>${esc(t.castAutoTitle)}</b>` +
       `<button type="button" class="cc-radd" data-cast-auto-toggle>${esc(cfg.on ? t.castAutoOffBtn : t.castAutoOnBtn)}</button>` +
       `${active ? `<button type="button" class="cc-radd" data-cast-auto-stop>${esc(t.castAutoStop)}</button>` : ''}</div>` +
-      `<div class="cc-castauto-row"><label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
+      `<div class="cc-castauto-row"><label title="${esc(t.castAutoCapTip)}"><input type="checkbox" data-cast-cap${cfg.capOn ? ' checked' : ''}><span>${esc(t.castAutoCap)}</span></label>` +
+      `<label>${esc(t.castAutoCut)}<input class="cc-num" type="number" min="1" max="480" step="1" data-cast-cut value="${cfg.cutMin}"><span>${esc(t.castAutoMin)}</span></label>` +
+      `<label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
       `<span class="cc-castauto-state">${esc(status)}</span></div>` +
       `${castAutoHistoryHTML()}` +
       `<p class="cc-castauto-note">${esc(t.castAutoNote)}</p>${rule}</div>`;
@@ -253,6 +260,10 @@
     if (!go) return;
     const t = T();
     if (run.phase === 'waiting') {
+      if (cfg.capOn && Number(run.left) > cfg.cutMin * 60000 && (run.roll || 0) < cfg.rolls) {
+        castAutoReroll(run, t.castAutoCutWhy(cfg.cutMin));
+        return;
+      }
       if (Date.now() + 50 < (run.dueAt || 0)) return;
       const btn = castAutoGoButton();
       if (!btn) return;
@@ -289,8 +300,12 @@
     const deadlineLeft = Number.isFinite(cast.until) ? cast.until - now : Infinity;
     const rerollOrFail = (why) => { if (canReroll) castAutoReroll(run, why); else castAutoFail(why); };
     if (o.end === 'caught' && at < cast.until) {
-      // 只要算得出捕获时间，就等到该时间再点「继续」，不因等待超过上限而提前点继续重抽
-      setCastAutoRun({ ...run, phase: 'waiting', dueAt: Date.now() + Math.max(0, left), limit: cfg.rolls, at, left, updatedAt: Date.now() });
+      // 开启「限时换种子」且预测等待超过上限：自动进入再刷新换种子；找到上限内的种子（或重抽次数用完）后再等待
+      if (cfg.capOn && left > cfg.cutMin * 60000 && canReroll) {
+        castAutoReroll(run, t.castAutoCutWhy(cfg.cutMin));
+        return;
+      }
+      setCastAutoRun({ ...run, phase: 'waiting', dueAt: Date.now() + Math.max(0, left), limit: cfg.rolls, at, left, why: '', updatedAt: Date.now() });
       return;
     }
     if (cast.late) { castAutoFail(t.castAutoLate); return; }
@@ -298,7 +313,7 @@
     if (o.end === 'roam' || o.end === 'tie') { castAutoFail(castWhy(o, cast.kind) || t.castAutoRoam); return; }
     if (o.end === 'caught' && at >= cast.until) {
       if (deadlineLeft <= 15000) { castAutoFail(t.castAutoShut); return; }
-      rerollOrFail(t.castAutoCutWhy(cfg.cutMin));
+      rerollOrFail(t.castAutoNoCatch);
       return;
     }
     if (deadlineLeft <= 15000) { castAutoFail(t.castAutoShut); return; }
