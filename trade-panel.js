@@ -7,6 +7,7 @@
   const MODE_KEY = 'spiderTradeHeatMode';
   const VIEW_KEY = 'spiderTradeHeatView';
   const SCOPE_KEY = 'spiderTradeHeatScope';
+  const EXCLUDE_KEY = 'spiderTradeHeatExcludeOwned';
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -24,6 +25,7 @@
     const scopeDex = byId('trade-scope-dex');
     const viewSure = byId('trade-view-sure');
     const viewHeat = byId('trade-view-heat');
+    const excludeOwnedBtn = byId('trade-exclude-owned');
     const refreshBtn = byId('trade-refresh');
     const marketEl = byId('trade-market');
     const summaryEl = byId('trade-summary');
@@ -33,6 +35,7 @@
     let mode = 'normal';
     let scope = 'box';
     let view = 'sure';
+    let excludeOwned = false;
     let data = null;
     let loading = false;
     let seq = 0;
@@ -44,6 +47,7 @@
       if (savedScope === 'box' || savedScope === 'dex') scope = savedScope;
       const savedView = localStorage.getItem(VIEW_KEY);
       if (savedView === 'sure' || savedView === 'heat') view = savedView;
+      excludeOwned = localStorage.getItem(EXCLUDE_KEY) === '1';
     } catch {}
 
     function syncButtons() {
@@ -53,6 +57,7 @@
       scopeDex.setAttribute('aria-pressed', String(scope === 'dex'));
       viewSure.setAttribute('aria-pressed', String(view === 'sure'));
       viewHeat.setAttribute('aria-pressed', String(view === 'heat'));
+      excludeOwnedBtn.setAttribute('aria-pressed', String(excludeOwned));
       refreshBtn.disabled = loading;
     }
 
@@ -140,9 +145,9 @@
       const sureCount = tiers.reduce((n, t) => n + (Array.isArray(t.rows) ? t.rows.filter(r => r.best?.sure).length : 0), 0);
       const total = Number(data.usableTotal) || allCount;
       const sure = Number(data.sureTotal) || sureCount;
-      summaryEl.textContent = isDex
+      summaryEl.textContent = (isDex
         ? `全图鉴可交换 ${total} 种 · 必成 ${sure} 种`
-        : `当前可交出 ${total} 只 · 必成 ${sure} 只`;
+        : `当前可交出 ${total} 只 · 必成 ${sure} 只`) + (excludeOwned ? ' · 已排除已收集目标' : '');
 
       listEl.replaceChildren();
       let shown = 0;
@@ -165,7 +170,7 @@
         }
         listEl.append(section);
       }
-      if (view === 'sure' && !shown) setStatus('当前没有 100% 必成的方案：可以先切到「热度排行」查看接近必成的精灵，或检查 Box 是否有可交出的精灵。');
+      if (view === 'sure' && !shown) setStatus('当前没有 100% 必成的方案：可以切到「热度排行」，或关闭「排除已收集」后再看。');
       else setStatus('');
     }
 
@@ -174,12 +179,13 @@
       const mySeq = ++seq;
       const myMode = mode;
       const myScope = scope;
+      const myExclude = excludeOwned;
       loading = true;
       syncButtons();
       setStatus('正在读取交换数据…');
       try {
-        const res = await send('mega-trade-scan', { mode: myMode, scope: myScope });
-        if (mySeq !== seq || myMode !== mode || myScope !== scope) return;
+        const res = await send('mega-trade-scan', { mode: myMode, scope: myScope, excludeOwned: myExclude });
+        if (mySeq !== seq || myMode !== mode || myScope !== scope || myExclude !== excludeOwned) return;
         if (res?.error) {
           data = null;
           setStatus(res.error || '读取交换数据失败。');
@@ -237,6 +243,13 @@
       if (scope === 'dex') return;
       scope = 'dex';
       try { localStorage.setItem(SCOPE_KEY, scope); } catch {}
+      data = null;
+      render();
+      void refresh();
+    };
+    excludeOwnedBtn.onclick = () => {
+      excludeOwned = !excludeOwned;
+      try { localStorage.setItem(EXCLUDE_KEY, excludeOwned ? '1' : '0'); } catch {}
       data = null;
       render();
       void refresh();

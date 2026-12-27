@@ -4038,6 +4038,7 @@
     }
     const mode=options?.mode==='shiny'?'shiny':'normal';
     const scope=options?.scope==='dex'?'dex':'box';
+    const excludeOwned=options?.excludeOwned===true;
     const now=Date.now();
     const tierLabels=['常见','少见','稀有'];
     const tierOf=(id)=>{ try{ const t=Number(G.tierIndex?.(id)); return t>=0&&t<=2?t:-1; }catch{ return -1; } };
@@ -4118,7 +4119,7 @@
       if(tier<0)continue;
       targets[tier].push({
         id,name:speciesName(id,p),
-        owned:scope==='box'?(mode==='shiny'?(typeof G.shinyGot==='function'?!!G.shinyGot(id):false):!!S.dex?.[id]):false,
+        owned:mode==='shiny'?(typeof G.shinyGot==='function'?!!G.shinyGot(id):false):!!S.dex?.[id],
       });
     }
     const jitter=Number.isFinite(+C?.JITTER)?+C.JITTER:.2;
@@ -4186,6 +4187,7 @@
         let best=null,sureCount=0;
         for(const target of tlist){
           if(target.id===give.id)continue;
+          if(excludeOwned&&target.owned)continue;
           let heat=0,d=null,sure=false;
           try{
             if(mode==='shiny'){
@@ -4224,7 +4226,7 @@
       const speed=typeof W.speed==='function'?W.speed(now):null;
       market={level:Number.isInteger(level)?level:-1,mood:Number.isFinite(+mood)?+mood:null,speed:Number.isFinite(+speed)?+speed:null};
     }catch{}
-    return {ok:true,mode,scope,standard:scope==='dex',now,market,usableTotal,sureTotal,tiers:outTiers};
+    return {ok:true,mode,scope,standard:scope==='dex',excludeOwned,now,market,usableTotal,sureTotal,tiers:outTiers};
   }
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
