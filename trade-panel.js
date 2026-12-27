@@ -69,7 +69,7 @@
     function heatEl(level) {
       const n = Math.max(0, Math.min(3, Number(level) || 0));
       const box = el('span', 'trade-dem d' + n);
-      box.title = HEAT_LABELS[n];
+      box.title = '这笔交换的需求：' + HEAT_LABELS[n] + '（越高越容易被接受）';
       for (let i = 0; i < 3; i++) box.append(el('i'));
       return box;
     }
@@ -103,9 +103,9 @@
       if (best.sure) title.append(el('span', 'trade-badge', '必成'));
       main.append(title);
       const sub = el('div', 'trade-sub');
-      const parts = ['换 ' + (best.name || ('#' + best.id)), HEAT_LABELS[Number(best.heat) || 0] || ''];
-      if ((Number(row.sureCount) || 0) > 1) parts.push('可必成 ' + row.sureCount + ' 种');
-      if (!row.standard && best.owned) parts.push('目标已有');
+      const parts = ['用这只换 ' + (best.name || ('#' + best.id)), HEAT_LABELS[Number(best.heat) || 0] || ''];
+      if ((Number(row.sureCount) || 0) > 1) parts.push(row.sureCount + ' 种目标可必成');
+      if (best.owned) parts.push('目标已收集');
       sub.textContent = parts.filter(Boolean).join(' · ');
       main.append(sub);
       item.append(main);
@@ -133,12 +133,12 @@
         if (Number.isFinite(m.mood)) moodBits.push('适合异色 ×' + m.mood);
         if (Number.isFinite(m.speed)) moodBits.push('训练家速度 ×' + m.speed);
         const level = Number.isInteger(m.level) && m.level >= 0 ? (MOOD_LABELS[m.level] || '未知') : '未知';
-        marketEl.textContent = (isDex ? '全图鉴（标准个体）：当前市场 ' : '当前市场：') + level +
+        marketEl.textContent = (isDex ? '全图鉴（标准个体）：每行是你交出的精灵 → 想换的目标 · 当前市场 ' : '每行＝你交出的精灵 → 想换的目标 · 当前市场：') + level +
           (moodBits.length ? ' · ' + moodBits.join(' · ') : '') + ' · 需求高 = 100% 必成';
       } else if (isDex) {
-        marketEl.textContent = '全图鉴（标准个体）：按当前需求与延迟计算，不受 Box 影响；必成 = 到期前一定被接受';
+        marketEl.textContent = '全图鉴（标准个体）：每行是你交出的精灵 → 想换的目标；不受 Box 影响，必成 = 到期前一定被接受';
       } else {
-        marketEl.textContent = '普通交换：必成 = 在到期前一定会被接受，百分比为按当前延迟计算的成功率';
+        marketEl.textContent = '每行＝你交出的精灵 → 想换的目标；必成 = 到期前一定会被接受，百分比为按当前延迟计算的成功率';
       }
       const tiers = Array.isArray(data.tiers) ? data.tiers : [];
       const allCount = tiers.reduce((n, t) => n + (Array.isArray(t.rows) ? t.rows.length : 0), 0);
@@ -147,7 +147,7 @@
       const sure = Number(data.sureTotal) || sureCount;
       summaryEl.textContent = (isDex
         ? `全图鉴可交换 ${total} 种 · 必成 ${sure} 种`
-        : `当前可交出 ${total} 只 · 必成 ${sure} 只`) + (excludeOwned ? ' · 已排除已收集目标' : '');
+        : `当前可交出 ${total} 种 · 必成 ${sure} 种`) + (excludeOwned ? ' · 已排除已收集目标' : '');
 
       listEl.replaceChildren();
       let shown = 0;
@@ -158,7 +158,7 @@
         const section = el('section', 'trade-tier');
         const head = el('div', 'trade-tier-head');
         head.append(el('strong', '', tier.label || ''));
-        head.append(el('span', '', `必成 ${sureInTier} 只` + (view === 'heat' ? ` · 共 ${allRows.length} 只` : '')));
+        head.append(el('span', '', `必成 ${sureInTier} 种` + (view === 'heat' ? ` · 共 ${allRows.length} 种` : '')));
         section.append(head);
         if (!rows.length) {
           section.append(el('p', 'trade-empty', view === 'sure' ? '该稀有度暂无 100% 必成的发起方案' : '该稀有度暂无可计算的发起方案'));
@@ -184,7 +184,7 @@
       syncButtons();
       setStatus('正在读取交换数据…');
       try {
-        const res = await send('mega-trade-scan', { mode: myMode, scope: myScope, excludeOwned: myExclude });
+        const res = await send('mega-trade-scan', { options: { mode: myMode, scope: myScope, excludeOwned: myExclude } });
         if (mySeq !== seq || myMode !== mode || myScope !== scope || myExclude !== excludeOwned) return;
         if (res?.error) {
           data = null;
