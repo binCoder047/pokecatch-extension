@@ -39,6 +39,7 @@
     let data = null;
     let loading = false;
     let seq = 0;
+    const openTiers = new Set();
 
     try {
       const savedMode = localStorage.getItem(MODE_KEY);
@@ -155,11 +156,17 @@
         const allRows = Array.isArray(tier.rows) ? tier.rows : [];
         const sureInTier = allRows.filter(r => r.best?.sure).length;
         const rows = sortRows(view === 'sure' ? allRows.filter(r => r.best?.sure) : allRows);
-        const section = el('section', 'trade-tier');
-        const head = el('div', 'trade-tier-head');
+        const tierKey = tier.tier ?? tier.label;
+        const section = el('details', 'trade-tier');
+        const head = el('summary', 'trade-tier-head');
         head.append(el('strong', '', tier.label || ''));
         head.append(el('span', '', `必成 ${sureInTier} 种` + (view === 'heat' ? ` · 共 ${allRows.length} 种` : '')));
         section.append(head);
+        section.addEventListener('toggle', () => {
+          if (section.open) openTiers.add(tierKey);
+          else openTiers.delete(tierKey);
+        });
+        section.open = openTiers.has(tierKey);
         if (!rows.length) {
           section.append(el('p', 'trade-empty', view === 'sure' ? '该稀有度暂无 100% 必成的发起方案' : '该稀有度暂无可计算的发起方案'));
         } else {
