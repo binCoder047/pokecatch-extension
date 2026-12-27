@@ -4043,6 +4043,7 @@
     const excludeFav=filterSrc.excludeFav===true;
     const excludeTeam=filterSrc.excludeTeam===true;
     const excludeRanked=filterSrc.excludeRanked===true;
+    const firstStageOnly=filterSrc.firstStageOnly===true;
     const excludeCommon=filterSrc.excludeCommon===true;
     const excludeUncommon=filterSrc.excludeUncommon===true;
     const now=Date.now(),HOUR=36e5,MIN=6e4;
@@ -4085,6 +4086,33 @@
       return true;
     };
     const speciesName=(id,row)=>G.DEX?.[id]?.name||row?.name||('#'+id);
+    const baseDexId=(raw)=>{
+      const n=Number(raw);
+      if(!Number.isFinite(n)||n<=0)return 0;
+      if(n>=70000)return Math.floor((n-70000)/10);
+      if(n>=10000)return Math.floor(n/100);
+      return n;
+    };
+    const evolvedSpecies=new Set();
+    try{
+      for(const [from,list] of Object.entries(NS.EVOLUTIONS||{})){
+        for(const edge of list||[]){
+          const to=baseDexId(edge?.to),fromBase=baseDexId(from);
+          if(to&&to!==fromBase)evolvedSpecies.add(to);
+        }
+      }
+    }catch{}
+    if(!evolvedSpecies.size){
+      try{
+        for(const list of Object.values(NS.PCC_DATA?.under?.evolutionTargets||{})){
+          for(const raw of list||[]){
+            const to=baseDexId(raw);
+            if(to)evolvedSpecies.add(to);
+          }
+        }
+      }catch{}
+    }
+    const isFirstStage=(id)=>!evolvedSpecies.has(baseDexId(id));
     const teamUids=new Set(Array.isArray(S.team)?S.team:[]);
     const favSpecies=new Set(),teamSpecies=new Set();
     for(const m of S.mons||[]){
@@ -4287,10 +4315,11 @@
       if((tier===0&&excludeCommon)||(tier===1&&excludeUncommon))continue;
       const tlist=targetPools[tier],plans=plansByTier[tier],rows=[];
       const offerCount=originSpecies[tier].size;
-      const missingCount=tlist.filter(t=>!t.owned).length;
+      const missingCount=tlist.filter(t=>!t.owned&&(!excludeFav||!favSpecies.has(t.id))&&(!firstStageOnly||isFirstStage(t.id))).length;
       for(const target of tlist){
         if(excludeOwned&&target.owned)continue;
         if(excludeFav&&favSpecies.has(target.id))continue;
+        if(firstStageOnly&&!isFirstStage(target.id))continue;
         let best=null;
         for(const plan of plans){
           if(plan.finalId===target.id)continue;
@@ -4368,7 +4397,7 @@
     }catch{}
     return {
       ok:true,mode,scope,standard:scope==='dex',
-      filters:{excludeOwned,excludeFav,excludeTeam,excludeRanked,excludeCommon,excludeUncommon},
+      filters:{excludeOwned,excludeFav,excludeTeam,excludeRanked,firstStageOnly,excludeCommon,excludeUncommon},
       now,market,offerCount:offerTotal,missingCount:missingTotal,tiers:outTiers,
     };
   }

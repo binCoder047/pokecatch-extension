@@ -11,6 +11,7 @@
   const FILTER_KEY = 'spiderTradeHeatFilters';
   const FILTERS = [
     { key: 'excludeOwned', id: 'trade-exclude-owned', label: '已收集' },
+    { key: 'firstStageOnly', id: 'trade-first-stage', label: '初始形态' },
     { key: 'excludeFav', id: 'trade-exclude-fav', label: '收藏' },
     { key: 'excludeTeam', id: 'trade-exclude-team', label: '队伍' },
     { key: 'excludeRanked', id: 'trade-exclude-ranked', label: '已升阶' },
@@ -19,6 +20,7 @@
   ];
   const DEFAULT_FILTERS = {
     excludeOwned: true,
+    firstStageOnly: false,
     excludeFav: false,
     excludeTeam: false,
     excludeRanked: true,
