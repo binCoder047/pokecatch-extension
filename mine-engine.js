@@ -4042,10 +4042,12 @@
     const excludeOwned=filterSrc.excludeOwned===true;
     const excludeFav=filterSrc.excludeFav===true;
     const excludeTeam=filterSrc.excludeTeam===true;
+    const excludeRanked=filterSrc.excludeRanked===true;
     const excludeCommon=filterSrc.excludeCommon===true;
     const excludeUncommon=filterSrc.excludeUncommon===true;
-    const now=Date.now();
+    const now=Date.now(),HOUR=36e5,MIN=6e4;
     const tierLabels=['常见','少见','稀有'];
+    const maxLevel=Number(NS?.CONFIG?.MAX_LEVEL)||100;
     const tierOf=(id)=>{ try{ const t=Number(G.tierIndex?.(id)); return t>=0&&t<=2?t:-1; }catch{ return -1; } };
     const openRegs=new Set();
     try{
@@ -4094,7 +4096,7 @@
     try{
       for(const m of S.pension?.mons||[]){
         const id=+m?.mon?.id;
-        if(Number.isInteger(id)&&m.mon.fav)favSpecies.add(id);
+        if(Number.isInteger(id)&&id>0&&m.mon.fav)favSpecies.add(id);
       }
     }catch{}
     const extraFavs=options?.favoriteSpecies??filterSrc.favoriteSpecies;
@@ -4102,7 +4104,67 @@
       const id=+raw;
       if(Number.isInteger(id)&&id>0)favSpecies.add(id);
     }
-    const gives=[[],[],[]];
+    const itemCount=(item)=>{
+      try{ return typeof G.itemCount==='function'?Number(G.itemCount(item))||0:0; }catch{ return 0; }
+    };
+    const evolutionPlans=(mon)=>{
+      const plans=[],visited=new Set(),startId=+mon.id,startLevel=Number(mon.level)||1;
+      const visit=(id,level,path,used)=>{
+        const key=id+'|'+path.join('>')+'|'+level;
+        if(visited.has(key))return;
+        visited.add(key);
+        const names=path.map(x=>speciesName(x,G.DEX?.[x]));
+        let usedTotal=0;for(const n of used.values())usedTotal+=n;
+        plans.push({
+          finalId:id,finalName:names[names.length-1],level,
+          pathIds:path.slice(),pathNames:names,route:names.join('→'),
+          steps:path.length-1,itemsUsed:usedTotal,
+          originId:startId,originName:speciesName(startId,G.DEX?.[startId]),originLevel:startLevel,
+          iv:ivAvg(mon),standard:false,
+          offerMon:{...mon,id,level},
+        });
+        let branches=[];
+        try{
+          const clone={...mon,id,level};
+          const cap=scope==='dex'?maxLevel:Math.max(level,Number(G.capFor?.(clone))||maxLevel);
+          const raised={...clone,level:Math.max(level,cap)};
+          if(typeof G.levelEvolutions==='function')branches.push(...(G.levelEvolutions(raised)||[]));
+          if(typeof G.itemEvolutions==='function')branches.push(...(G.itemEvolutions(clone)||[]));
+          if(typeof G.flipEvolution==='function'){const flip=G.flipEvolution(raised);if(flip)branches.push(flip);}
+        }catch{}
+        for(const edge of branches){
+          if(!edge)continue;
+          const to=Number(edge.to);
+          if(!to||!G.DEX?.[to]||path.includes(to))continue;
+          if((NS.FORMS?.baseOf?.(to)??to)===666)continue;
+          if((NS.FORMS?.LIST||[]).some(f=>f?.female&&(f.base===to||f.id===to)))continue;
+          const item=edge.item||null;
+          if(item&&itemCount(item)<= (used.get(item)||0))continue;
+          if(!legalSpecies(to,G.DEX?.[to]))continue;
+          const nextUsed=new Map(used);
+          if(item)nextUsed.set(item,(nextUsed.get(item)||0)+1);
+          visit(to,Math.max(level,Number(edge.level)||0),[...path,to],nextUsed);
+        }
+      };
+      visit(startId,startLevel,[startId],new Map());
+      return plans;
+    };
+    const originSpecies=[new Set(),new Set(),new Set()];
+    const planMaps=[new Map(),new Map(),new Map()];
+    const planBetter=(a,b)=>{
+      if(!b)return true;
+      if(a.iv!==b.iv)return a.iv>b.iv;
+      if(a.steps!==b.steps)return a.steps<b.steps;
+      if(a.itemsUsed!==b.itemsUsed)return a.itemsUsed<b.itemsUsed;
+      return (a.originId||0)<(b.originId||0);
+    };
+    const addPlan=(plan)=>{
+      if(excludeFav&&favSpecies.has(plan.finalId))return;
+      const pTier=tierOf(plan.finalId);
+      if(pTier<0)return;
+      const map=planMaps[pTier],prev=map.get(plan.finalId);
+      if(planBetter(plan,prev))map.set(plan.finalId,plan);
+    };
     if(scope==='dex'){
       const normalIvs={hp:15.5,atk:15.5,def:15.5,spa:15.5,spd:15.5,spe:15.5};
       const seen=new Set();
@@ -4110,45 +4172,53 @@
         const id=Number(p?.id);
         if(!Number.isInteger(id)||id<=0||id>=1e4||seen.has(id))continue;
         seen.add(id);
-        if((excludeFav&&favSpecies.has(id))||(excludeTeam&&teamSpecies.has(id)))continue;
         if(!legalSpecies(id,p))continue;
         const tier=tierOf(id);
         if(tier<0)continue;
+        if((excludeFav&&favSpecies.has(id))||(excludeTeam&&teamSpecies.has(id)))continue;
+        originSpecies[tier].add(id);
         const mon={uid:'dex-'+id,id,level:50,shiny:mode==='shiny',ivs:{...normalIvs}};
-        gives[tier].push({mon,id,iv:15.5,name:speciesName(id,p)});
+        let plans=[];
+        try{ plans=evolutionPlans(mon); }catch{ plans=[{finalId:id,finalName:speciesName(id,p),level:50,route:speciesName(id,p),pathIds:[id],pathNames:[speciesName(id,p)],steps:0,itemsUsed:0,originId:id,originName:speciesName(id,p),originLevel:50,iv:15.5,standard:true,offerMon:mon}]; }
+        for(const plan of plans){
+          plan.standard=true;
+          addPlan(plan);
+        }
       }
     }else{
-      const seenUid=new Set();
+      const originBest=new Map();
       for(const mon of S.mons||[]){
-        if(!mon||mon.id==null||seenUid.has(mon.uid))continue;
-        seenUid.add(mon.uid);
+        if(!mon||mon.id==null)continue;
         if(!!mon.shiny!==(mode==='shiny'))continue;
+        const tier=tierOf(mon.id);
+        if(tier<0)continue;
         if(excludeTeam&&teamUids.has(mon.uid))continue;
         if(excludeFav&&(mon.fav||favSpecies.has(+mon.id)))continue;
-        const tier=tierOf(mon.id);
-        if(tier<0||blocked(mon))continue;
+        if(excludeRanked&&Number(mon.rank)>0)continue;
+        if(blocked(mon))continue;
         if(!legalSpecies(mon.id,G.DEX?.[mon.id]))continue;
-        const item={mon,id:+mon.id,iv:ivAvg(mon),name:speciesName(mon.id,G.DEX?.[mon.id])};
-        const list=gives[tier];
-        const at=list.findIndex(x=>x.id===item.id);
-        if(at<0)list.push(item);
-        else if(item.iv>list[at].iv||(item.iv===list[at].iv&&(+mon.level||0)>(+list[at].mon.level||0)))list[at]=item;
+        const iv=ivAvg(mon),key=tier+':'+mon.id,prev=originBest.get(key);
+        if(!prev||iv>prev.iv||(iv===prev.iv&&(Number(mon.level)||0)>(Number(prev.mon.level)||0)))originBest.set(key,{mon,tier,iv});
+      }
+      for(const item of originBest.values()){
+        originSpecies[item.tier].add(+item.mon.id);
+        let plans=[];
+        try{ plans=evolutionPlans(item.mon); }catch{}
+        for(const plan of plans)addPlan(plan);
       }
     }
-    const targets=[[],[],[]];
-    const seenTarget=new Set();
+    const plansByTier=planMaps.map(map=>[...map.values()]);
+    const targetPools=[[],[],[]];
+    const ownedTarget=(id)=>mode==='shiny'?(typeof G.shinyGot==='function'?!!G.shinyGot(id):false):!!S.dex?.[id];
+    const seenTargets=new Set();
     for(const p of NS.POKEDEX||[]){
       const id=Number(p?.id);
-      if(!Number.isInteger(id)||id<=0||id>=1e4||seenTarget.has(id))continue;
-      seenTarget.add(id);
-      if(excludeFav&&favSpecies.has(id))continue;
+      if(!Number.isInteger(id)||id<=0||id>=1e4||seenTargets.has(id))continue;
+      seenTargets.add(id);
       if(!legalSpecies(id,p))continue;
       const tier=tierOf(id);
       if(tier<0)continue;
-      targets[tier].push({
-        id,name:speciesName(id,p),
-        owned:mode==='shiny'?(typeof G.shinyGot==='function'?!!G.shinyGot(id):false):!!S.dex?.[id],
-      });
+      targetPools[tier].push({id,name:speciesName(id,p),owned:ownedTarget(id)});
     }
     const jitter=Number.isFinite(+C?.JITTER)?+C.JITTER:.2;
     const maxDelay=Number.isFinite(+C?.MAX)?+C.MAX:60;
@@ -4158,23 +4228,25 @@
       const threshold=maxDelay/d,lo=1-jitter,hi=1+jitter;
       return Math.max(0,Math.min(1,(threshold-lo)/(hi-lo)));
     };
-    const takeChance=(n,d)=>{
+    const takeChance=(n,d,at)=>{
       if(!C||!W||typeof W.speed!=='function')return 0;
-      const M=6e4,H=36e5,tx=(C.SHINY_TICK?.[n]||0)*M;
+      const tx=(C.SHINY_TICK?.[n]||0)*MIN;
       if(!tx)return 0;
       if(C.SHINY_SURE?.[n])return 1;
       const tp=(Array.isArray(C.SHINY_TICK_P)?C.SHINY_TICK_P[n]:C.SHINY_TICK_P)||0;
       const tf=C.SHINY_TICK_FIRST?.[n]??tp,tr=C.SHINY_TICK_DECAY||0;
-      const end=now+(C.SHINY_LIFE-5)*M;
-      const top=C.SHINY_TARGET?.[n]?now+C.SHINY_TARGET[n]*M:Infinity;
+      const end=at+(C.SHINY_LIFE-5)*MIN;
+      const top=C.SHINY_TARGET?.[n]?at+C.SHINY_TARGET[n]*MIN:Infinity;
       const ta=C.SHINY_AFTER??1;
       const speeds=new Map();
-      const speed=(t)=>{ const h=Math.floor(t/H); if(!speeds.has(h))speeds.set(h,W.speed(h*H)||1); return speeds.get(h); };
-      const first=Math.max(C.SHINY_MIN||0,d*(C.SHINY_SLOW||1))*M/(speed(now)||1);
+      const speed=(t)=>{ const h=Math.floor(t/HOUR); if(!speeds.has(h))speeds.set(h,W.speed(h*HOUR)||1); return speeds.get(h); };
+      const minD=Array.isArray(C.SHINY_MIN)?C.SHINY_MIN[n]:C.SHINY_MIN;
+      const slowD=Array.isArray(C.SHINY_SLOW)?C.SHINY_SLOW[n]:C.SHINY_SLOW;
+      const first=Math.max(Number(minD)||0,d*(Number(slowD)||1))*MIN/(speed(at)||1);
       if(!(first>0))return 0;
       const ticks=(j)=>{
         const ts=[];
-        let t=now+first*j;
+        let t=at+first*j;
         for(let k=0;k<2000&&t<=end;k++){ ts.push(t); t+=tx/(speed(t)||1); }
         return ts;
       };
@@ -4191,7 +4263,7 @@
       let sum=0;
       for(let j=1-jitter;j<1+jitter;){
         let dt=Infinity;
-        for(const t of ticks(j))for(const b of [(Math.floor(t/H)+1)*H,end,top])if(b>t)dt=Math.min(dt,b-t);
+        for(const t of ticks(j))for(const b of [(Math.floor(t/HOUR)+1)*HOUR,end,top])if(b>t)dt=Math.min(dt,b-t);
         const j2=Math.min(1+jitter,j+(Number.isFinite(dt)?dt/first:1));
         if(!(j2>j))break;
         sum+=(j2-j)*chance((j+j2)/2);
@@ -4199,68 +4271,108 @@
       }
       return sum/(2*jitter);
     };
-    const betterBest=(a,b)=>{
+    const hourLabel=(at)=>`${String(new Date(at).getHours()).padStart(2,'0')}:00`;
+    const betterOffer=(a,b)=>{
       if(!b)return true;
       if(a.sure!==b.sure)return a.sure;
       if(a.heat!==b.heat)return a.heat>b.heat;
-      if(a.owned!==b.owned)return !a.owned;
       if(a.delay!==b.delay)return a.delay<b.delay;
-      return a.id<b.id;
+      if(a.plan.steps!==b.plan.steps)return a.plan.steps<b.plan.steps;
+      if(a.plan.itemsUsed!==b.plan.itemsUsed)return a.plan.itemsUsed<b.plan.itemsUsed;
+      return a.plan.finalId<b.plan.finalId;
     };
     const outTiers=[];
-    let usableTotal=0,sureTotal=0;
+    let offerTotal=0,missingTotal=0;
     for(let tier=0;tier<3;tier++){
       if((tier===0&&excludeCommon)||(tier===1&&excludeUncommon))continue;
-      const tlist=targets[tier],rows=[];
-      for(const give of gives[tier]){
-        let best=null,sureCount=0;
-        for(const target of tlist){
-          if(target.id===give.id)continue;
-          if(excludeOwned&&target.owned)continue;
+      const tlist=targetPools[tier],plans=plansByTier[tier],rows=[];
+      const offerCount=originSpecies[tier].size;
+      const missingCount=tlist.filter(t=>!t.owned).length;
+      for(const target of tlist){
+        if(excludeOwned&&target.owned)continue;
+        if(excludeFav&&favSpecies.has(target.id))continue;
+        let best=null;
+        for(const plan of plans){
+          if(plan.finalId===target.id)continue;
           let heat=0,d=null,sure=false;
           try{
             if(mode==='shiny'){
-              heat=Number(W.shinyDemand(give.mon,target.id))||0;
+              heat=Number(W.shinyDemand(plan.offerMon,target.id))||0;
               if(heat<=0)continue;
-              d=W.delayMin(give.mon,target.id);
-              if(d==null||!Number.isFinite(+d))continue;
-              d=+d;
+              d=Number(W.delayMin(plan.offerMon,target.id));
+              if(!Number.isFinite(d))continue;
               sure=!!(C?.SHINY_SURE?.[heat]);
             }else{
-              d=W.delayMin(give.mon,target.id);
-              if(d==null||!Number.isFinite(+d))continue;
-              d=+d;
+              d=Number(W.delayMin(plan.offerMon,target.id));
+              if(!Number.isFinite(d))continue;
               heat=d<=5?3:d<=20?2:1;
               sure=normalChance(d)>=0.9999;
             }
-          }catch{ continue; }
-          if(sure)sureCount++;
-          const cand={id:target.id,name:target.name,heat,delay:d,sure,owned:target.owned,chance:sure?1:0};
-          if(betterBest(cand,best))best=cand;
+          }catch{continue}
+          const cand={plan,heat,delay:d,sure};
+          if(betterOffer(cand,best))best=cand;
         }
         if(!best)continue;
-        if(mode==='shiny'&&!best.sure)best.chance=Math.round(takeChance(best.heat,best.delay)*10000)/10000;
-        else if(mode==='normal')best.chance=Math.round(normalChance(best.delay)*10000)/10000;
-        if(!(best.chance>0))continue;
-        if(best.sure)sureTotal++;
-        usableTotal++;
-        rows.push({uid:give.mon.uid,id:give.id,name:give.name,level:+give.mon.level||1,shiny:!!give.mon.shiny,standard:scope==='dex',best,sureCount});
+        let curChance=0;
+        if(mode==='shiny')curChance=best.sure?1:takeChance(best.heat,best.delay,now);
+        else curChance=normalChance(best.delay);
+        if(!(curChance>0))continue;
+        let timing=null;
+        if(mode==='shiny'){
+          if(best.sure){
+            timing={sure:true,current:1,bestIndex:0,bestAt:now,bestLabel:'现在',bestChance:1,startHour:new Date(now).getHours(),hourly:null};
+          }else{
+            const hourStart=Math.floor(now/HOUR)*HOUR;
+            const vals=[Math.round(curChance*1000)/10];
+            let bestIdx=0,bestAt=now,bestP=curChance;
+            for(let i=1;i<24;i++){
+              const at=hourStart+i*HOUR;
+              const p=takeChance(best.heat,best.delay,at);
+              vals.push(Math.round(p*1000)/10);
+              if(p>bestP+1e-9){bestP=p;bestAt=at;bestIdx=i;}
+            }
+            const improve=bestP>curChance+0.005;
+            timing={
+              sure:false,current:Math.round(curChance*10000)/10000,
+              bestIndex:improve?bestIdx:0,
+              bestAt:improve?bestAt:now,
+              bestLabel:improve?hourLabel(bestAt):'现在',
+              bestChance:Math.round((improve?bestP:curChance)*10000)/10000,
+              startHour:new Date(now).getHours(),
+              hourly:vals,
+            };
+          }
+        }
+        const plan=best.plan;
+        rows.push({
+          id:target.id,name:target.name,tier,owned:target.owned,
+          give:{
+            id:plan.finalId,name:plan.finalName,level:plan.level,shiny:mode==='shiny',standard:!!plan.standard,
+            originId:plan.originId,originName:plan.originName,originLevel:plan.originLevel,
+            route:plan.route,steps:plan.steps,itemsUsed:plan.itemsUsed,
+          },
+          best:{heat:best.heat,delay:Math.round(best.delay*100)/100,chance:Math.round(curChance*10000)/10000,sure:best.sure},
+          timing,
+        });
       }
-      outTiers.push({tier,label:tierLabels[tier]||String(tier),legalTargets:tlist.length,rows});
+      offerTotal+=offerCount;
+      missingTotal+=missingCount;
+      outTiers.push({tier,label:tierLabels[tier],offerCount,missingCount,rows});
     }
-    let market=null;
+    if(!outTiers.length)return {error:'当前筛选把全部稀有度都排除了，请至少保留一种。'};
+    const market={};
     try{
-      const level=typeof W.moodLevel==='function'?W.moodLevel(now):-1;
-      const mood=typeof W.mood==='function'?W.mood(now):null;
-      const speed=typeof W.speed==='function'?W.speed(now):null;
-      market={level:Number.isInteger(level)?level:-1,mood:Number.isFinite(+mood)?+mood:null,speed:Number.isFinite(+speed)?+speed:null};
+      if(typeof W.mood==='function')market.mood=Number(W.mood(now))||0;
+      if(typeof W.moodLevel==='function')market.moodLevel=Number(W.moodLevel(now))||0;
+      if(typeof W.speed==='function')market.speed=Number(W.speed(now))||0;
     }catch{}
     return {
       ok:true,mode,scope,standard:scope==='dex',
-      filters:{excludeOwned,excludeFav,excludeTeam,excludeCommon,excludeUncommon},
-      now,market,usableTotal,sureTotal,tiers:outTiers,
+      filters:{excludeOwned,excludeFav,excludeTeam,excludeRanked,excludeCommon,excludeUncommon},
+      now,market,offerCount:offerTotal,missingCount:missingTotal,tiers:outTiers,
     };
   }
+
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
   const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);

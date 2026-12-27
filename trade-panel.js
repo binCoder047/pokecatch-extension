@@ -13,9 +13,18 @@
     { key: 'excludeOwned', id: 'trade-exclude-owned', label: '已收集' },
     { key: 'excludeFav', id: 'trade-exclude-fav', label: '收藏' },
     { key: 'excludeTeam', id: 'trade-exclude-team', label: '队伍' },
+    { key: 'excludeRanked', id: 'trade-exclude-ranked', label: '已升阶' },
     { key: 'excludeCommon', id: 'trade-exclude-common', label: '常见' },
     { key: 'excludeUncommon', id: 'trade-exclude-uncommon', label: '少见' },
   ];
+  const DEFAULT_FILTERS = {
+    excludeOwned: true,
+    excludeFav: false,
+    excludeTeam: false,
+    excludeRanked: true,
+    excludeCommon: false,
+    excludeUncommon: false,
+  };
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -43,12 +52,13 @@
     let mode = 'normal';
     let scope = 'box';
     let view = 'sure';
-    const filters = Object.fromEntries(FILTERS.map(f => [f.key, false]));
+    const filters = { ...DEFAULT_FILTERS };
     let data = null;
     let loading = false;
     let lastLoadedAt = 0;
     let seq = 0;
     const openTiers = new Set();
+    const expandedTargets = new Set();
 
     try {
       const savedMode = localStorage.getItem(MODE_KEY);
@@ -60,9 +70,10 @@
       let savedFilters = null;
       try { savedFilters = JSON.parse(localStorage.getItem(FILTER_KEY) || 'null'); } catch {}
       if (savedFilters && typeof savedFilters === 'object') {
-        for (const f of FILTERS) filters[f.key] = savedFilters[f.key] === true;
-      } else if (localStorage.getItem(EXCLUDE_KEY) === '1') {
-        filters.excludeOwned = true;
+        for (const f of FILTERS) if (typeof savedFilters[f.key] === 'boolean') filters[f.key] = savedFilters[f.key];
+      } else {
+        const old = localStorage.getItem(EXCLUDE_KEY);
+        if (old !== null) filters.excludeOwned = old === '1';
       }
     } catch {}
 
@@ -112,46 +123,118 @@
       return box;
     }
 
+    function fmtRate(value) {
+      const p = Math.max(0, Math.min(1, Number(value) || 0));
+      if (p >= 0.9995) return '100%';
+      const pct = p * 100;
+      return pct >= 10 ? pct.toFixed(0) + '%' : pct.toFixed(1) + '%';
+    }
+
     function fmtChance(value, sure) {
       if (sure) return '必成 100%';
       const p = Math.max(0, Math.min(1, Number(value) || 0));
       if (p >= 0.9999) return '必成 100%';
-      const pct = p * 100;
-      if (pct >= 10) return pct.toFixed(0) + '%';
-      return pct.toFixed(1) + '%';
+      return fmtRate(p);
+    }
+
+    function timingLabel(row) {
+      const tm = row.timing;
+      if (!tm || tm.sure) return '';
+      if (Number(tm.bestIndex) > 0) return `最佳 ${tm.bestLabel} 约 ${fmtRate(tm.bestChance)}`;
+      return '现在最佳';
     }
 
     function sortRows(rows) {
       return [...rows].sort((a, b) => {
         const A = a.best || {}, B = b.best || {};
-        return (Number(B.heat) || 0) - (Number(A.heat) || 0) ||
+        return (a.owned ? 1 : 0) - (b.owned ? 1 : 0) ||
+          (Number(B.heat) || 0) - (Number(A.heat) || 0) ||
           (Number(B.chance) || 0) - (Number(A.chance) || 0) ||
-          (Number(b.sureCount) || 0) - (Number(a.sureCount) || 0) ||
           (Number(a.id) || 0) - (Number(b.id) || 0);
       });
     }
 
-    function renderRow(row) {
-      const best = row.best || {};
-      const item = el('div', 'trade-row' + (best.sure ? ' is-sure' : ''));
+    function buildDetail(row, modeNow) {
+      const wrap = el('div', 'trade-row-detail');
+      const best = row.best || {}, tm = row.timing;
+      if (modeNow !== 'shiny') {
+        wrap.append(el('p', 'trade-detail-note', '普通交换成功率不受挂出时段影响，当前约 ' + fmtRate(best.chance) + '。'));
+        return wrap;
+      }
+      if (best.sure || tm?.sure) {
+        wrap.append(el('p', 'trade-detail-note', '需求高：任意时段挂出都是 100% 必成。'));
+        return wrap;
+      }
+      if (tm && Array.isArray(tm.hourly) && tm.hourly.length) {
+        wrap.append(el('p', 'trade-detail-note', `现在约 ${fmtRate(best.chance)} · 最佳 ${tm.bestLabel} 约 ${fmtRate(tm.bestChance)}（按未来 24 小时整点估算，本地时间）`));
+        const grid = el('div', 'trade-hours');
+        for (let i = 0; i < tm.hourly.length; i++) {
+          const hour = (Number(tm.startHour) + i) % 24;
+          const cell = el('span', 'trade-hour' + (i === 0 ? ' is-now' : '') + (i === Number(tm.bestIndex) ? ' is-best' : ''));
+          cell.append(el('b', '', String(hour).padStart(2, '0')));
+          cell.append(el('em', '', Math.round(Number(tm.hourly[i]) || 0) + '%'));
+          grid.append(cell);
+        }
+        wrap.append(grid);
+      } else {
+        wrap.append(el('p', 'trade-detail-note', '当前约 ' + fmtRate(best.chance) + '。'));
+      }
+      return wrap;
+    }
+
+    function renderRow(row, rank, modeNow) {
+      const best = row.best || {}, give = row.give || {};
+      const key = `${row.tier}:${row.id}`;
+      const item = el('div', 'trade-item');
+      const rowEl = el('div', 'trade-row' + (best.sure ? ' is-sure' : ''));
+      rowEl.tabIndex = 0;
+      rowEl.setAttribute('role', 'button');
+      rowEl.title = '点击查看挂出时段明细';
       const main = el('div', 'trade-main');
       const title = el('div', 'trade-title');
+      title.append(el('span', 'trade-rank', String(rank)));
       title.append(el('strong', '', row.name || ('#' + row.id)));
-      title.append(el('small', '', row.standard ? '标准个体' : 'Lv.' + (row.level || 1)));
+      if (row.owned) title.append(el('span', 'trade-owned', '已收集'));
+      title.append(el('span', 'trade-heat-tag', HEAT_LABELS[Number(best.heat) || 0] || ''));
       if (best.sure) title.append(el('span', 'trade-badge', '必成'));
       main.append(title);
+
       const sub = el('div', 'trade-sub');
-      const parts = ['用这只换 ' + (best.name || ('#' + best.id)), HEAT_LABELS[Number(best.heat) || 0] || ''];
-      if ((Number(row.sureCount) || 0) > 1) parts.push(row.sureCount + ' 种目标可必成');
-      if (best.owned) parts.push('目标已收集');
-      sub.textContent = parts.filter(Boolean).join(' · ');
+      const route = give.route || give.name || ('#' + (give.id || row.id));
+      const offerText = `${give.standard ? '用标准个体' : '用我的'} ${route} Lv.${give.level || 1} 挂出`;
+      const bits = [offerText];
+      const tl = timingLabel(row);
+      if (tl) bits.push(tl);
+      sub.textContent = bits.join(' · ');
       main.append(sub);
-      item.append(main);
+      rowEl.append(main);
 
       const side = el('div', 'trade-side');
-      side.append(el('span', 'trade-pct' + (best.sure ? ' is-sure' : ''), fmtChance(best.chance, best.sure)));
+      side.append(el('span', 'trade-pct' + (best.sure ? ' is-sure' : ''), best.sure ? '必成 100%' : '现在 ' + fmtRate(best.chance)));
       side.append(heatEl(best.heat));
-      item.append(side);
+      rowEl.append(side);
+      item.append(rowEl);
+
+      const detail = buildDetail(row, modeNow);
+      const open = expandedTargets.has(key);
+      detail.hidden = !open;
+      item.classList.toggle('is-open', open);
+      rowEl.setAttribute('aria-expanded', String(open));
+      rowEl.addEventListener('click', () => {
+        const next = detail.hidden;
+        detail.hidden = !next;
+        item.classList.toggle('is-open', next);
+        rowEl.setAttribute('aria-expanded', String(next));
+        if (next) expandedTargets.add(key);
+        else expandedTargets.delete(key);
+      });
+      rowEl.addEventListener('keydown', e => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          rowEl.click();
+        }
+      });
+      item.append(detail);
       return item;
     }
 
@@ -171,34 +254,30 @@
         if (Number.isFinite(m.mood)) moodBits.push('适合异色 ×' + m.mood);
         if (Number.isFinite(m.speed)) moodBits.push('训练家速度 ×' + m.speed);
         const level = Number.isInteger(m.level) && m.level >= 0 ? (MOOD_LABELS[m.level] || '未知') : '未知';
-        marketEl.textContent = (isDex ? '全图鉴（标准个体）：每行是你交出的精灵 → 想换的目标 · 当前市场 ' : '每行＝你交出的精灵 → 想换的目标 · 当前市场：') + level +
+        marketEl.textContent = (isDex ? '目标视角（全图鉴标准个体）：每行是推荐换到的目标 + 最优挂出方案 · 当前市场：' : '目标视角：每行是推荐换到的目标 + 最优挂出方案 · 当前市场：') + level +
           (moodBits.length ? ' · ' + moodBits.join(' · ') : '') + ' · 需求高 = 100% 必成';
       } else if (isDex) {
-        marketEl.textContent = '全图鉴（标准个体）：每行是你交出的精灵 → 想换的目标；不受 Box 影响，必成 = 到期前一定被接受';
+        marketEl.textContent = '目标视角（全图鉴标准个体）：不受 Box 影响；每行是推荐换到的目标 + 最优挂出方案，必成 = 到期前一定被接受';
       } else {
-        marketEl.textContent = '每行＝你交出的精灵 → 想换的目标；必成 = 到期前一定会被接受，百分比为按当前延迟计算的成功率';
+        marketEl.textContent = '目标视角：每行是推荐换到的目标 + 最优挂出方案；必成 = 到期前一定会被接受，百分比为按当前延迟计算的成功率';
       }
       const tiers = Array.isArray(data.tiers) ? data.tiers : [];
-      const allCount = tiers.reduce((n, t) => n + (Array.isArray(t.rows) ? t.rows.length : 0), 0);
-      const sureCount = tiers.reduce((n, t) => n + (Array.isArray(t.rows) ? t.rows.filter(r => r.best?.sure).length : 0), 0);
-      const total = Number(data.usableTotal) || allCount;
-      const sure = Number(data.sureTotal) || sureCount;
+      const offerTotal = Number(data.offerCount) || 0;
+      const missingTotal = Number(data.missingCount) || 0;
       const activeFilters = FILTERS.filter(f => filters[f.key]).map(f => f.label);
-      summaryEl.textContent = (isDex
-        ? `全图鉴可交换 ${total} 种 · 必成 ${sure} 种`
-        : `当前可交出 ${total} 种 · 必成 ${sure} 种`) + (activeFilters.length ? ' · 已筛：' + activeFilters.join('、') : '');
+      summaryEl.textContent = `可挂出 ${offerTotal} 种 · 可换目标 ${missingTotal} 种` +
+        (activeFilters.length ? ' · 已筛：' + activeFilters.join('、') : '');
 
       listEl.replaceChildren();
       let shown = 0;
       for (const tier of tiers) {
         const allRows = Array.isArray(tier.rows) ? tier.rows : [];
-        const sureInTier = allRows.filter(r => r.best?.sure).length;
         const rows = sortRows(view === 'sure' ? allRows.filter(r => r.best?.sure) : allRows);
         const tierKey = tier.tier ?? tier.label;
         const section = el('details', 'trade-tier');
         const head = el('summary', 'trade-tier-head');
         head.append(el('strong', '', tier.label || ''));
-        head.append(el('span', '', `必成 ${sureInTier} 种` + (view === 'heat' ? ` · 共 ${allRows.length} 种` : '')));
+        head.append(el('span', '', `可挂出 ${Number(tier.offerCount) || 0} 种 · 还缺 ${Number(tier.missingCount) || 0} 种`));
         section.append(head);
         section.addEventListener('toggle', () => {
           if (section.open) openTiers.add(tierKey);
@@ -206,18 +285,19 @@
         });
         section.open = openTiers.has(tierKey);
         if (!rows.length) {
-          section.append(el('p', 'trade-empty', view === 'sure' ? '该稀有度暂无 100% 必成的发起方案' : '该稀有度暂无可计算的发起方案'));
+          section.append(el('p', 'trade-empty', view === 'sure' ? '该稀有度暂无 100% 必成的目标' : '该稀有度暂无可推荐的目标'));
         } else {
           const box = el('div', 'trade-rows');
-          for (const row of rows) box.append(renderRow(row));
+          let rank = 0;
+          for (const row of rows) box.append(renderRow(row, ++rank, data.mode));
           section.append(box);
           shown += rows.length;
         }
         listEl.append(section);
       }
       if (!shown) setStatus(view === 'sure'
-        ? '当前筛选下没有 100% 必成的方案：可以切到「热度排行」，或者关掉部分筛选。'
-        : '当前筛选下没有可显示的结果，可以关掉部分筛选后再看。');
+        ? '当前筛选下没有 100% 必成的目标：可以切到「热度排行」，或者关掉部分筛选。'
+        : '当前筛选下没有可推荐的目标，可以关掉部分筛选后再看。');
       else setStatus('');
     }
 

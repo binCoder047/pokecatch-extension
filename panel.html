@@ -770,6 +770,7 @@
       <button id="trade-exclude-owned" class="trade-chip-toggle" type="button" aria-pressed="false" title="排除已收集的目标精灵">排除已收集</button>
       <button id="trade-exclude-fav" class="trade-chip-toggle" type="button" aria-pressed="false" title="有收藏个体或已收藏的物种不再作为交出的精灵或推荐目标">排除收藏</button>
       <button id="trade-exclude-team" class="trade-chip-toggle" type="button" aria-pressed="false" title="当前队伍里的精灵不再作为交出的精灵推荐">排除队伍</button>
+      <button id="trade-exclude-ranked" class="trade-chip-toggle" type="button" aria-pressed="false" title="已升阶的精灵不再作为交出的精灵推荐">排除已升阶</button>
       <button id="trade-exclude-common" class="trade-chip-toggle" type="button" aria-pressed="false" title="隐藏常见稀有度的结果">排除常见</button>
       <button id="trade-exclude-uncommon" class="trade-chip-toggle" type="button" aria-pressed="false" title="隐藏少见稀有度的结果">排除少见</button>
     </div>
@@ -779,13 +780,14 @@
         <button id="trade-scope-dex" type="button" aria-pressed="false">全图鉴</button>
       </div>
       <div class="trade-seg trade-views" role="group" aria-label="查看方式">
-        <button id="trade-view-sure" type="button" aria-pressed="true">必成精灵</button>
+        <button id="trade-view-sure" type="button" aria-pressed="true">必成目标</button>
         <button id="trade-view-heat" type="button" aria-pressed="false">热度排行</button>
       </div>
     </div>
     <p id="trade-summary" class="trade-summary"></p>
     <p id="trade-status" class="loop-status" role="status">等待读取当前交换数据…</p>
     <div id="trade-list" class="trade-list"></div>
+    <p class="trade-readonly">目标视角：列出推荐换到的目标精灵与最优挂出方案。仅本地只读计算，不挂单、不自动交换、不改存档、不联网。</p>
   </div>
 </section>
   </div>
