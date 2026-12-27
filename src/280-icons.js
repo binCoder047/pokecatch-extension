@@ -37,6 +37,7 @@
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
     sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.4a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.1"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 10.8v6.2"/><path d="M12 7.3v.1"/>',
     grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -65,7 +66,7 @@
   // A queue row's grip: dragged by pointer, moved by the arrow keys while focused (wireDrag)
   const gripBtn = (name) => `<button type="button" class="cc-grip" aria-label="${esc(T().qMove(name))}">${ico('grip')}</button>`;
   // A (?) button: its text is the language's help entry, or one passed in that depends on the state
-  const helpBtn = (k, text = '') => `<button class="cc-help" type="button" data-help="${k}"${text ? ` data-text="${esc(text)}"` : ''} aria-label="${esc(T().aHelp)}">${ico('help')}</button>`;
+  const helpBtn = (k, text = '', icon = 'help') => `<button class="cc-help" type="button" data-help="${k}"${text ? ` data-text="${esc(text)}"` : ''} aria-label="${esc(T().aHelp)}">${ico(icon)}</button>`;
   // A switch row: what it does (its tip on hover), lit while on; its click goes by data-act
   const tog = (act, on, label, tip = '', attrs = '') => `<button class="cc-tog${on ? ' cc-on' : ''}" type="button" data-act="${act}"${attrs} aria-pressed="${on}"${tip ? ` title="${esc(tip)}"` : ''}><span>${label}</span><span class="cc-switch"><i></i></span></button>`;
   // The one queue button: + 加入, then ✓ 已加入, which takes it out again. Forms use the game's numeric form id; a

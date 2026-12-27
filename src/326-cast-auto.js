@@ -177,15 +177,14 @@
     const active = !!run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase);
     const status = castAutoStatusText();
     const rule = !rulesAccepted ? `<p class="cc-castauto-note">${esc(t.castAutoNeedRules)}</p>` : '';
-    return `<div class="cc-castauto-panel"><div class="cc-castauto-head"><b>${esc(t.castAutoTitle)}</b>` +
+    return `<div class="cc-castauto-panel"><div class="cc-castauto-head"><span class="cc-castauto-title"><b>${esc(t.castAutoTitle)}</b>${helpBtn('castAuto', t.castAutoNote, 'info')}</span>` +
       `<button type="button" class="cc-radd" data-cast-auto-toggle>${esc(cfg.on ? t.castAutoOffBtn : t.castAutoOnBtn)}</button>` +
       `${active ? `<button type="button" class="cc-radd" data-cast-auto-stop>${esc(t.castAutoStop)}</button>` : ''}</div>` +
       `<div class="cc-castauto-row"><label title="${esc(t.castAutoCapTip)}"><input type="checkbox" data-cast-cap${cfg.capOn ? ' checked' : ''}><span>${esc(t.castAutoCap)}</span></label>` +
       `<label>${esc(t.castAutoCut)}<input class="cc-num" type="number" min="1" max="480" step="1" data-cast-cut value="${cfg.cutMin}"><span>${esc(t.castAutoMin)}</span></label>` +
       `<label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
       `<span class="cc-castauto-state">${esc(status)}</span></div>` +
-      `${castAutoHistoryHTML()}` +
-      `<p class="cc-castauto-note">${esc(t.castAutoNote)}</p>${rule}</div>`;
+      `${castAutoHistoryHTML()}${rule}</div>`;
   }
   function castAutoCardHTML(f, here, kind) {
     if (!here || kind !== 'catch') return '';

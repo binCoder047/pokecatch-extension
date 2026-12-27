@@ -12865,6 +12865,7 @@
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
     sliders: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9"/><circle cx="15" cy="7" r="2"/><circle cx="9" cy="17" r="2"/>',
     help: '<circle cx="12" cy="12" r="9"/><path d="M9.5 9.4a2.6 2.6 0 0 1 5 .9c0 1.8-2.5 2.2-2.5 3.9"/><path d="M12 17.3v.1"/>',
+    info: '<circle cx="12" cy="12" r="9"/><path d="M12 10.8v6.2"/><path d="M12 7.3v.1"/>',
     grip: '<path d="M9 6h.01M15 6h.01M9 12h.01M15 12h.01M9 18h.01M15 18h.01"/>',
     plus: '<path d="M12 5v14M5 12h14"/>',
     check: '<path d="m5 12.5 4.5 4.5L19 7.5"/>',
@@ -12893,7 +12894,7 @@
   // A queue row's grip: dragged by pointer, moved by the arrow keys while focused (wireDrag)
   const gripBtn = (name) => `<button type="button" class="cc-grip" aria-label="${esc(T().qMove(name))}">${ico('grip')}</button>`;
   // A (?) button: its text is the language's help entry, or one passed in that depends on the state
-  const helpBtn = (k, text = '') => `<button class="cc-help" type="button" data-help="${k}"${text ? ` data-text="${esc(text)}"` : ''} aria-label="${esc(T().aHelp)}">${ico('help')}</button>`;
+  const helpBtn = (k, text = '', icon = 'help') => `<button class="cc-help" type="button" data-help="${k}"${text ? ` data-text="${esc(text)}"` : ''} aria-label="${esc(T().aHelp)}">${ico(icon)}</button>`;
   // A switch row: what it does (its tip on hover), lit while on; its click goes by data-act
   const tog = (act, on, label, tip = '', attrs = '') => `<button class="cc-tog${on ? ' cc-on' : ''}" type="button" data-act="${act}"${attrs} aria-pressed="${on}"${tip ? ` title="${esc(tip)}"` : ''}><span>${label}</span><span class="cc-switch"><i></i></span></button>`;
   // The one queue button: + 加入, then ✓ 已加入, which takes it out again. Forms use the game's numeric form id; a
@@ -13702,7 +13703,8 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 .cc-castauto .cc-cast-stop{padding:1px 7px;font-size:var(--fs-micro,13px);border-radius:6px}
 .cc-castauto-panel{display:flex;flex-direction:column;gap:6px;box-sizing:border-box;margin:0 0 10px;padding:10px 12px;border:1px solid var(--glass-rim,#39466055);border-radius:10px;background:var(--panel,#1b2033);color:var(--text,#fff)}
 .cc-castauto-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.cc-castauto-head b{margin-right:auto}
+.cc-castauto-title{display:inline-flex;align-items:center;min-width:0;margin-right:auto}
+.cc-castauto-title b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cc-castauto-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:var(--fs-caption,14px);color:var(--muted,#9aa3bb)}
 .cc-castauto-row label{display:inline-flex;align-items:center;gap:4px}
 .cc-castauto-row input[type="checkbox"]{width:14px;height:14px;margin:0;accent-color:var(--acc,#f6c445);cursor:pointer}
@@ -14135,17 +14137,23 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     panel.querySelector('[data-x]').onclick = (e) => setOpen(false, e.detail === 0);
     // One popover at a time, the settings or a (?) text; a tap anywhere else or Esc closes it
     const pop = panel.querySelector('[data-pop]'), tip = panel.querySelector('[data-tip]');
-    let tipKey = null, tipFor = null;   // the tip shown, and what it was opened from
-    const closeTip = () => { tip.hidden = true; tipKey = tipFor = null; panel.querySelectorAll('.cc-help.cc-on').forEach((x) => x.classList.remove('cc-on')); };
+    let tipKey = null, tipFor = null, tipPinned = false;   // the tip shown, what it was opened from, and whether a click holds it
+    const closeTip = () => { tip.hidden = true; tipKey = tipFor = null; tipPinned = false; panel.querySelectorAll('.cc-help.cc-on').forEach((x) => x.classList.remove('cc-on')); };
     const closePop = () => {
       if (pop.contains(document.activeElement)) els.set.focus({ preventScroll: true });
       pop.hidden = true; els.set.classList.remove('cc-on'); els.set.setAttribute('aria-expanded', false);
     };
-    const showTip = (el, key, text) => {
+    const showTip = (el, key, text, pin = true) => {
       const same = tipKey === key;
+      if (same) {
+        if (!pin) return;
+        if (!tipPinned) { tipPinned = true; return; }
+        closeTip();
+        return;
+      }
       closePop(); closeTip();
-      if (same || !text) return;
-      tip.textContent = text; tip.hidden = false; tipKey = key; tipFor = el;
+      if (!text) return;
+      tip.textContent = text; tip.hidden = false; tipKey = key; tipFor = el; tipPinned = pin;
       if (el.matches('.cc-help')) el.classList.add('cc-on');
       // Under what was tapped, or above it when that would run past the panel's bottom
       const pr = panel.getBoundingClientRect(), r = el.getBoundingClientRect(), w = tip.offsetWidth, h = tip.offsetHeight, below = r.bottom - pr.top + 6;
@@ -14167,6 +14175,19 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (cell) { showTip(cell, 'n:' + cell.title, cell.title); return; }
       const told = touched && !e.target.closest('button, a, input, select, label, .cc-stepseg, .cc-dexrow') && e.target.closest('#cc-panel [title]');
       if (told) showTip(told, 't:' + told.title, told.title);
+    });
+    // A hovered (?) or (i) opens its tip under the pointer; a click holds it open after the pointer leaves
+    panel.addEventListener('pointerover', (e) => {
+      if (e.pointerType !== 'mouse' || !(e.target instanceof Element)) return;
+      const h = e.target.closest('[data-help]');
+      if (h) showTip(h, 'h:' + h.dataset.help, h.dataset.text || T().help[h.dataset.help], false);
+    });
+    panel.addEventListener('pointerout', (e) => {
+      if (e.pointerType !== 'mouse' || tipPinned || !tipFor || !(e.target instanceof Element)) return;
+      const h = e.target.closest('[data-help]');
+      if (!h || h !== tipFor) return;
+      if (e.relatedTarget instanceof Node && h.contains(e.relatedTarget)) return;
+      closeTip();
     });
     // Rows that open and route cells answer Enter and Space as a tap does. The game's own keys never see the press: on
     // anything but a button, a link or a box, its Game Corner takes it for a spin or a drop
@@ -15684,15 +15705,14 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     const active = !!run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase);
     const status = castAutoStatusText();
     const rule = !rulesAccepted ? `<p class="cc-castauto-note">${esc(t.castAutoNeedRules)}</p>` : '';
-    return `<div class="cc-castauto-panel"><div class="cc-castauto-head"><b>${esc(t.castAutoTitle)}</b>` +
+    return `<div class="cc-castauto-panel"><div class="cc-castauto-head"><span class="cc-castauto-title"><b>${esc(t.castAutoTitle)}</b>${helpBtn('castAuto', t.castAutoNote, 'info')}</span>` +
       `<button type="button" class="cc-radd" data-cast-auto-toggle>${esc(cfg.on ? t.castAutoOffBtn : t.castAutoOnBtn)}</button>` +
       `${active ? `<button type="button" class="cc-radd" data-cast-auto-stop>${esc(t.castAutoStop)}</button>` : ''}</div>` +
       `<div class="cc-castauto-row"><label title="${esc(t.castAutoCapTip)}"><input type="checkbox" data-cast-cap${cfg.capOn ? ' checked' : ''}><span>${esc(t.castAutoCap)}</span></label>` +
       `<label>${esc(t.castAutoCut)}<input class="cc-num" type="number" min="1" max="480" step="1" data-cast-cut value="${cfg.cutMin}"><span>${esc(t.castAutoMin)}</span></label>` +
       `<label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
       `<span class="cc-castauto-state">${esc(status)}</span></div>` +
-      `${castAutoHistoryHTML()}` +
-      `<p class="cc-castauto-note">${esc(t.castAutoNote)}</p>${rule}</div>`;
+      `${castAutoHistoryHTML()}${rule}</div>`;
   }
   function castAutoCardHTML(f, here, kind) {
     if (!here || kind !== 'catch') return '';

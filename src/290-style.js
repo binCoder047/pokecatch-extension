@@ -692,7 +692,8 @@
 .cc-castauto .cc-cast-stop{padding:1px 7px;font-size:var(--fs-micro,13px);border-radius:6px}
 .cc-castauto-panel{display:flex;flex-direction:column;gap:6px;box-sizing:border-box;margin:0 0 10px;padding:10px 12px;border:1px solid var(--glass-rim,#39466055);border-radius:10px;background:var(--panel,#1b2033);color:var(--text,#fff)}
 .cc-castauto-head{display:flex;flex-wrap:wrap;align-items:center;gap:6px}
-.cc-castauto-head b{margin-right:auto}
+.cc-castauto-title{display:inline-flex;align-items:center;min-width:0;margin-right:auto}
+.cc-castauto-title b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cc-castauto-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px 10px;font-size:var(--fs-caption,14px);color:var(--muted,#9aa3bb)}
 .cc-castauto-row label{display:inline-flex;align-items:center;gap:4px}
 .cc-castauto-row input[type="checkbox"]{width:14px;height:14px;margin:0;accent-color:var(--acc,#f6c445);cursor:pointer}
