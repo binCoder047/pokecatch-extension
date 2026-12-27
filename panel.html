@@ -764,9 +764,15 @@
       <button id="trade-refresh" type="button">刷新</button>
     </div>
     <p id="trade-market" class="trade-market" role="status"></p>
-    <div class="trade-seg trade-views" role="group" aria-label="查看方式">
-      <button id="trade-view-sure" type="button" aria-pressed="true">必成精灵</button>
-      <button id="trade-view-heat" type="button" aria-pressed="false">热度排行</button>
+    <div class="trade-toolbar trade-scope-bar">
+      <div class="trade-seg" role="group" aria-label="统计范围">
+        <button id="trade-scope-box" type="button" aria-pressed="true">我的 Box</button>
+        <button id="trade-scope-dex" type="button" aria-pressed="false">全图鉴</button>
+      </div>
+      <div class="trade-seg trade-views" role="group" aria-label="查看方式">
+        <button id="trade-view-sure" type="button" aria-pressed="true">必成精灵</button>
+        <button id="trade-view-heat" type="button" aria-pressed="false">热度排行</button>
+      </div>
     </div>
     <p id="trade-summary" class="trade-summary"></p>
     <p id="trade-status" class="loop-status" role="status">等待读取当前交换数据…</p>

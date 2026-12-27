@@ -4037,6 +4037,7 @@
       return {error:'当前游戏未提供世界交换数据，请刷新游戏页后重试。'};
     }
     const mode=options?.mode==='shiny'?'shiny':'normal';
+    const scope=options?.scope==='dex'?'dex':'box';
     const now=Date.now();
     const tierLabels=['常见','少见','稀有'];
     const tierOf=(id)=>{ try{ const t=Number(G.tierIndex?.(id)); return t>=0&&t<=2?t:-1; }catch{ return -1; } };
@@ -4049,6 +4050,7 @@
       }
     }catch{}
     const linkSide=S.link?.side;
+    const checkProgress=scope==='box';
     let last=null;
     try{ if(typeof G.roadLastUid==='function')last=G.roadLastUid(); }catch{}
     const blocked=(mon)=>{
@@ -4061,24 +4063,49 @@
         return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:15.5;
       }catch{ return 15.5; }
     };
+    const legalSpecies=(id,dex)=>{
+      const row=G.DEX?.[id]||dex;
+      if(!row||row.legendary||row.mythical||row.unique||row.mega)return false;
+      if(checkProgress){
+        let reg=null;
+        try{ reg=G.regionOfDex?.(id); }catch{}
+        if(!reg||!openRegs.has(reg))return false;
+        if(linkSide&&typeof G.onSideWild==='function'){ try{ if(!G.onSideWild(id,linkSide))return false; }catch{} }
+      }
+      if(typeof G.questTrade==='function'){ try{ if(!G.questTrade(id,mode==='shiny'))return false; }catch{} }
+      if(mode==='shiny'&&typeof G.shinyTradeOk==='function'){ try{ if(!G.shinyTradeOk(id))return false; }catch{} }
+      return true;
+    };
+    const speciesName=(id,row)=>G.DEX?.[id]?.name||row?.name||('#'+id);
     const gives=[[],[],[]];
-    const seenUid=new Set();
-    for(const mon of S.mons||[]){
-      if(!mon||mon.id==null||seenUid.has(mon.uid))continue;
-      seenUid.add(mon.uid);
-      if(!!mon.shiny!==(mode==='shiny'))continue;
-      const tier=tierOf(mon.id);
-      if(tier<0||blocked(mon))continue;
-      if(mode==='shiny'&&typeof G.shinyTradeOk==='function'){ try{ if(!G.shinyTradeOk(mon.id))continue; }catch{} }
-      if(linkSide&&typeof G.onSideWild==='function'){ try{ if(!G.onSideWild(mon.id,linkSide))continue; }catch{} }
-      const item={
-        mon,id:+mon.id,iv:ivAvg(mon),
-        name:G.DEX?.[mon.id]?.name||NS.POKEDEX?.find?.(p=>+p?.id===+mon.id)?.name||('#'+mon.id),
-      };
-      const list=gives[tier];
-      const at=list.findIndex(x=>x.id===item.id);
-      if(at<0)list.push(item);
-      else if(item.iv>list[at].iv||(item.iv===list[at].iv&&(+mon.level||0)>(+list[at].mon.level||0)))list[at]=item;
+    if(scope==='dex'){
+      const normalIvs={hp:15.5,atk:15.5,def:15.5,spa:15.5,spd:15.5,spe:15.5};
+      const seen=new Set();
+      for(const p of NS.POKEDEX||[]){
+        const id=Number(p?.id);
+        if(!Number.isInteger(id)||id<=0||id>=1e4||seen.has(id))continue;
+        seen.add(id);
+        if(!legalSpecies(id,p))continue;
+        const tier=tierOf(id);
+        if(tier<0)continue;
+        const mon={uid:'dex-'+id,id,level:50,shiny:mode==='shiny',ivs:{...normalIvs}};
+        gives[tier].push({mon,id,iv:15.5,name:speciesName(id,p)});
+      }
+    }else{
+      const seenUid=new Set();
+      for(const mon of S.mons||[]){
+        if(!mon||mon.id==null||seenUid.has(mon.uid))continue;
+        seenUid.add(mon.uid);
+        if(!!mon.shiny!==(mode==='shiny'))continue;
+        const tier=tierOf(mon.id);
+        if(tier<0||blocked(mon))continue;
+        if(!legalSpecies(mon.id,G.DEX?.[mon.id]))continue;
+        const item={mon,id:+mon.id,iv:ivAvg(mon),name:speciesName(mon.id,G.DEX?.[mon.id])};
+        const list=gives[tier];
+        const at=list.findIndex(x=>x.id===item.id);
+        if(at<0)list.push(item);
+        else if(item.iv>list[at].iv||(item.iv===list[at].iv&&(+mon.level||0)>(+list[at].mon.level||0)))list[at]=item;
+      }
     }
     const targets=[[],[],[]];
     const seenTarget=new Set();
@@ -4086,21 +4113,12 @@
       const id=Number(p?.id);
       if(!Number.isInteger(id)||id<=0||id>=1e4||seenTarget.has(id))continue;
       seenTarget.add(id);
-      const dex=G.DEX?.[id]||p;
-      if(!dex||dex.legendary||dex.mythical||dex.unique||dex.mega)continue;
-      let reg=null;
-      try{ reg=G.regionOfDex?.(id); }catch{}
-      if(!reg||!openRegs.has(reg))continue;
-      let allowed=true;
-      try{ if(typeof G.questTrade==='function'&&!G.questTrade(id,mode==='shiny'))allowed=false; }catch{}
-      if(!allowed)continue;
-      if(linkSide&&typeof G.onSideWild==='function'){ try{ if(!G.onSideWild(id,linkSide))continue; }catch{} }
-      if(mode==='shiny'&&typeof G.shinyTradeOk==='function'){ try{ if(!G.shinyTradeOk(id))continue; }catch{} }
+      if(!legalSpecies(id,p))continue;
       const tier=tierOf(id);
       if(tier<0)continue;
       targets[tier].push({
-        id,name:dex.name||p.name||('#'+id),
-        owned:mode==='shiny'?(typeof G.shinyGot==='function'?!!G.shinyGot(id):false):!!S.dex?.[id],
+        id,name:speciesName(id,p),
+        owned:scope==='box'?(mode==='shiny'?(typeof G.shinyGot==='function'?!!G.shinyGot(id):false):!!S.dex?.[id]):false,
       });
     }
     const jitter=Number.isFinite(+C?.JITTER)?+C.JITTER:.2;
@@ -4195,7 +4213,7 @@
         if(!(best.chance>0))continue;
         if(best.sure)sureTotal++;
         usableTotal++;
-        rows.push({uid:give.mon.uid,id:give.id,name:give.name,level:+give.mon.level||1,shiny:!!give.mon.shiny,best,sureCount});
+        rows.push({uid:give.mon.uid,id:give.id,name:give.name,level:+give.mon.level||1,shiny:!!give.mon.shiny,standard:scope==='dex',best,sureCount});
       }
       outTiers.push({tier,label:tierLabels[tier]||String(tier),legalTargets:tlist.length,rows});
     }
@@ -4206,7 +4224,7 @@
       const speed=typeof W.speed==='function'?W.speed(now):null;
       market={level:Number.isInteger(level)?level:-1,mood:Number.isFinite(+mood)?+mood:null,speed:Number.isFinite(+speed)?+speed:null};
     }catch{}
-    return {ok:true,mode,now,market,usableTotal,sureTotal,tiers:outTiers};
+    return {ok:true,mode,scope,standard:scope==='dex',now,market,usableTotal,sureTotal,tiers:outTiers};
   }
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);

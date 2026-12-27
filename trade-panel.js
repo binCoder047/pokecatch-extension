@@ -6,6 +6,7 @@
   const MOOD_LABELS = ['市场冷清', '市场平稳', '市场活跃', '市场火爆'];
   const MODE_KEY = 'spiderTradeHeatMode';
   const VIEW_KEY = 'spiderTradeHeatView';
+  const SCOPE_KEY = 'spiderTradeHeatScope';
 
   function el(tag, cls, text) {
     const node = document.createElement(tag);
@@ -19,6 +20,8 @@
     if (!module) return { refresh() {} };
     const modeNormal = byId('trade-mode-normal');
     const modeShiny = byId('trade-mode-shiny');
+    const scopeBox = byId('trade-scope-box');
+    const scopeDex = byId('trade-scope-dex');
     const viewSure = byId('trade-view-sure');
     const viewHeat = byId('trade-view-heat');
     const refreshBtn = byId('trade-refresh');
@@ -28,6 +31,7 @@
     const listEl = byId('trade-list');
 
     let mode = 'normal';
+    let scope = 'box';
     let view = 'sure';
     let data = null;
     let loading = false;
@@ -36,6 +40,8 @@
     try {
       const savedMode = localStorage.getItem(MODE_KEY);
       if (savedMode === 'shiny' || savedMode === 'normal') mode = savedMode;
+      const savedScope = localStorage.getItem(SCOPE_KEY);
+      if (savedScope === 'box' || savedScope === 'dex') scope = savedScope;
       const savedView = localStorage.getItem(VIEW_KEY);
       if (savedView === 'sure' || savedView === 'heat') view = savedView;
     } catch {}
@@ -43,6 +49,8 @@
     function syncButtons() {
       modeNormal.setAttribute('aria-pressed', String(mode === 'normal'));
       modeShiny.setAttribute('aria-pressed', String(mode === 'shiny'));
+      scopeBox.setAttribute('aria-pressed', String(scope === 'box'));
+      scopeDex.setAttribute('aria-pressed', String(scope === 'dex'));
       viewSure.setAttribute('aria-pressed', String(view === 'sure'));
       viewHeat.setAttribute('aria-pressed', String(view === 'heat'));
       refreshBtn.disabled = loading;
@@ -86,13 +94,13 @@
       const main = el('div', 'trade-main');
       const title = el('div', 'trade-title');
       title.append(el('strong', '', row.name || ('#' + row.id)));
-      title.append(el('small', '', 'Lv.' + (row.level || 1)));
+      title.append(el('small', '', row.standard ? '标准个体' : 'Lv.' + (row.level || 1)));
       if (best.sure) title.append(el('span', 'trade-badge', '必成'));
       main.append(title);
       const sub = el('div', 'trade-sub');
       const parts = ['换 ' + (best.name || ('#' + best.id)), HEAT_LABELS[Number(best.heat) || 0] || ''];
       if ((Number(row.sureCount) || 0) > 1) parts.push('可必成 ' + row.sureCount + ' 种');
-      if (best.owned) parts.push('目标已有');
+      if (!row.standard && best.owned) parts.push('目标已有');
       sub.textContent = parts.filter(Boolean).join(' · ');
       main.append(sub);
       item.append(main);
@@ -113,20 +121,28 @@
         if (!loading && !statusEl.hidden && statusEl.textContent === '正在读取交换数据…') setStatus('等待读取当前交换数据…');
         return;
       }
+      const isDex = data.scope === 'dex';
       if (data.mode === 'shiny') {
         const m = data.market || {};
         const moodBits = [];
         if (Number.isFinite(m.mood)) moodBits.push('适合异色 ×' + m.mood);
         if (Number.isFinite(m.speed)) moodBits.push('训练家速度 ×' + m.speed);
         const level = Number.isInteger(m.level) && m.level >= 0 ? (MOOD_LABELS[m.level] || '未知') : '未知';
-        marketEl.textContent = '当前市场：' + level + (moodBits.length ? ' · ' + moodBits.join(' · ') : '') + ' · 需求高 = 100% 必成';
+        marketEl.textContent = (isDex ? '全图鉴（标准个体）：当前市场 ' : '当前市场：') + level +
+          (moodBits.length ? ' · ' + moodBits.join(' · ') : '') + ' · 需求高 = 100% 必成';
+      } else if (isDex) {
+        marketEl.textContent = '全图鉴（标准个体）：按当前需求与延迟计算，不受 Box 影响；必成 = 到期前一定被接受';
       } else {
         marketEl.textContent = '普通交换：必成 = 在到期前一定会被接受，百分比为按当前延迟计算的成功率';
       }
       const tiers = Array.isArray(data.tiers) ? data.tiers : [];
       const allCount = tiers.reduce((n, t) => n + (Array.isArray(t.rows) ? t.rows.length : 0), 0);
       const sureCount = tiers.reduce((n, t) => n + (Array.isArray(t.rows) ? t.rows.filter(r => r.best?.sure).length : 0), 0);
-      summaryEl.textContent = `当前可交出 ${Number(data.usableTotal) || allCount} 只 · 必成 ${Number(data.sureTotal) || sureCount} 只`;
+      const total = Number(data.usableTotal) || allCount;
+      const sure = Number(data.sureTotal) || sureCount;
+      summaryEl.textContent = isDex
+        ? `全图鉴可交换 ${total} 种 · 必成 ${sure} 种`
+        : `当前可交出 ${total} 只 · 必成 ${sure} 只`;
 
       listEl.replaceChildren();
       let shown = 0;
@@ -157,12 +173,13 @@
       if (module.hidden) return;
       const mySeq = ++seq;
       const myMode = mode;
+      const myScope = scope;
       loading = true;
       syncButtons();
       setStatus('正在读取交换数据…');
       try {
-        const res = await send('mega-trade-scan', { mode: myMode });
-        if (mySeq !== seq || myMode !== mode) return;
+        const res = await send('mega-trade-scan', { mode: myMode, scope: myScope });
+        if (mySeq !== seq || myMode !== mode || myScope !== scope) return;
         if (res?.error) {
           data = null;
           setStatus(res.error || '读取交换数据失败。');
@@ -204,6 +221,22 @@
       if (mode === 'shiny') return;
       mode = 'shiny';
       try { localStorage.setItem(MODE_KEY, mode); } catch {}
+      data = null;
+      render();
+      void refresh();
+    };
+    scopeBox.onclick = () => {
+      if (scope === 'box') return;
+      scope = 'box';
+      try { localStorage.setItem(SCOPE_KEY, scope); } catch {}
+      data = null;
+      render();
+      void refresh();
+    };
+    scopeDex.onclick = () => {
+      if (scope === 'dex') return;
+      scope = 'dex';
+      try { localStorage.setItem(SCOPE_KEY, scope); } catch {}
       data = null;
       render();
       void refresh();
