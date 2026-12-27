@@ -12,6 +12,7 @@
   const FILTERS = [
     { key: 'excludeOwned', id: 'trade-exclude-owned', label: '已收集' },
     { key: 'firstStageOnly', id: 'trade-first-stage', label: '初始形态' },
+    { key: 'dailyExchanged', id: 'trade-daily-exchanged', label: '已交换次数' },
     { key: 'excludeFav', id: 'trade-exclude-fav', label: '收藏' },
     { key: 'excludeTeam', id: 'trade-exclude-team', label: '队伍' },
     { key: 'excludeRanked', id: 'trade-exclude-ranked', label: '已升阶' },
@@ -21,6 +22,7 @@
   const DEFAULT_FILTERS = {
     excludeOwned: true,
     firstStageOnly: false,
+    dailyExchanged: true,
     excludeFav: false,
     excludeTeam: false,
     excludeRanked: true,
@@ -108,7 +110,11 @@
       scopeDex.setAttribute('aria-pressed', String(scope === 'dex'));
       viewSure.setAttribute('aria-pressed', String(view === 'sure'));
       viewHeat.setAttribute('aria-pressed', String(view === 'heat'));
-      for (const f of filterBtns) if (f.el) f.el.setAttribute('aria-pressed', String(!!filters[f.key]));
+      for (const f of filterBtns) {
+        if (!f.el) continue;
+        f.el.setAttribute('aria-pressed', String(!!filters[f.key]));
+        if (f.key === 'dailyExchanged') f.el.disabled = mode !== 'shiny';
+      }
       refreshBtn.disabled = loading;
     }
 
@@ -184,7 +190,41 @@
       return wrap;
     }
 
-    function renderRow(row, rank, modeNow) {
+    function makeGoButton(row, modeNow, scopeNow) {
+      const btn = el('button', 'trade-go', '去交换');
+      btn.type = 'button';
+      btn.title = '在游戏交换页预选双方并打开确认窗口（不会自动提交，最后一步由你点）';
+      btn.addEventListener('click', async ev => {
+        ev.stopPropagation();
+        if (btn.disabled) return;
+        const old = btn.textContent;
+        btn.disabled = true;
+        btn.textContent = '打开中…';
+        setStatus('正在打开游戏交换页并预选双方…');
+        try {
+          const res = await send('mega-trade-prepare', {
+            options: {
+              mode: modeNow,
+              scope: scopeNow,
+              targetId: row.id,
+              targetName: row.name,
+              give: row.give || {},
+              filters: { ...filters },
+            },
+          });
+          if (res?.error) setStatus(res.error);
+          else setStatus(res?.message || '已打开确认窗口，请点击最后的「发起交换」按钮。');
+        } catch {
+          setStatus('打开交换页面失败，请刷新游戏页后重试。');
+        } finally {
+          btn.disabled = false;
+          btn.textContent = old;
+        }
+      });
+      return btn;
+    }
+
+    function renderRow(row, rank, modeNow, scopeNow) {
       const best = row.best || {}, give = row.give || {};
       const key = `${row.tier}:${row.id}`;
       const item = el('div', 'trade-item');
@@ -214,6 +254,7 @@
       const side = el('div', 'trade-side');
       side.append(el('span', 'trade-pct' + (best.sure ? ' is-sure' : ''), best.sure ? '必成 100%' : '现在 ' + fmtRate(best.chance)));
       side.append(heatEl(best.heat));
+      side.append(makeGoButton(row, modeNow, scopeNow));
       rowEl.append(side);
       item.append(rowEl);
 
@@ -256,8 +297,14 @@
         if (Number.isFinite(m.mood)) moodBits.push('适合异色 ×' + m.mood);
         if (Number.isFinite(m.speed)) moodBits.push('训练家速度 ×' + m.speed);
         const level = Number.isInteger(m.level) && m.level >= 0 ? (MOOD_LABELS[m.level] || '未知') : '未知';
+        let dailyText = '';
+        const d = data.daily;
+        if (d && Array.isArray(d.used) && Array.isArray(d.caps)) {
+          const tierNames = ['常见', '少见', '稀有'];
+          dailyText = d.caps.map((cap, i) => `${tierNames[i]} ${Math.min(Number(d.used[i]) || 0, Number(cap) || 0)}/${Number(cap) || 0}`).join('、');
+        }
         marketEl.textContent = (isDex ? '目标视角（全图鉴标准个体）：每行是推荐换到的目标 + 最优挂出方案 · 当前市场：' : '目标视角：每行是推荐换到的目标 + 最优挂出方案 · 当前市场：') + level +
-          (moodBits.length ? ' · ' + moodBits.join(' · ') : '') + ' · 需求高 = 100% 必成';
+          (moodBits.length ? ' · ' + moodBits.join(' · ') : '') + ' · 需求高 = 100% 必成' + (dailyText ? ' · 今日已交换：' + dailyText : '');
       } else if (isDex) {
         marketEl.textContent = '目标视角（全图鉴标准个体）：不受 Box 影响；每行是推荐换到的目标 + 最优挂出方案，必成 = 到期前一定被接受';
       } else {
@@ -266,7 +313,7 @@
       const tiers = Array.isArray(data.tiers) ? data.tiers : [];
       const offerTotal = Number(data.offerCount) || 0;
       const missingTotal = Number(data.missingCount) || 0;
-      const activeFilters = FILTERS.filter(f => filters[f.key]).map(f => f.label);
+      const activeFilters = FILTERS.filter(f => filters[f.key] && !(f.key === 'dailyExchanged' && data.mode !== 'shiny')).map(f => f.label);
       summaryEl.textContent = `可挂出 ${offerTotal} 种 · 可换目标 ${missingTotal} 种` +
         (activeFilters.length ? ' · 已筛：' + activeFilters.join('、') : '');
 
@@ -291,15 +338,15 @@
         } else {
           const box = el('div', 'trade-rows');
           let rank = 0;
-          for (const row of rows) box.append(renderRow(row, ++rank, data.mode));
+          for (const row of rows) box.append(renderRow(row, ++rank, data.mode, data.scope));
           section.append(box);
           shown += rows.length;
         }
         listEl.append(section);
       }
-      if (!shown) setStatus(view === 'sure'
+      if (!shown) setStatus(data.notice || (view === 'sure'
         ? '当前筛选下没有 100% 必成的目标：可以切到「热度排行」，或者关掉部分筛选。'
-        : '当前筛选下没有可推荐的目标，可以关掉部分筛选后再看。');
+        : '当前筛选下没有可推荐的目标，可以关掉部分筛选后再看。'));
       else setStatus('');
     }
 

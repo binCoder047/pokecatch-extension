@@ -4044,6 +4044,7 @@
     const excludeTeam=filterSrc.excludeTeam===true;
     const excludeRanked=filterSrc.excludeRanked===true;
     const firstStageOnly=filterSrc.firstStageOnly===true;
+    const dailyExchanged=filterSrc.dailyExchanged===true;
     const excludeCommon=filterSrc.excludeCommon===true;
     const excludeUncommon=filterSrc.excludeUncommon===true;
     const now=Date.now(),HOUR=36e5,MIN=6e4;
@@ -4147,7 +4148,7 @@
           finalId:id,finalName:names[names.length-1],level,
           pathIds:path.slice(),pathNames:names,route:names.join('→'),
           steps:path.length-1,itemsUsed:usedTotal,
-          originId:startId,originName:speciesName(startId,G.DEX?.[startId]),originLevel:startLevel,
+          originId:startId,originName:speciesName(startId,G.DEX?.[startId]),originLevel:startLevel,originUid:mon.uid??null,
           iv:ivAvg(mon),standard:false,
           offerMon:{...mon,id,level},
         });
@@ -4309,10 +4310,32 @@
       if(a.plan.itemsUsed!==b.plan.itemsUsed)return a.plan.itemsUsed<b.plan.itemsUsed;
       return a.plan.finalId<b.plan.finalId;
     };
+    const market={};
+    try{
+      if(typeof W.mood==='function')market.mood=Number(W.mood(now))||0;
+      if(typeof W.moodLevel==='function')market.moodLevel=Number(W.moodLevel(now))||0;
+      if(typeof W.speed==='function')market.speed=Number(W.speed(now))||0;
+    }catch{}
+    let daily=null;
+    if(mode==='shiny'){
+      try{
+        const capsRaw=typeof W.caps==='function'?W.caps():null;
+        const dayInfo=typeof W.day==='function'?W.day():null;
+        if(Array.isArray(capsRaw)&&dayInfo&&Array.isArray(dayInfo.ns)){
+          const today=dayInfo.d||'';
+          const outs=(Array.isArray(S.worldOuts)?S.worldOuts:[]).filter(o=>o?.mon?.shiny&&(o.day||today)===today);
+          const caps=[0,1,2].map(t=>Math.max(0,Number(capsRaw[t])||0));
+          const used=[0,1,2].map(t=>(Number(dayInfo.ns[t])||0)+outs.filter(o=>tierOf(o.mon.id)===t).length);
+          const left=[0,1,2].map(t=>Math.max(0,caps[t]-used[t]));
+          daily={caps,used,left,today};
+        }
+      }catch{daily=null;}
+    }
     const outTiers=[];
     let offerTotal=0,missingTotal=0;
     for(let tier=0;tier<3;tier++){
       if((tier===0&&excludeCommon)||(tier===1&&excludeUncommon))continue;
+      if(dailyExchanged&&daily&&daily.left[tier]<=0)continue;
       const tlist=targetPools[tier],plans=plansByTier[tier],rows=[];
       const offerCount=originSpecies[tier].size;
       const missingCount=tlist.filter(t=>!t.owned&&(!excludeFav||!favSpecies.has(t.id))&&(!firstStageOnly||isFirstStage(t.id))).length;
@@ -4377,7 +4400,7 @@
           id:target.id,name:target.name,tier,owned:target.owned,
           give:{
             id:plan.finalId,name:plan.finalName,level:plan.level,shiny:mode==='shiny',standard:!!plan.standard,
-            originId:plan.originId,originName:plan.originName,originLevel:plan.originLevel,
+            originId:plan.originId,originName:plan.originName,originLevel:plan.originLevel,originUid:plan.standard?null:plan.originUid,
             route:plan.route,steps:plan.steps,itemsUsed:plan.itemsUsed,
           },
           best:{heat:best.heat,delay:Math.round(best.delay*100)/100,chance:Math.round(curChance*10000)/10000,sure:best.sure},
@@ -4388,24 +4411,192 @@
       missingTotal+=missingCount;
       outTiers.push({tier,label:tierLabels[tier],offerCount,missingCount,rows});
     }
-    if(!outTiers.length)return {error:'当前筛选把全部稀有度都排除了，请至少保留一种。'};
-    const market={};
-    try{
-      if(typeof W.mood==='function')market.mood=Number(W.mood(now))||0;
-      if(typeof W.moodLevel==='function')market.moodLevel=Number(W.moodLevel(now))||0;
-      if(typeof W.speed==='function')market.speed=Number(W.speed(now))||0;
-    }catch{}
+    if(!outTiers.length){
+      return {
+        ok:true,mode,scope,standard:scope==='dex',
+        filters:{excludeOwned,excludeFav,excludeTeam,excludeRanked,firstStageOnly,dailyExchanged,excludeCommon,excludeUncommon},
+        now,market,daily,offerCount:0,missingCount:0,tiers:[],
+        notice:mode==='shiny'&&dailyExchanged&&daily?'今日异色交换次数已用完，对应稀有度已跳过；可以关闭「已交换次数」筛选查看全部。':'当前筛选下没有可统计的结果，请放宽筛选。',
+      };
+    }
     return {
       ok:true,mode,scope,standard:scope==='dex',
-      filters:{excludeOwned,excludeFav,excludeTeam,excludeRanked,firstStageOnly,excludeCommon,excludeUncommon},
-      now,market,offerCount:offerTotal,missingCount:missingTotal,tiers:outTiers,
+      filters:{excludeOwned,excludeFav,excludeTeam,excludeRanked,firstStageOnly,dailyExchanged,excludeCommon,excludeUncommon},
+      now,market,daily,offerCount:offerTotal,missingCount:missingTotal,tiers:outTiers,
     };
+  }
+
+  async function tradePrepare(options){
+    const G=NS?.Game,S=G?.S,W=NS?.WorldTrade;
+    if(!S?.mons)return {error:'暂未读到游戏运行数据，请刷新游戏页。'};
+    const mode=options?.mode==='shiny'?'shiny':'normal';
+    const shiny=mode==='shiny';
+    const targetId=Number(options?.targetId);
+    if(!Number.isInteger(targetId)||targetId<=0||!G.DEX?.[targetId])return {error:'目标精灵无效，请刷新后重试。'};
+    const give=options?.give&&typeof options.give==='object'?options.give:{};
+    const filters=options?.filters&&typeof options.filters==='object'?options.filters:{};
+    const sleep=(ms)=>new Promise(r=>setTimeout(r,ms));
+    const waitFor=async(fn,timeout=3500,step=60)=>{
+      const until=Date.now()+timeout;
+      while(Date.now()<until){
+        try{const v=fn();if(v)return v;}catch{}
+        await sleep(step);
+      }
+      try{return fn()||null;}catch{return null;}
+    };
+    const closePicker=()=>{
+      try{
+        const modal=document.querySelector('#modal-root.open .ot-pickdlg:not(.out)');
+        const x=modal?.querySelector('.dc-x');
+        if(x)x.click();
+      }catch{}
+    };
+    const tierOf=(id)=>{try{const t=Number(G.tierIndex?.(id));return t>=0&&t<=2?t:-1;}catch{return -1;}};
+    const finalId=Number(give.id)||0,originId=Number(give.originId)||finalId;
+    if(!finalId||!G.DEX?.[finalId])return {error:'推荐方案缺少挂出精灵信息，请刷新后重试。'};
+    if(tierOf(finalId)!==tierOf(targetId))return {error:'推荐方案与目标稀有度不一致，请刷新后重试。'};
+    if(shiny){
+      try{
+        const capsRaw=typeof W?.caps==='function'?W.caps():null;
+        const dayInfo=typeof W?.day==='function'?W.day():null;
+        if(Array.isArray(capsRaw)&&dayInfo&&Array.isArray(dayInfo.ns)){
+          const today=dayInfo.d||'';
+          const tier=tierOf(targetId);
+          if(tier>=0){
+            const outs=(Array.isArray(S.worldOuts)?S.worldOuts:[]).filter(o=>o?.mon?.shiny&&(o.day||today)===today);
+            const used=(Number(dayInfo.ns[tier])||0)+outs.filter(o=>tierOf(o.mon.id)===tier).length;
+            const cap=Math.max(0,Number(capsRaw[tier])||0);
+            if(used>=cap)return {error:'今日该稀有度异色交换次数已用完，今天不能再发起这个稀有度的交换。'};
+          }
+        }
+      }catch{}
+    }
+    let last=null;
+    try{last=typeof G.roadLastUid==='function'?G.roadLastUid():null;}catch{}
+    const teamUids=new Set(Array.isArray(S.team)?S.team:[]);
+    const okMon=(m)=>{
+      if(!m||m.id==null)return false;
+      if(!!m.shiny!==shiny)return false;
+      if(m.fav)return false;
+      if(filters.excludeTeam&&teamUids.has(m.uid))return false;
+      if(filters.excludeRanked&&Number(m.rank)>0)return false;
+      try{if(typeof G.tradeBlock==='function'&&G.tradeBlock(m,{last}))return false;}catch{}
+      return true;
+    };
+    const mons=Array.isArray(S.mons)?S.mons:[];
+    let mon=null;
+    if(give.originUid!=null&&Number(give.steps||0)===0){
+      const exact=mons.find(m=>m&&m.uid===give.originUid&&+m.id===finalId&&okMon(m));
+      if(exact)mon=exact;
+    }
+    if(!mon){
+      const list=mons.filter(m=>m&&+m.id===finalId&&okMon(m));
+      list.sort((a,b)=>(Number(b.level)||0)-(Number(a.level)||0));
+      mon=list[0]||null;
+    }
+    if(!mon){
+      const evolved=Number(give.steps||0)>0||originId!==finalId;
+      if(evolved){
+        const route=String(give.route||`${give.originName||''}→${give.name||''}`).trim();
+        return {error:`这个方案需要先把 ${route} 进化后再挂出；请先在游戏里完成进化，再回来点「去交换」。`};
+      }
+      return {error:`你的 Box 里没有可交出的 ${give.originName||give.name||G.DEX?.[finalId]?.name||'精灵'}（可能已收藏、在队伍或冷却中）。`};
+    }
+    try{
+      if(document.querySelector('#modal-root.open .modal:not(.out)'))return {error:'请先关闭游戏当前弹窗，再点「去交换」。'};
+    }catch{}
+    try{NS.App?.show?.('trade');}catch{}
+    let screen=await waitFor(()=>{
+      const el=document.querySelector('#screen-trade');
+      return el&&el.classList.contains('active')?el:null;
+    },2500);
+    if(!screen)return {error:'未能打开游戏交换页面，请刷新游戏页后重试。'};
+    if(!screen.querySelector('.ot-box.add.give')){
+      try{NS.Screens?.trade?.render?.();}catch{}
+      await sleep(120);
+      screen=document.querySelector('#screen-trade');
+    }
+    const tabFor=()=>[...document.querySelectorAll('#screen-trade [data-ot-tab]')].find(b=>String(b.dataset.otTab||'')===(shiny?'1':''));
+    let tab=tabFor();
+    if(shiny&&!tab)return {error:'当前游戏界面没有异色交换页签（可能未开启世界交换或未登录）。'};
+    if(tab&&!tab.classList.contains('on')){
+      tab.click();
+      await waitFor(()=>{
+        const nt=tabFor();
+        return nt&&nt.classList.contains('on')&&document.querySelector('#screen-trade .ot-box.add.give');
+      },3000);
+    }
+    const addGive=await waitFor(()=>document.querySelector('#screen-trade .ot-box.add.give'),3500);
+    if(!addGive)return {error:'当前交换页没有可用的挂单表单（可能挂单已满、市场维护中或未登录世界交换）。'};
+    addGive.click();
+    const pickerModal=await waitFor(()=>{
+      const mods=[...document.querySelectorAll('#modal-root .ot-pickdlg:not(.out)')];
+      return mods.find(m=>m.querySelector('.ot-cell'))||null;
+    },8000);
+    if(!pickerModal)return {error:'未能打开交出精灵的选择窗口，请刷新游戏页后重试。'};
+    const findGiveCell=()=>{
+      const cells=[...pickerModal.querySelectorAll('.ot-cell')];
+      const matched=cells.filter(c=>{
+        if(c.classList.contains('ot-wait')||c.disabled)return false;
+        const img=c.querySelector('img[data-id]');
+        return img&&Number(img.dataset.id)===Number(mon.id);
+      });
+      if(!matched.length)return null;
+      const lv=Number(mon.level)||0;
+      if(lv>0){
+        const re=new RegExp('(?:^|\\D)'+lv+'(?:\\D|$)');
+        const exact=matched.find(c=>re.test((c.title||'')+' '+(c.textContent||'')));
+        if(exact)return exact;
+      }
+      return matched[0];
+    };
+    const giveCell=findGiveCell();
+    if(!giveCell){
+      closePicker();
+      return {error:`没有在交换选择框里找到可交出的 ${G.DEX?.[mon.id]?.name||give.name||'精灵'}（可能被收藏、在队伍或交换冷却中）。`};
+    }
+    giveCell.click();
+    const targetModal=await waitFor(()=>{
+      const mods=[...document.querySelectorAll('#modal-root .ot-pickdlg:not(.out)')];
+      for(const m of mods){
+        if(m===pickerModal)continue;
+        const cell=m.querySelector(`.ot-cell img[data-id="${targetId}"]`)?.closest('.ot-cell');
+        if(cell&&!cell.classList.contains('ot-wait')&&!cell.disabled)return m;
+      }
+      return null;
+    },9000);
+    if(!targetModal){
+      closePicker();
+      return {error:`没有在目标选择框里找到 ${G.DEX?.[targetId]?.name||options?.targetName||'目标精灵'}（可能被地区或交换条件限制）。`};
+    }
+    const targetCell=[...targetModal.querySelectorAll('.ot-cell')].find(c=>{
+      const img=c.querySelector('img[data-id]');
+      return img&&Number(img.dataset.id)===targetId&&!c.classList.contains('ot-wait')&&!c.disabled;
+    });
+    if(!targetCell){
+      closePicker();
+      return {error:'没有找到可点的目标精灵。'};
+    }
+    targetCell.click();
+    const confirm=await waitFor(()=>{
+      const mods=[...document.querySelectorAll('#modal-root .ot-dlg:not(.ot-pickdlg):not(.out)')];
+      return mods.find(m=>m.querySelector('.ot-pair'))||mods[0]||null;
+    },5000);
+    if(!confirm){
+      closePicker();
+      return {error:'双方已经选好，但确认窗口没有出现，请查看游戏交换页面。'};
+    }
+    const confirmBtn=confirm.querySelector('.modal-actions .primary, .modal-actions button.primary');
+    if(confirmBtn?.disabled){
+      return {ok:false,opened:true,error:'已打开确认窗口，但当前条件还不能发起（例如费用不足或今日次数已满），请在弹窗里查看提示。'};
+    }
+    return {ok:true,opened:true,message:'已打开确认窗口，请点击最后的「发起交换」按钮。'};
   }
 
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
   const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);
-  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan']);
+  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan','trade-prepare']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -4418,16 +4609,17 @@
     const isLegacy = isCalculation && event.data.legacy === true;
     if(type!=='pc-ch:r'||typeof id!=='string'||(!isCalculation&&!operations.has(op)))return;
     const colorFeed=op==='pokeblock'&&options?.op==='feed';
-    if(op==='candy-feed'||op==='elite-apply'||colorFeed||op==='raid-auto-start'){
+    if(op==='candy-feed'||op==='elite-apply'||colorFeed||op==='raid-auto-start'||op==='trade-prepare'){
       (async()=>{
         let data;
         try{
           if(!nativeReady())data={error:'暂未读到游戏运行数据，请刷新游戏页。'};
           else if(op==='raid-auto-start')data=await raidAutoStart(options);
+          else if(op==='trade-prepare')data=await tradePrepare(options);
           else if(colorFeed)data=await feedColorToMax(options);
           else data=op==='candy-feed'?await candyFeed(options):await applyEliteTeam(options);
         }catch{
-          data={error:colorFeed?'喂养失败，请刷新重试。':op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':op==='raid-auto-start'?'开始异色团体战失败，请刷新后重试。':'喂糖失败，请刷新重试。'};
+          data={error:colorFeed?'喂养失败，请刷新重试。':op==='elite-apply'?'游戏队伍接口暂不可用，请刷新后重新模拟。':op==='raid-auto-start'?'开始异色团体战失败，请刷新后重试。':op==='trade-prepare'?'打开交换页失败，请刷新游戏页后重试。':'喂糖失败，请刷新重试。'};
         }
         window.postMessage({type:'pc-ch:d',id,data},location.origin);
       })();

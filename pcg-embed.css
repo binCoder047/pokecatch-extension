@@ -118,6 +118,7 @@ body.pcg-embed #craft-confirm-list{max-height:none!important;overflow:visible!im
 body.pcg-embed .trade-filters{display:flex;flex-wrap:wrap;gap:5px}
 body.pcg-embed .trade-chip-toggle{padding:4px 8px!important;font-size:11.5px!important;border-radius:8px!important;font-weight:500}
 body.pcg-embed .trade-chip-toggle[aria-pressed="true"]{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;border-color:#f4d267!important;font-weight:700}
+body.pcg-embed .trade-chip-toggle:disabled{opacity:.45;cursor:not-allowed}
 .trade-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--glass-rim);border-radius:10px;background:rgba(0,0,0,.18)}
 body.pcg-embed .trade-seg button{background:transparent!important;border:0!important;box-shadow:none!important;color:#cfc2ae!important;padding:4px 9px!important;font-size:12px;border-radius:7px;font-weight:500}
 body.pcg-embed .trade-seg button[aria-pressed="true"]{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;font-weight:700}
@@ -164,6 +165,9 @@ body.pcg-embed .trade-seg button[aria-pressed="true"]{background:linear-gradient
 .trade-badge{flex:none;padding:1px 5px;border-radius:5px;background:rgba(126,217,87,.16);color:#9be87a;font-size:10px;font-weight:700;line-height:1.3}
 .trade-sub{font-size:11px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
 .trade-side{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none}
+.trade-go{padding:2px 7px;border:1px solid rgba(216,167,47,.55);border-radius:6px;background:rgba(216,167,47,.14);color:#ffe39a;font-size:10.5px;font-weight:600;line-height:1.3;cursor:pointer;white-space:nowrap}
+.trade-go:hover{background:rgba(216,167,47,.28);border-color:#f4d267}
+.trade-go:disabled{opacity:.6;cursor:wait}
 .trade-pct{font-size:11.5px;font-weight:700;line-height:1.2;color:#ffd27a;font-variant-numeric:tabular-nums;white-space:nowrap}
 .trade-pct.is-sure{color:#9be87a}
 .trade-dem{display:inline-flex;align-items:flex-end;gap:2px;height:12px}

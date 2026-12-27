@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const pending=new Map();
-  const ops=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan']);
+  const ops=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan','trade-prepare']);
 
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
   const LANG_RE=/\/bundle\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
@@ -188,7 +188,7 @@
       try{saveJson=localStorage.getItem('gachamon-save-v1')||'';}catch{}
       return {ok:true,origin:location.origin,appUrl:activeBundleUrl(),langUrl:activeLangUrl(),saveJson};
     }
-    const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-elite-restore-bans','mega-elite-leave-catch','mega-elite-start-battle','mega-elite-battle-state','mega-candy-state','mega-candy-feed','mega-candy-stop','mega-candy-auto-state','mega-candy-auto-start','mega-raid-auto-state','mega-raid-auto-start','mega-ban-list','mega-ban-open','mega-ban-clear-all','mega-ban-stun-spore','mega-craft-rank-check','mega-eat-berry','mega-zone-enter','mega-trade-scan'].includes(request.type);
+    const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-elite-restore-bans','mega-elite-leave-catch','mega-elite-start-battle','mega-elite-battle-state','mega-candy-state','mega-candy-feed','mega-candy-stop','mega-candy-auto-state','mega-candy-auto-start','mega-raid-auto-state','mega-raid-auto-start','mega-ban-list','mega-ban-open','mega-ban-clear-all','mega-ban-stun-spore','mega-craft-rank-check','mega-eat-berry','mega-zone-enter','mega-trade-scan','mega-trade-prepare'].includes(request.type);
     const calculation = request.type.startsWith('mega-mine-calc-');
     const op = request.type.slice(calculation ? 'mega-mine-calc-'.length : localRead ? 'mega-'.length : 'mega-mine-'.length);
     const allowed = calculation ? ['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots'].includes(op) : ops.has(op);
@@ -202,7 +202,7 @@
     return new Promise(resolve=>{
       const id=crypto.randomUUID();
       function settle(data){clearTimeout(timeout);pending.delete(id);resolve(data);}
-      const timeout=setTimeout(()=>settle({error:op==='trade-scan'?'读取交换热度超时，请刷新游戏页后重试。':op==='raid-auto-start'?'异色团体战配队计算超时，请保持游戏页面在前台后重试。':localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'||op==='raid-auto-start'||(op==='pokeblock'&&request.options?.op==='feed')?90000:op==='trade-scan'?15000:1400);
+      const timeout=setTimeout(()=>settle({error:op==='trade-scan'?'读取交换热度超时，请刷新游戏页后重试。':op==='trade-prepare'?'打开交换页面超时，请刷新游戏页后重试。':op==='raid-auto-start'?'异色团体战配队计算超时，请保持游戏页面在前台后重试。':localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'||op==='raid-auto-start'||(op==='pokeblock'&&request.options?.op==='feed')?90000:op==='trade-scan'?15000:op==='trade-prepare'?30000:1400);
       pending.set(id,settle);
       const details = calculation ? {
         day:request.day,start:request.start,runN:request.runN,ten:request.ten,deepMode:request.deepMode,
