@@ -85,7 +85,8 @@
     const steer = tog('shauto', shinyAuto, t.shAuto) + (shinyAuto && catchState ? sub(eat(catchState)) : '')
       + (shinyAuto && drawState ? sub(eat(drawState)) : '');
     const pill = (act, on, label, tip) => `<button type="button" class="cc-ptog${on ? ' cc-on' : ''}" data-act="${act}" aria-pressed="${on}" title="${esc(tip)}">${on ? ico('check') : ''}${label}</button>`;
-    let pills = shinyAuto ? pill('shautopick', shinyAutoPick, t.shAutoPick, t.shAutoPickTip(LAND_AHEAD)) : '', pillSub = '';
+    let pills = shinyAuto ? pill('shautopick', shinyAutoPick, t.shAutoPick, t.shAutoPickTip(LAND_AHEAD))
+      + pill('shfast', shinyFast, t.shFast, t.shFastTip(LAND_AHEAD)) : '', pillSub = '';
     // The list for the region you are in, with the shinies only another opened region gives up to its last row: the first
     // SHINY_LIST of them
     const list = shinyList(f).slice(0, SHINY_LIST);
@@ -118,7 +119,13 @@
       }
       seq = `<div class="cc-sec"><div class="cc-label"><span>${t.shSeqLabel}</span>${state ? `<span class="cc-meta">${state}</span>` : ''}${helpBtn('shList')}</div><ol class="cc-q">${rows}</ol></div>`;
     }
-    const switches = `<div class="cc-sec"><div class="cc-label"><span>${t.autoLabel}</span>${helpBtn('shSteer', steerTip)}</div>${steer}${pills ? `<div class="cc-ptogs">${pills}</div>` : ''}${pillSub}</div>`;
+    const fchs = shinyAuto && shinyFast ? fastChapterList() : [];
+    const fch = fchs.length ? fastChapter() : null;
+    const fastSel = shinyFastCh != null && fchs.includes(shinyFastCh) ? String(shinyFastCh) : '';
+    const fastRow = shinyAuto && shinyFast
+      ? `<div class="cc-fastrow"><span>${t.shFastChapter}</span><select data-fast-ch aria-label="${esc(t.shFastChapter)}"><option value="">${esc(t.shFastAuto)}${fch != null ? ` · ${esc(chapterName(fch))}` : ''}</option>${fchs.map((ch) => `<option value="${ch}"${String(ch) === fastSel ? ' selected' : ''}>${esc(chapterName(ch))} · ${freshWilds(ch).length} ${esc(t.shFastGrass)}</option>`).join('')}</select></div>`
+      : '';
+    const switches = `<div class="cc-sec"><div class="cc-label"><span>${t.autoLabel}</span>${helpBtn('shSteer', steerTip)}</div>${steer}${pills ? `<div class="cc-ptogs">${pills}</div>` : ''}${fastRow}${pillSub}</div>`;
     const chips = [...shinyPicks].map((id, i) => `<button class="cc-chip" type="button" data-shpick="${id}" title="${esc([rawName(id), shinyHeldTip(id)].filter(Boolean).join(' · '))}">${shinyPicks.size > 1 ? `<b class="cc-chip-n">${i + 1}</b>` : ''}<span class="cc-sp">${spr(id, 22, 20, true)}</span>${nameOf(id)}${ico('x')}</button>`).join('');
     const addChip = `<button class="cc-chip cc-add${shSearchOpen ? ' cc-on' : ''}" type="button" data-shadd aria-expanded="${shSearchOpen}">${ico('plus')}${t.shAdd}</button>`;
     const targets = `<div class="cc-sec"><div class="cc-label"><span>${t.shTargets}</span>${helpBtn('shTargets')}</div><div class="cc-chips">${chips}${addChip}</div></div>`;
@@ -243,6 +250,8 @@
       const opts = r.rows.length ? `<ol class="cc-q">${rows}</ol>${pager}` : r.all && ready ? `<div class="cc-empty">${t.shOptNoWorth(r.all)}</div>` : none;
       where = `<div class="cc-sec"><div class="cc-label cc-wrapl"><span>${label}</span>${helpBtn('shOpts', t.help.shOpts + '\n' + t.shRecSrc)}</div>${turnSeg}${seg}${pick}${missLine}${opts ? `<div class="cc-optlist">${opts}</div>` : ''}${ready ? '' : `<div class="cc-empty">${t.shLaterWorking}</div>`}</div>`;
     }
-    return `<div class="cc-sec">${head}</div>` + switches + targets + seq + where;
+    const logLines = shinyLogText();
+    const log = `<div class="cc-sec"><div class="cc-label"><button class="cc-foldbtn" type="button" data-act="shlog" aria-expanded="${shLogOpen}">${ico('down')}<span>${t.shLogTitle}</span><span class="cc-meta">${shinyLog.length}</span></button><button class="cc-link" type="button" data-shlog-copy>${t.shLogCopy}</button><button class="cc-link" type="button" data-shlog-clear>${t.shLogClear}</button></div>${shLogOpen ? `<pre class="cc-shlog">${esc(logLines || t.shLogEmpty)}</pre>` : ''}</div>`;
+    return `<div class="cc-sec">${head}</div>` + switches + targets + seq + where + log;
   }
 

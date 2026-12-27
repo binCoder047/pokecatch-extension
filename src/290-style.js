@@ -815,6 +815,13 @@
 #cc-panel .cc-ugauto-hd>b{flex:1;min-width:0}
 #cc-panel .cc-ugauto.cc-folded>:not(.cc-ugauto-hd):not(.cc-ugauto-msg){display:none!important}
 #cc-panel .cc-castauto-panel.cc-folded>:not(.cc-castauto-head){display:none!important}
+#cc-panel .cc-fastrow{display:flex;align-items:center;gap:6px;margin-top:8px}
+#cc-panel .cc-fastrow>span{flex:none;font-size:12.5px;color:var(--soft)}
+#cc-panel .cc-fastrow select{flex:1 1 0;width:0;min-width:0;height:34px;padding:0 24px 0 10px;background:var(--card) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%239aa4bc' stroke-width='2.2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m6 9 6 6 6-6'/%3E%3C/svg%3E") no-repeat right 8px center/13px 13px;color:var(--text);border:1px solid var(--line);border-radius:10px;font:12.5px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;appearance:none;-webkit-appearance:none;color-scheme:dark;cursor:pointer;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+#cc-panel .cc-fastrow select:hover{border-color:var(--line2)}
+#cc-panel .cc-fastrow select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(246,196,69,.14)}
+#cc-panel .cc-shlog{margin:6px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--dim);font:11px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+@media (max-width:640px){#cc-panel .cc-fastrow select{font-size:16px}}
 @media (prefers-reduced-motion:reduce){#cc-panel,#cc-panel *,#cc-toast{transition:none!important}}
 ` + PCG_EXTRA_CSS;
 

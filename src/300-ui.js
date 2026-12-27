@@ -496,6 +496,11 @@
       if (e.target.value !== '') setStepAt(e.target.value);
       e.target.value = stepAt;
     });
+    body.addEventListener('change', (e) => {
+      const fastCh = e.target.closest?.('[data-fast-ch]');
+      if (!fastCh) return;
+      setShinyFastCh(fastCh.value === '' ? null : +fastCh.value);
+    });
     // setExtra clamps; the inputs show what it kept
     const onExtra = () => { setExtra(els.min.value, els.max.value); els.min.value = extraMin; els.max.value = extraMax; };
     els.min.addEventListener('change', onExtra);
@@ -758,11 +763,17 @@
       if (pgoal) { pushGoalToggle(pgoal.dataset.pushGoal); render(true); return; }
       const rb = e.target.closest('[data-renew]');
       if (rb) { setRenew(rb.dataset.renew, !renewKeys.has(rb.dataset.renew)); return; }
+      const shCopy = e.target.closest('[data-shlog-copy]');
+      if (shCopy) { copyText(shinyLogText()).then((ok) => showToast(ok ? T().shLogCopied : T().shLogCopyFail)); return; }
+      const shClear = e.target.closest('[data-shlog-clear]');
+      if (shClear) { shinyLogClear(); render(true); return; }
       const act = e.target.closest('[data-act]');
       if (act) {
         if (act.dataset.act === 'shauto') setShinyAuto(!shinyAuto);
         else if (act.dataset.act === 'shberry') setBerryAuto(!berryAuto);
         else if (act.dataset.act === 'shautopick') setShinyAutoPick(!shinyAutoPick);
+        else if (act.dataset.act === 'shfast') setShinyFast(!shinyFast);
+        else if (act.dataset.act === 'shlog') { shLogOpen = !shLogOpen; store.set('shLogOpen', shLogOpen); render(true); }
         else if (act.dataset.act === 'shhold') holdShiny(+act.dataset.shn);
         else if (act.dataset.act === 'qberry') setHuntBerry(!huntBerry);
         else if (act.dataset.act === 'pushauto') { setPushAuto(!pushAuto); render(true); }

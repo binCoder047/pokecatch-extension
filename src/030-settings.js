@@ -110,6 +110,10 @@
   // Species whose wild shiny the landing steers to, and its switch
   let shinyPicks = new Set(idList(store.get('shinyPicks', [])));
   let shinyAuto = store.get('shinyAuto', false) === true;
+  let shinyFast = store.get('shinyFast', false) === true;
+  const savedFastCh = store.get('shinyFastCh', null);
+  let shinyFastCh = Number.isInteger(savedFastCh) && savedFastCh >= 0 ? savedFastCh : null;
+  let shLogOpen = store.get('shLogOpen', false) === true;
   // Picks from what a shiny battle can be, one a battle, for the next few shinies: steering goes for a pick alone with
   // that shiny. id 0 is a pick you cancelled, which the automatic pick leaves alone; auto marks one it made; draws keeps
   // the draw berries a pick counts on (drawsOf drops any that is not one once the game's berry table is there, so a start

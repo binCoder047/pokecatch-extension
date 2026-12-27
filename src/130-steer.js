@@ -8,6 +8,146 @@
   const LAND_MARGIN = 0.05;  // the run in progress keeps a shiny unless a move gives a target this much more often
   let landing = null;        // the plan holding the run or moving for a shiny this tick
   let landRun = { n: -1, moves: 0 };
+
+  // ---------- Shiny run log / fast grind / special-node cleanup ----------
+  // A small ring of the last steering/fast-grind/cleanup actions, kept across refreshes so a failed landing can be looked
+  // at after the fact. Only state changes are written; the full text is copied from the 路闪 tab.
+  const SH_LOG_MAX = 120;
+  let shinyLog = (() => {
+    try {
+      const a = store.get('shinyLog', []);
+      return Array.isArray(a) ? a.filter((x) => x && typeof x.tag === 'string' && typeof x.text === 'string').slice(-SH_LOG_MAX) : [];
+    } catch { return []; }
+  })();
+  function shinyLogAdd(tag, text) {
+    if (!text) return;
+    const line = String(text).slice(0, 300);
+    const last = shinyLog.at(-1);
+    if (last && last.tag === tag && last.text === line) { last.t = Date.now(); last.n = (last.n || 1) + 1; }
+    else shinyLog.push({ t: Date.now(), tag, text: line, n: 1 });
+    if (shinyLog.length > SH_LOG_MAX) shinyLog.splice(0, shinyLog.length - SH_LOG_MAX);
+    store.set('shinyLog', shinyLog);
+  }
+  function shinyLogClear() { shinyLog = []; store.del('shinyLog'); }
+  function shinyLogText() {
+    const f = (n) => String(n).padStart(2, '0');
+    return shinyLog.map((x) => {
+      const d = new Date(x.t);
+      return `[${f(d.getHours())}:${f(d.getMinutes())}:${f(d.getSeconds())}] ${x.tag}${x.n > 1 ? `×${x.n}` : ''} ${x.text}`;
+    }).join('\n');
+  }
+  // 快速刷等待：异色还远（> LAND_AHEAD 场）时在选定章节反复重开刷草丛，进入 LAND_AHEAD 场以内交回落点追踪。
+  const FAST_NODE_STOP = new Set(['trainer', 'gym', 'elite', 'boss', 'legend', 'raid', 'mega', 'megaRaid', 'tower', 'league']);
+  const FAST_NODE_PASS = /(shop|store|mart|market|merchant|boutique|question|unknown|item|find|gift|trade|egg|unlock)/;
+  let fastWasActive = false, fastSig = '', landLastAct = '';
+  let cleanWatch = null;   // { ch, fromNodes, tries, pendingUntil, cleaning, status }
+  const CLEAN_MAX = 10, FAST_RESTART_GRACE = 8000;
+
+  function specialWildCount(nodes) {
+    let n = 0;
+    for (const node of Array.isArray(nodes) ? nodes : []) if (node?.type === 'wild' && node.phenom) n++;
+    return n;
+  }
+  function fastNodeKind(node) {
+    if (!node || typeof node !== 'object') return 'wait';
+    const raw = node.type != null ? node.type : (node.kind != null ? node.kind : '');
+    const t = String(raw).trim().toLowerCase();
+    if (t === 'wild') return node.special ? 'stop' : 'grass';
+    if (t === 'heal') return 'pass';
+    if (FAST_NODE_PASS.test(t)) return 'pass';
+    const label = String(node.name || node.label || '').toLowerCase();
+    if (FAST_NODE_PASS.test(label) || /(商店|超市|市场)/.test(label)) return 'pass';
+    if (node.shop || node.store || node.shopOpen || node.boutique) return 'pass';
+    if (!t && (node.species || node.areas || node.spawns || node.pool)) return 'grass';
+    if (!t) return 'wait';
+    return 'stop';
+  }
+  const fastChapterList = (adv = ADV()) => wildChapters(adv).filter((ch) => freshWilds(ch).length > 0);
+  function fastChapter(adv = ADV()) {
+    const list = fastChapterList(adv);
+    if (!list.length) return null;
+    if (shinyFastCh != null && list.includes(shinyFastCh)) return shinyFastCh;
+    let best = list[0], score = -1;
+    for (const ch of list) {
+      const n = freshWilds(ch).length;
+      if (n > score || (n === score && ch === adv?.chapter)) { score = n; best = ch; }
+    }
+    return best;
+  }
+  function fastSetStatus(sig, text, logText = null) {
+    status = text;
+    if (sig !== fastSig) {
+      fastSig = sig;
+      if (logText) shinyLogAdd('快速刷', logText);
+    }
+  }
+  function fastTick(plan) {
+    const adv = ADV(), t = T();
+    if (!adv || special(adv)) return false;
+    const need = plan.n - wildNext();
+    if (!(need > LAND_AHEAD)) return false;
+    landing = plan;
+    fastWasActive = true;
+    if (adv.paused) { fastSetStatus('paused', t.gamePaused); return true; }
+    if (adv.capture?.on === false) { fastSetStatus('capoff', t.shCapOff); return true; }
+    const ch = fastChapter(adv);
+    if (ch == null) { fastSetStatus('noch', t.shFastNoCh); return true; }
+    const place = placeName(ch);
+    if (adv.chapter !== ch) {
+      if (!queued) {
+        fastSetStatus(`go:${ch}`, t.shFastGo(place, num(need)), `前往 ${place} 开始快速刷（还差 ${need} 场）`);
+        const want = plan.n;
+        schedule('restart', ch, () => {
+          const a = ADV(), n = landNext();
+          return !!(shinyAuto && shinyFast && a && !special(a) && a.chapter !== ch && fastChapter(a) === ch && n && n.n === want && n.n - wildNext() > LAND_AHEAD);
+        });
+      } else status = t.shFastGo(place, num(need));
+      return true;
+    }
+    const nodes = Array.isArray(adv.nodes) ? adv.nodes : [];
+    const idx = adv.node | 0;
+    if (!nodes.length) { fastSetStatus(`nodes:${ch}`, t.shFastWaitNodes(place)); return true; }
+    if (idx >= nodes.length) { fastRestart(ch, nodes, plan, t.shFastEnd(place, num(need)), 'end'); return true; }
+    const node = nodes[idx];
+    const raw = node && (node.type != null ? node.type : node.kind);
+    const type = raw == null ? '' : String(raw).trim().toLowerCase();
+    const kind = fastNodeKind(node);
+    if (kind === 'wait') { fastSetStatus(`wait:${ch}:${idx}`, t.shFastWaitData(place, idx + 1, nodes.length)); return true; }
+    if (kind === 'grass' || kind === 'pass') {
+      const label = kind === 'grass' ? t.shFastGrass : type === 'heal' ? t.shFastHeal : t.shFastShop;
+      fastSetStatus(`run:${ch}:${idx}:${kind}`, t.shFastRun(place, idx + 1, nodes.length, label, num(need)));
+      return true;
+    }
+    if (idx === 0) { fastSetStatus(`blocked:${ch}:${type}`, t.shFastBlocked(place, type || t.shFastNonGrass), `第 ${ch + 1} 章开头是 ${type || '非草丛'}，快速刷跳过`); return true; }
+    fastRestart(ch, nodes, plan, t.shFastRestart(place, type || t.shFastNonGrass, num(need)), 'stop');
+    return true;
+  }
+  function fastRestart(ch, nodes, plan, text, reason) {
+    if (queued) { status = text; return; }
+    const idx = ADV()?.node | 0;
+    fastSetStatus(`restart:${ch}:${reason}:${idx}:${plan.n - plan.w}`, text, `第 ${ch + 1} 章${reason === 'end' ? '已走完' : '遇到非草丛'} → 重开快速刷（还差 ${plan.n - plan.w} 场）`);
+    const want = plan.n;
+    schedule('restart', ch, () => {
+      const a = ADV(), n = landNext();
+      return !!(shinyAuto && shinyFast && a && !special(a) && a.chapter === ch && a.nodes === nodes && fastChapter(a) === ch && n && n.n === want && n.n - wildNext() > LAND_AHEAD);
+    });
+  }
+  function setShinyFast(on) {
+    shinyFast = on === true;
+    store.set('shinyFast', shinyFast);
+    fastSig = ''; fastWasActive = false;
+    shinyLogAdd('快速刷', shinyFast ? '开启快速刷等待' : '关闭快速刷等待');
+    cancelQueued(); tick(true);
+  }
+  function setShinyFastCh(ch) {
+    const valid = Number.isInteger(ch) && fastChapterList().includes(ch);
+    shinyFastCh = valid ? ch : null;
+    if (shinyFastCh == null) store.del('shinyFastCh'); else store.set('shinyFastCh', shinyFastCh);
+    fastSig = '';
+    const pick = fastChapter();
+    shinyLogAdd('快速刷', `快速刷章节改为 ${pick == null ? '无' : placeName(pick)}`);
+    cancelQueued(); tick(true);
+  }
   // The species steering goes for at battle n: the pick made for it, or the targets. A pick is over once its battle has
   // passed, or on another trainer's save.
   const choiceAt = (n) => shinyChoices.find((c) => c.n === n && c.who === trainerKey()) || null;
@@ -401,9 +541,55 @@
     part('shiny pick', autoChoose);
     pickOff = -1;
     let plan = landPlan();
-    if (!plan) return;
+    if (!plan) { cleanWatch = null; fastWasActive = false; fastSig = ''; return; }
     if (landRun.n !== plan.n) landRun = { n: plan.n, moves: 0 };
+    if (fastWasActive && !(shinyFast && shinyAuto && plan.far && !plan.live)) {
+      fastWasActive = false; fastSig = '';
+      if (shinyFast && shinyAuto && !plan.far) shinyLogAdd('快速刷', t.shFastHandoff(LAND_AHEAD));
+    }
+    if (cleanWatch) {
+      if (cleanWatch.cleaning) {
+        if (adv.chapter === cleanWatch.ch && adv.nodes !== cleanWatch.fromNodes) {
+          // a fresh run has arrived; check it below
+        } else if (Date.now() > cleanWatch.pendingUntil) {
+          cleanWatch = null;
+        } else {
+          landing = plan; status = cleanWatch.status || status; return;
+        }
+      }
+      if (cleanWatch && adv.chapter === cleanWatch.ch && adv.nodes !== cleanWatch.fromNodes) {
+        const fresh = Array.isArray(adv.nodes) ? adv.nodes : [];
+        cleanWatch.fromNodes = fresh;
+        const specials = specialWildCount(fresh);
+        if (!specials) {
+          if (cleanWatch.tries) shinyLogAdd('清场', `第 ${adv.chapter + 1} 章重开 ${cleanWatch.tries} 次后已无占野外计数的特殊节点`);
+          cleanWatch = null;
+        } else if (cleanWatch.tries >= CLEAN_MAX) {
+          shinyLogAdd('清场', `第 ${adv.chapter + 1} 章连续重开 ${CLEAN_MAX} 次仍有 ${specials} 个占野外计数的特殊节点，按当前地图继续`);
+          cleanWatch = null;
+        } else if (!plan.live && !shinyOnRun(adv)) {
+          const attempt = ++cleanWatch.tries;
+          cleanWatch.cleaning = true;
+          cleanWatch.pendingUntil = Date.now() + FAST_RESTART_GRACE;
+          cleanWatch.status = t.shCleanReroll(attempt, specials);
+          landing = plan; status = cleanWatch.status;
+          shinyLogAdd('清场', `第 ${adv.chapter + 1} 章有 ${specials} 个占野外计数的特殊节点 → 第 ${attempt} 次重开`);
+          const chNow = adv.chapter, nodesNow = adv.nodes;
+          schedule('restart', chNow, () => {
+            const a = ADV();
+            return !!(shinyAuto && cleanWatch && cleanWatch.cleaning && cleanWatch.ch === chNow && a && a.chapter === chNow && a.nodes === nodesNow && !shinyOnRun(a));
+          });
+          return;
+        } else {
+          shinyLogAdd('清场', `第 ${adv.chapter + 1} 章有 ${specials} 个占野外计数的特殊节点，但本轮有异色待抓，保留本轮`);
+          cleanWatch = null;
+        }
+      } else if (cleanWatch && !cleanWatch.cleaning && Date.now() > cleanWatch.pendingUntil) {
+        cleanWatch = null;
+      }
+    }
     if (plan.far) {
+      if (shinyAuto && shinyFast && fastTick(plan)) return;
       // A held pick no place lands now waits in the League within LAND_AHEAD, named here with when; far off, battles
       // pass in the chapter set for it, the other modes waiting
       const held = !plan.live && heldAt(plan.n), L = held ? holdLeague() : null;
@@ -439,6 +625,11 @@
       }
     }
     if (a.kind === 'none') { status = spent ? t.shGaveUp(landRun.moves) : t.shNoWay; return; }
+    const actSig = `${a.kind}|${a.ch ?? ''}|${plan.n}|${landRun.moves}`;
+    if (actSig !== landLastAct) {
+      landLastAct = actSig;
+      shinyLogAdd('定位', `${a.kind}${a.ch != null ? ` → 第 ${a.ch + 1} 章` : ''} · 异色 n=${plan.n}（还差 ${plan.n - plan.w} 场）· 已重开 ${landRun.moves}/${LAND_TRIES} 次`);
+    }
     landing = plan; holding = hold;
     if (a.kind === 'park' || a.kind === 'parked') {
       idling = a;
@@ -464,6 +655,9 @@
   // land the shiny count toward its tries; going ahead to a chapter and keeping it there do not.
   function landMove(plan, a) {
     const { n } = plan, { kind, ch } = a;
+    if (!cleanWatch || cleanWatch.ch !== ch) {
+      if (!cleanWatch || !cleanWatch.cleaning) cleanWatch = { ch, fromNodes: ADV()?.nodes || null, tries: 0, pendingUntil: Date.now() + 12000, cleaning: false, status: status || '' };
+    } else if (!cleanWatch.cleaning) cleanWatch.status = status || cleanWatch.status;
     schedule(ch === ADV().chapter ? 'restart' : 'go', ch, () => {
       const p = landPlan();
       if (!p || p.far || p.n !== n || landRun.n !== n || landRun.moves >= LAND_TRIES) return false;
@@ -521,7 +715,10 @@
     const r = shinyRows(next.n, next.mult), can = r.rows.filter((o) => (o.ok || o.eat) && !o.draws);
     if (c && can.some((o) => o.base === r.pick)) return;
     const best = can.some((o) => o.target != null) ? null : can.filter((o) => o.rec).sort((a, b) => a.rec.rank - b.rec.rank)[0];
-    if (best || c) setChoice(next.n, best ? { n: next.n, id: best.id, who: trainerKey(), auto: true } : null);
+    if (best || c) {
+      setChoice(next.n, best ? { n: next.n, id: best.id, who: trainerKey(), auto: true } : null);
+      if (best) shinyLogAdd('定位', `自动选定 ${rawName(best.id)}（第 ${next.n} 场异色）`);
+    }
   }
   function setShinyAutoPick(on) {
     shinyAutoPick = on; store.set('shinyAutoPick', on);
@@ -532,6 +729,8 @@
   function setShinyAuto(on) {
     shinyAuto = on; cancelQueued(); clearTimeout(catchQueued); catchQueued = null; catchRun = { n: -1, tries: 0 }; landRun = { n: -1, moves: 0 }; notice = '';
     clearTimeout(drawQueued); drawQueued = null; drawRun = { n: -1, key: null, tries: 0 };
+    cleanWatch = null; fastWasActive = false; fastSig = ''; landLastAct = '';
     if (on) { setResting(false); unpause('shiny'); }
+    shinyLogAdd('定位', shinyAuto ? '开启异色定位' : '关闭异色定位');
     store.set('shinyAuto', shinyAuto); syncControls(); tick(true);
   }
