@@ -295,6 +295,18 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
   color: #9a3128;
 }
 
+.ot-link:has(>.spider-trade-countdown) {
+  flex-wrap: wrap !important;
+}
+.ot-link:has(>.spider-trade-countdown) > .cc-ot {
+  display: none !important;
+}
+.ot-link > .spider-trade-countdown {
+  flex: 0 0 100% !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  box-sizing: border-box;
+}
 .spider-trade-countdown {
   display: flex;
   align-items: center;

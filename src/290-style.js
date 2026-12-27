@@ -674,8 +674,8 @@
 .gt-modal .cc-gt-sum span{white-space:nowrap}
 .gt-modal .cc-gt-sum i{display:inline-block;width:10px;height:10px;margin-right:4px;border:2px solid var(--green,#4cc96a);border-radius:3px;vertical-align:-1px}
 .gt-modal .cc-gt-sum i.cc-best{border-color:var(--yellow,#ffcb05)}
-.ot-link:has(>.cc-ot){flex-wrap:wrap}
-.ot-link>.cc-ot{flex:0 0 100%;text-align:center;font-size:var(--fs-caption,16px);line-height:1.35;color:var(--muted,#9aa3bb)}
+.ot-link:has(>.cc-ot){flex-wrap:wrap!important}
+.ot-link>.cc-ot{flex:0 0 100%!important;width:100%;max-width:100%;box-sizing:border-box;text-align:center;font-size:var(--fs-caption,16px);line-height:1.35;color:var(--muted,#9aa3bb)}
 .ot-link .cc-ot-done{color:var(--green,#4cc96a)}
 .ot-dlg .cc-otp b{color:var(--yellow,#ffcb05)}
 .ot-dlg .cc-otp b small{color:var(--muted,#9aa3bb)}
