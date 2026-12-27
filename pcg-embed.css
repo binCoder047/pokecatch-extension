@@ -85,3 +85,6 @@ body.pcg-embed.pcg-mod-mega #mega-module,
 body.pcg-embed.pcg-mod-mega #mega-module main,
 body.pcg-embed.pcg-mod-mega #queue-order,
 body.pcg-embed.pcg-mod-mega .mega-header>.task{flex:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+/* v4.9：筛选按钮行改为自动换行，不再出现横向滑动条 */
+body.pcg-embed .filters{flex-wrap:wrap!important;overflow-x:visible!important;row-gap:5px}
+body.pcg-embed .filters .variants{border-left:0!important;padding-left:0!important}
