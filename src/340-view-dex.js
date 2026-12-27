@@ -32,7 +32,8 @@
     const set = stones ? [stoneKind !== 'normal', stoneWay !== 'all', stoneScope !== 'national', stoneFilter !== 'all'] : [dexScope !== 'national', dexFilter !== 'all'];
     const count = set.filter(Boolean).length;
     panel.querySelectorAll('.cc-dextop .cc-dexbar').forEach((el) => {
-      el.hidden = !plain || el.hasAttribute('data-stonebar') !== stones || (el.hasAttribute('data-dexfold') && !open);
+      const isStone = el.hasAttribute('data-stonebar');
+      el.hidden = !plain || isStone !== stones || (isStone && el.hasAttribute('data-dexfold') && !open);
     });
     panel.querySelectorAll('[data-dex-fold]').forEach((b) => {
       b.setAttribute('aria-expanded', open); b.classList.toggle('cc-on', count > 0);
