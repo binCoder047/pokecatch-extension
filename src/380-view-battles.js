@@ -406,20 +406,22 @@
   // roaming legends after the legend zones) and, for legends and Elite legends, for the regions in the game's order,
   // then the fights of the tab picked. A tab holding the fight being worked out carries a dot, as the others wait.
   // Today's draw heads the Events tab, there with it alone before the game has drawn.
-  function battleHTML() {
+  function battleNativeHTML() {
     const t = T(), fights = btFights(), kindOf = (f) => (btHub(f) ? 'raid' : f.kind === 'mch' ? 'mega' : f.kind === 'roam' ? 'zone' : f.kind);
-    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
+    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'train' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
     const lone = mainLone(fights), was = lone ? `<div class="cc-bt"><div class="cc-btg">${btBackRow(lone.team, btBackHTML(''))}</div></div>` : '';
     const autoPanel = castAutoPanelHTML();
     if (!views.length) return `${autoPanel}${was && `<div class="cc-sec">${was}</div>`}<div class="cc-sec cc-empty">${t.btNone}</div>`;
     const view = views.includes(btView) ? btView : views[0], job = btJob ? fights.find((f) => f.key === btJob.key) : null;
-    if (view === 'sweep' || view === 'daily' || view === 'sim' || view === 'loop') {
-      const seg = `<div class="cc-seg cc-wide cc-turns cc-views" role="group">${views.map((v) => `<button type="button" data-bt-view="${v}"${v === view ? ' class="cc-sel"' : ''}>${t.btTabs[v]}</button>`).join('')}</div>`;
+    if (view === 'sweep' || view === 'daily' || view === 'sim' || view === 'train' || view === 'loop') {
+      const seg = `<div class="cc-seg cc-wide cc-turns cc-views" role="group">${views.map((v) => `<button type="button" data-bt-view="${v}"${v === view ? ' class="cc-sel"' : ''}>${t.btTabs[v] || v}</button>`).join('')}</div>`;
       const embed = view === 'sim'
         ? pcgEmbedHTML('elite', { sub: 'all', fill: true, height: '640px', title: '对战模拟' })
-        : view === 'loop'
-          ? pcgEmbedHTML('loop', { group: 'single', fill: true, height: '560px', title: '定点循环' })
-          : pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' });
+        : view === 'train'
+          ? pcgEmbedHTML('train', { group: 'single', fill: true, height: '680px', title: '自定义模拟 / 培养方案' })
+          : view === 'loop'
+            ? pcgEmbedHTML('loop', { group: 'single', fill: true, height: '560px', title: '定点循环' })
+            : pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' });
       return `${autoPanel}<div class="cc-btviews">${seg}${helpBtn('battle')}</div>${embed}`;
     }
     const seg = (cls, attr, items, sel) => `<div class="cc-seg cc-wide cc-turns${cls}" role="group">${items.map(([k, label, busy]) => `<button type="button" ${attr}="${esc(k)}"${k === sel ? ' class="cc-sel"' : ''}${busy ? ' data-busy' : ''}>${label}</button>`).join('')}</div>`;
@@ -441,8 +443,9 @@
     }
     // The kind of fight is the one gold choice, "?" beside it; the regions under it are quieter. Work out all shares the
     // card's first row: the regions', else the least share of wins', else the title's
-    const miningToggle = `<button type="button" class="cc-ptog cc-mining-toggle${btIgnoreMining ? ' cc-on' : ''}" data-bt-mining aria-pressed="${btIgnoreMining}"${btJob || btAll ? ' disabled' : ''} title="${esc(t.btIgnoreMiningTip)}">${esc(t.btIgnoreMining)}</button>`;
-    const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${miningToggle}${helpBtn('battle')}</div>` : '';
+    const ptog = (attr, on, label, tip) => `<button type="button" class="cc-ptog${on ? ' cc-on' : ''}" ${attr} aria-pressed="${on}"${btJob || btAll ? ' disabled' : ''} title="${esc(tip)}">${esc(label)}</button>`;
+    const simOpts = `<div class="cc-ptogs">${ptog('data-bt-mining', btIgnoreMining, t.btIgnoreMining, t.btIgnoreMiningTip)}${ptog('data-bt-opt="autoBan"', btAutoBan, t.btAutoBan, t.btAutoBanTip)}${ptog('data-bt-opt="borrowFriend"', btBorrowFriend, t.btBorrowFriend, t.btBorrowFriendTip)}</div>`;
+    const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${helpBtn('battle')}</div>` : '';
     const title = { all: t.btFilterAll, raid: t.btRaids, zone: t.btLegends, elite: t.btElite, mega: t.btMega, league: t.btLeague, gym: t.btGyms }[view];
     // Work out all: the fights of this tab that can be worked out, in the list's order; while it runs, the one at and Stop
     const keys = list.filter((f) => !btOff(f)).map((f) => f.key);
@@ -459,6 +462,11 @@
     const card = (f) => (!idle.includes(f) ? btRowHTML(f, fights) : f === idle[0] ? btRaidsIdleHTML(idle.length) : '');
     // Arceus keeps its place after the draw when it has no fight to work out
     const wbIdle = view === 'raid' && !list.some((f) => f.kind === 'wb' || f.kind === 'wbz') ? btWbIdleHTML() : '';
-    return `${autoPanel}${tabs}<div class="cc-sec">${head}${was}${view === 'raid' ? btDrawHTML(draw) : ''}${wbIdle}${list.map(card).join('')}</div>`;
+    return `${autoPanel}${tabs}${simOpts}<div class="cc-sec">${head}${was}${view === 'raid' ? btDrawHTML(draw) : ''}${wbIdle}${list.map(card).join('')}</div>`;
+  }
+  // 对战页已迁移到扩展 panel 的 battle 模块，工具箱只负责嵌入
+  function battleHTML() {
+    if (typeof pcgEmbedHTML === 'function') return pcgEmbedHTML('battle', { group: 'single', fill: true, height: '680px', title: '对战预测' });
+    return battleNativeHTML();
   }
 

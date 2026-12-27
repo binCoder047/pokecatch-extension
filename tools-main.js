@@ -190,6 +190,7 @@
       dexShinies: '异色图鉴', sdGot: '已收集', sdNeed: (n) => `再 ${n} 种`, sdNext: (n, p) => `再收 ${n} 种，加成升到 +${p}`, sdFull: '已集满', dexAutoMega: '自动刷石',
       sdTip: (per, max) => `每集满一个地区异色图鉴的十分之一，那个地区所有异色宝可梦的能力 +${per}，最多 +${max}。得到过就算，进化或换走也不会少；传说、幻之宝可梦和交换任务的宝可梦不计入。\n+3 表示这样一只异色一路进化，能补上 3 种。`,
       sdLeft: (reg) => `${reg}还缺`, sdKinds: (n) => `${n} 种`, sdToGet: (n) => `再得 ${n} 只异色就能集满`, sdDone: (reg) => `${reg}异色图鉴已集满`, sdSteer: '去异色页打开',
+      sdTargetAll: (n) => `全部设为目标（${n}）`, sdTargetAllDone: '已全部设为目标', sdTargetAdded: (n) => `已加入 ${n} 个异色目标`,
       sdWays: { evolve: '进化手上的异色', wild: '野外抓', egg: '孵蛋', other: '其他途径' },
       sdEvolve: (n, how) => `进化你的异色${n}${how ? `（${how}）` : ''}`, sdCatch: (p) => `捕获率 ${p}`, sdTimes: (k) => `要 ${k} 只`,
       sdEgg: (n, k, shiny) => `培育屋：${shiny ? '异色' : ''}${n}产的蛋，约 ${k} 个出 1 只异色`, sdGain: (k) => `一只就能补上 ${k} 种`,
@@ -274,15 +275,17 @@
       shEatAfter: (b, cur) => `${cur}还在生效，等它结束再使用${b}`, shEatNone: (b) => `${b}已用完`, shEatNoBag: () => '需在冒险页面使用', shEatFailed: (b, when) => `${when}的异色：使用${b}失败，这一只不再尝试`, shEatMiss: (b, when) => `${when}的异色：抓不住，不使用${b}`,
       shAhead: '场后为异色', shNextUp: '下一场即为异色',
       shPlainNext: (k, b) => `不用${b}：还要 ${k} 场`,
-      shSeqLabel: '后续野生异色', shAbout: (s) => `约 ${s}后`,
+      shSeqLabel: '后续野生异色', shAbout: (s) => `约 ${s}后`, shListMore: (n) => `展开其余 ${n} 只`, shListLess: '收起',
       shCatchBerry: (b) => `需先使用${b}`, shCatchLack: (b) => `需先使用${b}，背包里没有`, shCatchEat: (b) => `届时自动使用${b}`, shDrawEat: (b) => `选定后届时自动使用${b}`,
       shStepHere: (s, k) => (k > 0 ? `第 ${s} 步，还剩 ${k} 步` : '就在本步'), shNotRun: '这一轮遇不到', shShiny: '异色',
       shTargets: '异色目标', shSearch: '搜索宝可梦，设为异色目标', shOwned: '已有异色', shHave: '已有', shOwnedFam: (n) => `已有异色${n}（同一进化链，进化或孵蛋就有）`, shAdd: '添加',
-      shAuto: '异色定位', shAutoTip: (a) => `异色定位：下一只异色还有 ${a} 场以内时，换到能让它落在目标上的章节，在合适的时候重开（需打开游戏的自动捕捉）。要吃果子才抓得住或才出现时，到时替你吃一颗。选定后打开「等条件再抓」，这一场异色就只留给它：没到它的时段或天气时，先去联盟挂机等着。这一轮里还有异色要打（在前面或正在打）时，追捕队列和其他自动先等这一场打完。`,
-      shAutoPick: '自动选定', shAutoPickTip: (a) => `自动选定：下一只异色还有 ${a} 场以内、你没选、目标也落不到时，从「推荐」里选攻略名次最高、抓得住的那只（不选要吃樱子果、墨莓果、蕉香果或谜芝果的）。可以改选或取消。`,
+      shTargetDrag: '拖动调整优先级', shTargetShort: '目标', shPickTarget: '把这只设为目标', shPickTargeted: '已是目标，点击取消',
+      shAuto: '异色定位', shAutoTip: (a) => `异色定位：下一只异色还有 ${a} 场以内时，换到能让它落在目标上的章节，在合适的时候重开（需打开游戏的自动捕捉）。要吃果子才抓得住或才出现时，到时替你吃一颗。选定后打开「等条件再抓」，这一场异色就只留给它：没到它的时段或天气时，先去联盟挂机等着（联盟可在「路闪策略」里选，默认自动）。这一轮里还有异色要打（在前面或正在打）时，追捕队列和其他自动先等这一场打完。`,
+      shAutoPick: '自动选定', shAutoPickTip: (a) => `自动选定：下一只异色还有 ${a} 场以内、你没选、目标也落不到时，从抓得住、不用诱导果的候选里，优先选自己还没有异色的、交换热度最高的那只（热度按游戏世界交换的异色评分）。可以改选或取消。`,
       shFast: '快速刷等待',
       shFastTip: (a) => `快速刷等待：异色定位开启且目标还在 ${a} 场以外时，在下面的章节里反复重开刷连续草丛；商店/精灵中心/问号照常通过，遇到训练家、道馆或章节走完就重开，剩 ${a} 场以内自动交回异色定位。开头就是非草丛的章节会跳过。需打开游戏的自动捕捉；不会吃果子、改目标或改队伍。`,
-      shFastChapter: '快速刷章节', shFastAuto: '自动（草丛最多）',
+      shFastChapter: '快速刷章节',
+      shFastNow: '当前', shFastPickTip: '先点开大章节，再点里面的小章节设为快速刷章节',
       shFastGrass: '草丛', shFastHeal: '商店/精灵中心', shFastShop: '商店/问号', shFastNonGrass: '非草丛',
       shFastRun: (place, i, total, kind, need) => `${place} · 第 ${i}/${total} 节点 · ${kind} · 快速刷中（还差 ${need} 场）`,
       shFastGo: (place, need) => `快速刷：前往${place}（还差 ${need} 场）`,
@@ -294,10 +297,49 @@
       shFastNoCh: '没有已解锁的野生章节可用于快速刷',
       shFastHandoff: (a) => `剩 ${a} 场以内，快速刷交给异色定位`,
       shCleanReroll: (n, count) => `地图有 ${count} 个占野外计数的特殊节点，重开清理（第 ${n} 次）`,
+      shCfg: '路闪策略',
+      shCfgLead: '提前安排', shCfgLeadUnit: '场',
+      shCfgLeadTip: '下一只异色还差多少场时开始换章或重开安排，也决定快速刷何时交回异色定位（5–200，默认 40）',
+      shCfgTries: '重开上限', shCfgTriesUnit: '次',
+      shCfgTriesTip: '同一只异色最多重开或换章几次，用完就不再安排（1–50，默认 10）',
+      shCfgClean: '特殊节点清场',
+      shCfgCleanTip: '新地图里占野外计数的特殊节点会打乱落点编号，开启后自动重开清掉；关闭则按当前地图继续',
+      shCfgSound: '异色提示音', shCfgSoundTip: '野生异色进入对战时响一声短提示（默认关）',
+      shCfgCleanMax: '清场上限', shCfgCleanMaxUnit: '次',
+      shCfgLeague: '联盟挂机', shCfgLeagueAuto: '自动（当前联盟，否则最早解锁）', shCfgLeagueNone: '暂无已解锁联盟',
+      shCfgLeagueTip: '等条件再抓时，没到目标时段或天气去哪个联盟挂机；自动=当前就在联盟就用当前，否则用最早解锁的联盟（通常是关都）',
+      shPvTitle: '计划预览',
+      shPvNoTarget: '先设异色目标，或在「可以是哪只」里选定，才会规划路线',
+      shPvNoPlan: '当前没有可以安排的异色',
+      shPvNow: '当前安排：',
+      shPvDist: (k, eta) => `还差 ${num(k)} 场${eta ? ` · 约 ${eta}` : ''}`,
+      shPvFar: (a) => `超过提前量 ${a} 场，先等待`,
+      shPvStay: (step, p, tries) => `原地：本轮第 ${step} 步，单次命中 ${p}，期望约 ${tries} 次`,
+      shPvStayNone: '原地：本轮落不到目标',
+      shPvMove: (place, step, p, tries) => `换章：去${place}，重开后第 ${step} 场，单次命中 ${p}，期望约 ${tries} 次`,
+      shPvMoveNone: '换章：没有更优章节',
+      shPvLater: (j, place, p) => `守候：剩 ${num(j)} 场时去${place}，单次命中 ${p}`,
+      shPvLive: (n) => `正在与异色${n}对战`,
+      shPvAct: { here: '原地打完', stay: '原地守住', move: '重开/换章', go: '提前过去守着', keep: '守住并重开本章', wait: '等到合适的距离再重开', reroll: '重开换一只', none: '暂无安排' },
+      shBpTitle: '果子计划', shBpShiny: '闪果', shBpActive: (m) => `效果中 · 剩 ${m} 分钟`,
+      shBpNeed: (need, held) => (need ? `接下来约需 ${need} 颗（现有 ${held} 颗）` : `接下来暂不用新吃（现有 ${held} 颗）`),
+      shBpLack: (n) => `缺 ${n} 颗`, shBpNoShiny: '未找到闪果配置',
+      shBpCap: '捕获果', shBpCapNone: '当前目标不需要捕获果', shBpDraw: '诱导果', shBpDrawNone: '当前选定不需要诱导果',
+      stTitle: '路闪统计', stClear: '清零', stCaught: '自统计起抓到异色', stRecent: '最近：', stBattles: '累计野外场次', stRestarts: '定位重开次数', stBerries: '自动吃果',
+      stBerryFmt: (a, b, c) => `闪果 ${a} · 捕获果 ${b} · 诱导果 ${c}`, stAvg: (n) => `平均约 ${n} 场 / 只`,
+      ctlTitle: '自动控制', ctlWho: '当前控制', ctlSteer: '路闪定位', ctlRun: '本轮异色等待', ctlLoop: '定点循环', ctlBerry: '自动吃果', ctlIdle: '空闲',
+      ctlWaitSteer: '路闪定位正在安排，追捕队列和其他自动先等待', ctlWaitRun: '本轮还有异色要打，队列和其他自动先等待',
+      ctlPauseMode: (m) => `暂停${m}`, ctlHint: '这里可单独开关各项自动；暂停全部仍用顶部按钮',
+      fcTitle: '版本公式自检', fcOk: (n) => `${n} 项校验通过`, fcBad: (n) => `${n} 项异常`,
+      fcFixed: '固定随机', fcRate: '闪率', fcCatch: '捕获公式', fcTrade: '交换热度', fcBerry: '果子表', fcSave: '存档结构', fcErr: '异常',
+      fcDrift: (t) => `公式配置与上次记录不同${t ? `（上次 ${t}）` : ''}`, fcBase: '已记录当前公式配置，作为后续对照', fcAck: '已适配，更新基准',
       shLogTitle: '路闪运行日志', shLogCopy: '复制', shLogClear: '清空', shLogCopied: '路闪日志已复制', shLogCopyFail: '复制失败', shLogEmpty: '暂无自动路闪记录',
       shCanBe: '可以是哪只', shCanBeNone: '这一场抓不到', shIn: (k, s) => `${num(k)} 场后${s ? `（约 ${s}）` : ''}`, shInNext: '下一场', shInNow: '这一场', shWorking: '正在算这一场能是哪些宝可梦…', shLaterWorking: '正在算之后 24 小时…', shNoCatch: '抓不到', shNoCatchTip: '能安排到的地方现在都抓不住这只异色',
       shNoneWhy: (k) => ({ none: '能去的章节里都不是异色', late: '太近了，重开也赶不上', ball: '投球抓不住，吃捕获果子也不行' })[k],
-      shOptWorth: (k) => `推荐 ${k}`, shOptAll: (k) => `全部 ${k}`, shOptNoWorth: (k) => `本场没有目标或推荐的宝可梦；「全部」中有 ${k} 种`,
+      shOptHeatView: (k) => `热度 ${k}`, shOptAll: (k) => `全部 ${k}`, shOptNoUncollected: '本场没有未收集且抓得住的宝可梦',
+      shOptHeat: (v) => `热度 ${v}`, shOptHeatTip: '交换市场的异色价值，越高越容易换到想要的异色',
+      shOptRarityTip: (n) => `游戏稀有度：${n}`,
+      shRarity: { common: '常见', uncommon: '少见', rare: '稀有', legendary: '传说', unique: '唯一', mega: '超级' },
       shOptRec: (k, to) => `攻略推荐第 ${k} 名${to ? `，进化为${to}` : ''}`,
       shOptMega: (to, m) => `${to ? `进化为${to}后` : ''}可超级进化：${m}`,
       shDexNew: (reg, n, all, need) => `${reg}异色图鉴还没有它：已收集 ${num(n)}/${num(all)}${need > 0 ? `，再收 ${num(need)} 只加成升一档` : ''}`,
@@ -328,7 +370,6 @@
       shNoWay: '这只异色在已解锁的地图里出不了抓得到的目标，照常进行', shGaveUp: (k) => `已重开 ${num(k)} 次仍没对上，这只异色不再安排`,
       shGot: (n) => `抓到了异色${n}！已从异色目标里移除`, shCapOff: '游戏的自动捕捉没开，异色出现了也不会抓',
       shRecSrc: '「攻略推荐」的名次来自 PokeCatch Online 攻略站「异色推荐」的「全部终局」排名（作者 EEEEEEEEdison）',
-      shinyWild: '野生', shinyEggs: '孵蛋',
       slWallet: (m, c) => `${m} ₽ · ${c} 币`, slCost: (c) => `每转 ${c} ₽`, slTabCost: (c) => `每转 ${c} ₽ × 倍率`, slSpins: () => '转', slSmall: '小奖', slAfford: (n, c) => `可转 ${n} 次${c == null ? '' : ` · ${c} 币`}`, slAffordH: '可转', slPaysH: '产出',
       slBest: (k, c, w) => `按现在的钱得币最多：转到第 ${k} 次（最后一次中奖）就停，花 ${c} ₽，得 ${w} 币`,
       slPaysTip: (n, c, scan) => (scan ? `钱够转 ${n} 次；只算前 ${scan} 次，至少得 ${c} 币` : `钱够转 ${n} 次，转完共得 ${c} 币`),
@@ -387,12 +428,12 @@
       ugEta: '显示归来时间', ugEtaOn: '开', ugEtaOff: '关', ugLentSwap: (from, to, gain) => `好友借出优化：${from} → ${to}（借出），多出价值 +${gain}`,
       ugLentScan: (lent, tried, applied, failed) => `好友借出遍历：可借 ${lent} 只 · 尝试 ${tried} 次替换 · 采用 ${applied} 次${failed ? ` · 模拟失败 ${failed} 次` : ''}`,
       ugLentNoPool: '未读取到好友借出的精灵（FriendLend.offers 为空），本趟未做借出替换',
-      ugManualAutoLent: '自动遍历（收益最高）', ugManualLentCol: '借出位（仅好友借出的宝可梦）', ugManualPickSlot: '借出位：', ugManualPickTip: (n) => `把第 ${n} 格设为借出位（另外两格改为盒子位，可自由选择电脑里的精灵）`, ugManualLocked: '原计划精灵（已锁定）', ugManualSlotLent: '借出位', ugManualSlotBox: '盒子位', ugManualBoxCol: '盒子位（电脑里的宝可梦）', ugManualBoxColTip: '盒子位：只能选电脑里自己的宝可梦', ugManualApply: '一键应用', ugManualApplyTip: '把下方最优结果的队伍与起始层写入该栏位（不会派出）', ugManualLentColTip: '第三格只能选好友借出的宝可梦；选「自动遍历」会在所有可借精灵里逐个模拟，给出这一趟收益最高的一只', ugManualBest: (name, n, slot) => `遍历最优借出：${name}（第 ${(Number(slot) || 0) + 1} 格 · 共试 ${n} 只）`, ugManualCalc: '重新计算', ugManualAutoAll: '自动遍历三格', ugManualAutoTip: '自动把第 1、2、3 格分别设为借出位并逐个模拟所有可借精灵，直接选出收益最高的位置与精灵', ugManualLabel: '手工队伍', ugManualMore: '多', ugManualLess: '少', ugManualNone: '无', ugManualSame: '与原计划收益相同', ugManualSameFloor: '层数不变', ugManualNote: '可手工换人后点「重新计算」只算这一趟的收益，或点「自动遍历三格」自动选出收益最高的借出位与借出精灵；上方原计划结果保留用于对比', ugManualBusy: '计算中…', ugEtaTip: '在游戏内地下通道的「召回」按钮左侧显示剩余归来时间（每秒刷新）', ugTenTag: '十次排班', ugTenAuto: '幽暗/远古：自动判断', ugTenTrip: (n) => `第 ${n} 趟`, ugTenNext: '待轮到', ugTenSpent: '序号已用', ugTenEst: '预估矿道', ugTenDur: (m) => `约 ${m} 分钟`,
+      ugManualAutoLent: '自动遍历（收益最高）', ugManualLentCol: '借出位（仅好友借出的宝可梦）', ugManualPickSlot: '借出位：', ugManualPickTip: (n) => `把第 ${n} 格设为借出位（另外两格改为盒子位，可自由选择电脑里的精灵）`, ugManualLocked: '原计划精灵（已锁定）', ugManualSlotLent: '借出位', ugManualSlotBox: '盒子位', ugManualBoxCol: '盒子位（电脑里的宝可梦）', ugManualBoxColTip: '盒子位：只能选电脑里自己的宝可梦', ugManualApply: '一键应用', ugManualApplyTip: '把下方最优结果的队伍与起始层写入该栏位（不会派出）', ugManualLentColTip: '第三格只能选好友借出的宝可梦；选「自动遍历」会在所有可借精灵里逐个模拟，给出这一趟收益最高的一只', ugManualBest: (name, n, slot) => `遍历最优借出：${name}（第 ${(Number(slot) || 0) + 1} 格 · 共试 ${n} 只）`, ugManualCalc: '重新计算', ugManualAutoAll: '自动遍历三格', ugManualAutoTip: '自动把第 1、2、3 格分别设为借出位并逐个模拟所有可借精灵，直接选出收益最高的位置与精灵', ugManualLabel: '手工队伍', ugManualMore: '多', ugManualLess: '少', ugManualNone: '无', ugManualSame: '与原计划收益相同', ugManualSameFloor: '层数不变', ugManualNote: '可手工换人后点「重新计算」只算这一趟的收益，或点「自动遍历三格」自动选出收益最高的借出位与借出精灵；上方原计划结果保留用于对比', ugManualBusy: '计算中…', ugEtaTip: '在游戏内地下通道的「召回」按钮左侧显示剩余归来时间（每秒刷新）', ugTenTag: '十次排班', ugTenAuto: '通用自动跳过', ugTenTrip: (n) => `第 ${n} 趟`, ugTenNext: '待轮到', ugTenSpent: '序号已用', ugTenEst: '预估矿道', ugTenDur: (m) => `约 ${m} 分钟`,
       ugTenApply: '一键应用', ugTenApplyTip: (n) => `应用这趟的队伍和第 ${n} 层起点（不会派出）`,
       ugTenCollect: '请先领取这一栏位的队伍', ugTenTheme: '当前矿道主题不同，请先核验本趟', ugTenNoLeft: '今日已无剩余出发次数', ugTenRunning: '计算结束后才能应用',
       ugTenVerify: '核验本趟', ugTenVerifyTip: '领取归来的队伍后，按实际矿道重排剩余趟次',
       ugTenRedraw: '有栏位重抽了矿道，点「核验本趟」按实际主题重排剩余趟次',
-      ugTenSkip: (b, theme, why) => `幽暗/远古自动判断跳过 ${b} 号栏位 · ${theme}（${why}）`,
+      ugTenSkip: (b, theme, why) => `自动跳过 ${b} 号栏位 · ${theme}（${why}）`,
       ugTenWorkers: (p, n) => `${n} 核并行计算中 ${p}%`,
       ugIfNext: (f) => `现在派出：到第 ${f} 层`, ugIfNextTip: '现在这支队伍派出后的结果',
       ugIfNth: (i, f) => `第 ${i} 个派出：到第 ${f} 层`, ugIfNthTip: '按推荐的顺序派出时，现在这支队伍的结果',
@@ -415,6 +456,33 @@
       ugScoreGeode: '晶洞权重', ugScoreTiers: ['普通', '少见', '稀有', '传说', '至尊'],
       ugScoreCandy: '神奇糖果', ugScoreFossil: '化石', ugScoreShard: '碎片', ugScoreOther: '其他道具', ugScoreMoney: '金币 / 1000₽', ugScoreFloor: '每层（平手）',
       ugScoreChanged: '评分权重已更新，请重新计算排班。',
+      ugTabPlan: '排班', ugTabSearch: '预测 / 搜队', ugTabIncome: '收益与记录',
+      ugModeTen: '十次排班', ugModeFree: '空闲排班', ugModeRecommend: '各通道推荐',
+      ugExcludeThemes: '排除主题', ugExcludeHint: '勾选后不派往该主题；修改后需重新计算',
+      ugAutoSkip: '自动跳过打不穿的栏位', ugAutoSkipHint: '额外模拟探测每个栏位，确认打不到本趟至尊或半数传说时跳过',
+      ugScanDepth: '雷达扫描深度', ugClear: '清空方案', ugClearTip: '清空计算核心保存的方案',
+      ugScenario: (i) => `方案 ${i}`, ugScenarioMeta: (n, w) => `${n} 趟 · 价值 ${w}`,
+      ugStartPick: '起始层候选：', ugStartPickTip: (s, d) => `从第 ${s} 层出发，预计到第 ${d} 层`,
+      ugTimeline: '派遣 / 领取时间线', ugTlSend: '派出', ugTlCollect: '领取',
+      ugRecApply: '应用', ugBayList: (list) => `栏位 ${list.join('、')}`,
+      ugLoadingSnap: '正在读取地下数据…', ugRefresh: '刷新',
+      ugSearchRadar: '透视雷达', ugSearchTripsN: (n) => `看未来 ${n} 趟`, ugSearchLow: '低价值',
+      ugSearchBest: '最佳出发层', ugSearchSupreme: (n) => `至尊 ×${n}`, ugSearchLegend: (n) => `传说 ×${n}`,
+      ugSearchSupFloor: '至尊层', ugSearchLegFloor: '传说层', ugSearchScan: (d) => `扫描到 ${d} 层`,
+      ugSearchExact: '精确掉落', ugSearchDepth: '计算到', ugSearchDepthAuto: (d) => `自动（${d} 层）`,
+      ugSearchTop: '高价值晶洞楼层：', ugSearchExactTip: '掉落由出发编号固定，与队伍无关；队伍只决定能走多深',
+      ugExcludeMons: '排除宝可梦', ugExcludeMonsHint: '被排除的宝可梦不会进入排班与搜队候选', ugExcludeMonsCount: (n) => `已排除 ${n} 只`,
+      ugSearchRunTitle: '模拟搜队', ugSearchRunTheme: '主题', ugSearchRunStart: '起始层', ugSearchRunN: '出发编号',
+      ugSearchRunBtn: '模拟搜队', ugSearchRunBusy: '正在模拟候选队伍…', ugSearchRunResult: (runN, start, depth) => `#${runN} · ${start} → ${depth} 层`,
+      ugSearchRunNoBay: '没有空闲栏位可应用', ugSearchRunAlt: (name, value) => `备选：${name}（${value}）`,
+      ugStatusTitle: '纪录与里程碑', ugBest: (f) => (f ? `新纪录 ${f} 层` : '暂无新纪录'), ugTop: (f) => `历史最高 ${f} 层`,
+      ugMilestone: (f) => `里程碑 ${f} 层`, ugMilestoneDone: '已达成', ugMilestoneNext: (cur, f) => `进度 ${cur}/${f}`,
+      ugMilestoneRewardGeode: (n, name) => `奖励 ${name} ×${n}`, ugMilestoneRewardFrame: '框饰', ugMilestoneRewardLook: '外观',
+      ugActiveTitle: '探险结果', ugActiveNone: '没有在探险中的队伍', ugActiveClaim: '一键领取', ugActiveOrder: '领取顺序',
+      ugActiveNoBack: '暂时没有可领取的队伍', ugActiveLeft: (n) => `还剩 ${n} 层`, ugActiveValuable: '高价值楼层',
+      ugActiveShinyFossils: (n) => `异色化石 ×${n}`,
+      ugThemeRecords: '各主题纪录队伍', ugThemeRecordsNone: '还没有主题纪录队伍', ugThemeRecordApply: '套用到空闲栏位',
+      ugThemeRecordFloor: (f, from) => `第 ${from} 层出发 · 最深 ${f} 层`,
       ugAutoTitle: '自动挖矿', ugAutoStart: '开始自动挖矿', ugAutoStop: '停止自动挖矿',
       ugAutoHint: '按当前评分和排班自动出发、领取，直到今天次数用完；可中途开始，已手动挖过的次数会自动跳过；队伍里有正在战斗的精灵时会自动通过“仍然派出”确认。',
       ugAutoOn: '自动挖矿中', ugAutoCalc: '正在计算/重算排班…', ugAutoWait: '今日次数已派完，等待领取…',
@@ -432,7 +500,9 @@
       ugFossilOut: (n) => `探险中的队伍带回的 ${n} 只里就有`,
       btLegends: '传说', btElite: '精英·传说', btLeague: '精英·联盟', btGyms: '接下来要打的', btMega: '超级团体战',
       btIgnoreMining: '忽略挖矿', btIgnoreMiningTip: '开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算',
-      btTabs: { all: '全部', raid: '活动', zone: '传说', elite: '精英', league: '联盟', gym: '开荒', sweep: '扫荡', daily: '日常', sim: '模拟', loop: '循环' },
+      btAutoBan: '自动禁技能', btAutoBanTip: '开启后对适合单挑的首领/精英/传说战斗自动尝试禁用招式以提高胜率',
+      btBorrowFriend: '借用好友', btBorrowFriendTip: '开启后将好友借出的宝可梦纳入模拟计算',
+      btTabs: { all: '全部', raid: '活动', zone: '传说', elite: '精英', league: '联盟', gym: '开荒', sweep: '扫荡', daily: '日常', sim: '模拟', train: '自定义模拟', loop: '循环' },
       btCalc: '计算', btRecalc: '重新计算', btStop: '停止', btApply: '应用', btApplyGo: '应用并挑战', btGo: '去挑战', btNow: '当前', btBest: '最佳', btFilterAll: '全部',
       btWorking: (p) => `模拟中 ${p}%`, btWon: (w, n) => `${n} 场赢 ${w} 场`, btWonSecs: (w, n, s) => `${n} 场赢 ${w} 场，赢一场约 ${s} 秒`,
       btSecs: (s) => `约 ${s < 60 ? `${s} 秒` : s % 60 ? `${Math.floor(s / 60)} 分 ${s % 60} 秒` : `${s / 60} 分钟`}`, btTurns: (n) => `约 ${n} 回合`,
@@ -449,13 +519,13 @@
       btSky: (a) => `按${a}计算`, btSkyFrom: (b, a) => `按${a}计算，从现在的章节进去会是${b}`, btSkyNow: (b, a) => `现在是${b}，胜率是按${a}算的，请重新计算`, btSkyThen: (b, a) => `开放时会是${b}，胜率是按${a}算的，请重新计算`,
       btNear: '差不多', btMainBack: '还原原来的队伍', btMainWas: '原来的队伍',
       // Training tried out on a fight (tryHTML)
-      tryOpen: '自定义模拟', tryTeam: '出战的队伍', tryAdd: '加一只', tryEdited: '已改',
-      tryWin: '胜率', tryTime: '赢一场', trySecs: (s) => `${s} 秒`, tryCatch: '平均抓到', tryCatchTip: (p) => `每赢一场 ${p}% 抓到，输的场次也算进时间`, tryFar: '平均打到', tryFarTo: (p) => `打到 ${p}%`, tryFarTip: '输的场次平均打到哪：首领的体力，前面还有对战的，打过的几场也算在内', tryHour: '每小时赢', tryWins: (n) => `${n} 场`, tryPerHour: (n) => `每小时 ${n} 场`, tryWas: (v) => `原 ${v}`,
+      tryOpen: '自定义模拟', tryTeam: '出战的队伍', tryAdd: '加一只', tryEdited: '已改', tryEmptyHint: '队伍是空的：点「全图鉴异色推荐」选队后套用，或点 + 加一只',
+      tryWin: '胜率', tryWrSame: '胜率不变', tryTime: '赢一场', trySecs: (s) => `${s} 秒`, tryCatch: '平均抓到', tryCatchTip: (p) => `每赢一场 ${p}% 抓到，输的场次也算进时间`, tryFar: '平均打到', tryFarTo: (p) => `打到 ${p}%`, tryFarTip: '输的场次平均打到哪：首领的体力，前面还有对战的，打过的几场也算在内', tryHour: '每小时赢', tryWins: (n) => `${n} 场`, tryPerHour: (n) => `每小时 ${n} 场`, tryWas: (v) => `原 ${v}`,
       tryRank: '等阶', tryLike: '喜欢', tryHate: '讨厌', tryUp: (s, p) => `${s}\u00a0+${p}%`, tryDn: (s, p) => `${s}\u00a0−${p}%`,
       trySwap: '换人', tryDrop: '移出', tryUndo: '还原', tryReset: '全部还原', tryClear: '清空', tryBack: '返回', trySearch: '搜索名称或编号', tryNew: '盒子里没有', tryNear: '差不多', tryWait: '正在找这一场最强的', tryNoHit: '没有能在这一场加进来的',
       tryFav: '收藏', tryNeu: '没有的', tryType: '属性', tryTypes: '所有属性', trySort: '排序', trySorts: { here: '本场最强', rank: '等阶', stats: '能力', level: '等级', dex: '图鉴编号', recent: '最近' }, tryCount: (n) => `${n} 只`,
       tryNeeds: '需要', tryOr: ' 或 ', tryGems: (tier, n, have) => `${tier} ×${n}（有 ${have}）`,
-      tryFindBtn: '找最值得练的', tryFinding: (a, b) => `已试 ${a} / ${b}`, tryNone: '单独练哪一样，都没有明显提高', trySure: '现在的队伍每局都赢，这一场不用再练', tryLvNow: (n) => `现在 Lv.${n}`, tryUse: '试试', tryUsed: '已试', tryOld: '提升多少是按改之前的队伍算的，再找一次按现在的算',
+      tryFindBtn: '找最值得练的', tryFindBoxBtn: '全图鉴异色推荐', tryBoxRecTitle: '全图鉴异色推荐队伍', tryBoxRecTeam: '当前队伍', tryBoxRecTaste: '推荐队伍按口味喂满计入性格加成', tryBoxRecWin: '胜率队', tryBoxRecMin: '培养最少队', tryBoxRecMinHint: '胜率至少 65%', tryBoxRecWinNone: '暂无能把胜率提高的推荐队伍', tryBoxRecMinNone: '暂无胜率达到 65% 的推荐队伍', tryBoxRecNone: '全图鉴里暂未找到合适的异色推荐队伍', tryBoxRecSure: '当前最佳队伍已经全胜，这一场不用再练', tryBoxRecTrain: '培养', tryBoxRecNoCost: '无需培养', tryBoxRecApplied: '已应用', tryDexOwn: '已有异色', tryDexNew: '需抓/换', tryDexTarget: (lv, r) => `目标 Lv.${lv} · ${r} 阶`, tryDexRange: (lv0, r0, lv1, r1) => `当前 Lv.${lv0}·${r0} 阶 → 目标 Lv.${lv1}·${r1} 阶`, tryDexExp: (v) => `经验 ${v}`, tryDexExpLv: (n) => `升 ${n} 级`, tryLvNow: (n) => `现在 Lv.${n}`, tryUse: '套用', tryUsed: '已试', tryOld: '提升多少是按改之前的队伍算的，再找一次按现在的算', tryFinding: (a, b) => `已试 ${a} / ${b}`, tryNone: '单独练哪一样，都没有明显提高', trySure: '现在的队伍每局都赢，这一场不用再练',
       tryToRank: (r) => `升到\u00a0${r}\u00a0阶`, tryAllRank: (r) => `全队升到 ${r} 阶`, tryAllTaste: '全队喂满推荐口味', tryTeamOf: (n, cost) => `${n} 只，共 ${cost}`, tryGemsN: (n) => `${n} 颗宝石`, tryBlocksN: (n) => `${n} 颗宝可方块`,
       btCapLv: (lv) => `等级上限 Lv.${lv}`, btCap: (lv) => `上限 Lv.${lv}`, btFoeTeam: '对手', btLvNow: '现在的等级', btTrained: (lv) => `练到 Lv.${lv}`, btEvolved: (a, b) => `${a}（练成${b}）`,
       btCatchHead: '推荐捕捉', btCatchNone: '路上能抓到的都没有明显提高胜率', btGain: (p) => `+${p}%`,
@@ -557,7 +627,13 @@
         shNext: '每场野生战斗都有编号，编号决定这一场是不是异色、球能不能抓住。战斗打到一半重开或换章，编号不算用掉。',
         shList: '亮星：异色。暗星：要标题旁那种果子生效才是异色。右边是这一场选定的宝可梦。',
         shTargets: '下一只异色快到时，排在前面的目标优先。下面还可以给某一场单独选一只。添加时打开搜索框右边的「形态」，也能搜到其他形态（比如洛托姆的各种形态）。',
-        shOpts: '选定一只，这一场异色就只为它安排，之后再按目标来。\n「推荐」：异色目标、攻略推荐（奖牌上是攻略名次）、游戏标「稀有」的、野外很难遇到的（「难遇」：哪里都只占不到 5% 的遭遇，悬停看最多占多少）、特殊形态，和能超级进化的宝可梦（Mega 标志：悬停看能变成哪只超级宝可梦，要先进化的也写明）。已有异色的（标着「已有」，同一进化链的也算）排在没有的后面。\n没写条件的现在就能落到；带时段、天气或潮汐图标的，要等到那个时候。选定这样一只再打开「等条件再抓」，会先去联盟挂机，不用掉场次，到时再回来抓。\n「出现」后的百分比：这一场异色是这个形态的机会（每次重开重新抽）。列出的都抓得住。\n第二行开头的地区：这只异色计入哪个地区的异色图鉴（地区形态算它原本的物种）。金色是那里还没有它，抓到能多收一只；灰色是已经有了，或者不计入（传说、幻之宝可梦和交换任务的宝可梦）。悬停看那个地区收集了多少。\n果子图标：要先吃这种果子，灰色表示不会替你吃。樱子果、墨莓果、蕉香果、谜芝果改变出现哪只，不改变是不是异色；包里有的，才会列出吃了它才遇到的宝可梦。',
+        shOpts: '选定一只，这一场异色就只为它安排，之后再按目标来。\n「热度」按交换市场的异色价值从高到低排（越高越容易换到想要的异色）；「全部」按是否抓得住、出现机会等排列。\n「稀有度」标签是游戏里的稀有度（常见、少见、稀有、传说、唯一、超级）；已经收集过的异色（同一进化链也算）不会列在这里。\n没写条件的现在就能落到；带时段、天气或潮汐图标的，要等到那个时候。选定这样一只再打开「等条件再抓」，会先去联盟挂机，不用掉场次，到时再回来抓。\n「出现」后的百分比：这一场异色是这个形态的机会（每次重开重新抽）。列出的都抓得住。\n第二行开头的地区：这只异色计入哪个地区的异色图鉴（地区形态算它原本的物种）。金色是那里还没有它，抓到能多收一只；灰色是已经有了，或者不计入（传说、幻之宝可梦和交换任务的宝可梦）。悬停看那个地区收集了多少。\n果子图标：要先吃这种果子，灰色表示不会替你吃。樱子果、墨莓果、蕉香果、谜芝果改变出现哪只，不改变是不是异色；包里有的，才会列出吃了它才遇到的宝可梦。',
+        shCfg: '提前安排：下一只异色还差多少场时，异色定位才开始为它换章或重开；超过这个距离就只等待（开着快速刷时先快速刷），也作为快速刷交回定位的门槛。默认 40，约等于任何章节一轮野外的场数；调大更早为远处异色规划但更频繁换章，调小则更晚动作。\n重开上限：同一只异色最多重开或换章几次。\n特殊节点清场：新开一轮时若落点之前有占野外计数的现象节点，会重开地图清掉；可关掉或限制重开次数。',
+        shPv: '把下一只异色的安排摊开：原地和换章各自命中的概率与期望尝试次数，以及当前推荐做什么。',
+        shBp: '按后续野生异色和当前目标，估算需要的闪果、捕获果、诱导果各多少，以及背包数量和缺口。',
+        shStat: '自统计起抓到的野生异色、累计野外场次、定位重开和自动吃果次数；按存档分开记录。',
+        shCtl: '显示当前谁在控制行动、谁在等待；可直接单独开关路闪定位、快速刷、自动使用，不需要全局暂停。',
+        shFc: '检查固定随机、闪率、捕获公式、交换热度、果子表和存档结构是否仍正常，并对比公式配置指纹；游戏更新后异常会提示。',
         eggs: '根据存档推算孵化器里的蛋、下一颗蛋和之后的蛋。之后的蛋用档位的颜色标出怎样才是异色，按现在的亲代和靛莓果就是异色的会显示成异色。每颗新蛋用掉一次靛莓果加成，所以「喂果」的蛋等它成为下一颗时喂 1 颗就够。',
         twEggs: '每颗蛋孵出哪只异色已经定好，按打开顺序列出。得到新的异色后可能会变。',
         slots: '数字是到下一次中奖还要转几次。绿色表示你的钱够转到那一次。卡片底部是钱够转几次 · 转完共得多少币；金框是其中币最多的倍率（悬停看转到第几次就停）。',
@@ -656,6 +732,7 @@
       dexShinies: 'Shiny Pokédex', sdGot: 'Registered', sdNeed: (n) => `${n} more`, sdNext: (n, p) => `${n} more raise the bonus to +${p}`, sdFull: 'Complete', dexAutoMega: 'Stone farm',
       sdTip: (per, max) => `Each tenth of a region’s Shiny Pokédex gives all that region’s shiny Pokémon +${per} stats, up to +${max}. A shiny counts once it was yours, evolved or traded since or not; legendaries, mythicals and trade-quest Pokémon don’t count.\n+3: one such shiny, evolved all the way, fills 3 of them.`,
       sdLeft: (reg) => `Missing in ${reg}`, sdKinds: (n) => `${n}`, sdToGet: (n) => `${n} shinies complete it`, sdDone: (reg) => `The ${reg} Shiny Pokédex is complete`, sdSteer: 'Turn it on in Shiny',
+      sdTargetAll: (n) => `Target all (${n})`, sdTargetAllDone: 'All targeted', sdTargetAdded: (n) => `Added ${n} shiny target${n === 1 ? '' : 's'}`,
       sdWays: { evolve: 'Evolve a shiny you have', wild: 'Catch', egg: 'Hatch', other: 'Other ways' },
       sdEvolve: (n, how) => `Evolve your shiny ${n}${how ? ` (${how})` : ''}`, sdCatch: (p) => `${p} catch rate`, sdTimes: (k) => `takes ${k}`,
       sdEgg: (n, k, shiny) => `Daycare: eggs laid by a ${shiny ? 'shiny ' : ''}${n}, about 1 in ${k} shiny`, sdGain: (k) => `One fills ${k}`,
@@ -740,15 +817,17 @@
       shEatAfter: (b, cur) => `waits for the active ${cur} to end, then eats a ${b}`, shEatNone: (b) => `no ${b} left`, shEatNoBag: () => 'eats on the Adventure screen', shEatFailed: (b, when) => `eating a ${b} for the shiny ${when} did not work; not trying again for it`, shEatMiss: (b, when) => `the shiny ${when} can't be caught anywhere in reach: no ${b} eaten for it`,
       shAhead: 'wild battles to go', shNextUp: 'The next wild battle is shiny',
       shPlainNext: (k, b) => `Without a ${b}: ${k} to go`,
-      shSeqLabel: 'Wild shinies ahead', shAbout: (s) => `in about ${s}`,
+      shSeqLabel: 'Wild shinies ahead', shAbout: (s) => `in about ${s}`, shListMore: (n) => `Show ${n} more`, shListLess: 'Show less',
       shCatchBerry: (b) => `needs a ${b} first`, shCatchLack: (b) => `needs a ${b} first; none in the bag`, shCatchEat: (b) => `eats a ${b} in time`, shDrawEat: (b) => `eats a ${b} in time once picked`,
       shStepHere: (s, k) => (k > 0 ? `Step ${s}, ${k} steps away` : 'At this step'), shNotRun: 'Not on this run', shShiny: 'Shiny',
       shTargets: 'Shiny targets', shSearch: 'Search a Pokémon to target its shiny', shOwned: 'shiny owned', shHave: 'owned', shOwnedFam: (n) => `Shiny ${n} owned (same family: it evolves or breeds into this one)`, shAdd: 'Add',
-      shAuto: 'Steer to shinies', shAutoTip: (a) => `Steer to shinies: when the next shiny is within ${a} wild battles, moves to a chapter where it lands on a target and restarts at the right moment (the game's auto capture must be on). When a berry is needed to catch it or make it appear, eats one in time. Turn on Wait for its time under a pick, and that shiny is kept for it alone, idling in a League until its time of day or weather. A shiny still ahead on this run, or in battle now, is played out before the hunt queue or any other automatic move goes on.`,
-      shAutoPick: 'Pick for me', shAutoPickTip: (a) => `Pick for me: when the next shiny is within ${a} wild battles, has no pick and lands on no target, picks the top-ranked one in Worth it that can be caught (never one needing a Cheri, Bluk, Nanab or Enigma Berry). Change or cancel it anytime.`,
+      shTargetDrag: 'Drag to reorder priority', shTargetShort: 'Target', shPickTarget: 'Make this a target', shPickTargeted: 'Already a target; click to remove',
+      shAuto: 'Steer to shinies', shAutoTip: (a) => `Steer to shinies: when the next shiny is within ${a} wild battles, moves to a chapter where it lands on a target and restarts at the right moment (the game's auto capture must be on). When a berry is needed to catch it or make it appear, eats one in time. Turn on Wait for its time under a pick, and that shiny is kept for it alone, idling in a League until its time of day or weather (choose the league in Shiny strategy; Auto by default). A shiny still ahead on this run, or in battle now, is played out before the hunt queue or any other automatic move goes on.`,
+      shAutoPick: 'Pick for me', shAutoPickTip: (a) => `Pick for me: when the next shiny is within ${a} wild battles, has no pick and lands on no target, picks the one you do not own yet with the highest world-trade heat among those catchable without a draw berry (never one needing a Cheri, Bluk, Nanab or Enigma Berry). Change or cancel it anytime.`,
       shFast: 'Fast grind while waiting',
       shFastTip: (a) => `While Steer to shinies is on and the target is more than ${a} wild battles away, restarts the chosen chapter to fight its consecutive grass: shops, Pokémon Centers and question marks pass normally; trainers, gyms and the end of the chapter restart it; within ${a} battles steering takes over again. Chapters that start with a non-grass node are skipped. Needs the game's auto capture; never eats berries, changes targets or changes the team.`,
-      shFastChapter: 'Fast-grind chapter', shFastAuto: 'Auto (most grass)',
+      shFastChapter: 'Fast-grind chapter',
+      shFastNow: 'current', shFastPickTip: 'Open a big chapter first, then pick a small chapter inside it as the fast-grind chapter',
       shFastGrass: 'grass', shFastHeal: 'shop / Pokémon Center', shFastShop: 'shop / question', shFastNonGrass: 'non-grass',
       shFastRun: (place, i, total, kind, need) => `${place} · node ${i}/${total} · ${kind} · fast grinding (${need} to go)`,
       shFastGo: (place, need) => `Fast grind: to ${place} (${need} to go)`,
@@ -760,10 +839,49 @@
       shFastNoCh: 'No unlocked wild chapter to fast grind',
       shFastHandoff: (a) => `Within ${a} battles: fast grind hands over to steering`,
       shCleanReroll: (n, count) => `${count} wild phenomenon node(s) occupy wild counts; restarting to clear (try ${n})`,
+      shCfg: 'Shiny strategy',
+      shCfgLead: 'Plan ahead by', shCfgLeadUnit: 'battles',
+      shCfgLeadTip: 'How many battles before the next shiny steering starts moving or restarting, and when fast grinding hands back (5–200, default 40)',
+      shCfgTries: 'Restart limit', shCfgTriesUnit: 'tries',
+      shCfgTriesTip: 'How many restarts or chapter moves one shiny gets before steering leaves it (1–50, default 10)',
+      shCfgClean: 'Clear special nodes',
+      shCfgCleanTip: 'Wild phenomenon nodes count toward the wild number and can shift the landing; when on, a fresh run is restarted to clear them',
+      shCfgSound: 'Shiny chime', shCfgSoundTip: 'Play a short chime when a wild shiny battle starts (off by default)',
+      shCfgCleanMax: 'Clear limit', shCfgCleanMaxUnit: 'tries',
+      shCfgLeague: 'League wait', shCfgLeagueAuto: 'Auto (current league, else first unlocked)', shCfgLeagueNone: 'No league unlocked yet',
+      shCfgLeagueTip: 'Where to idle while waiting for a pick’s time or weather; Auto uses the league you are in, otherwise the first unlocked one (usually Kanto)',
+      shPvTitle: 'Plan preview',
+      shPvNoTarget: 'Set a shiny target or pick one under What it can be first',
+      shPvNoPlan: 'No shiny to plan for now',
+      shPvNow: 'Now: ',
+      shPvDist: (k, eta) => `${num(k)} battles to go${eta ? ` · about ${eta}` : ''}`,
+      shPvFar: (a) => `More than ${a} battles away: waiting for now`,
+      shPvStay: (step, p, tries) => `Stay: step ${step} of this run, ${p} hit chance, about ${tries} tries`,
+      shPvStayNone: 'Stay: this run cannot land it',
+      shPvMove: (place, step, p, tries) => `Move: to ${place}, battle ${step} after a restart, ${p} hit chance, about ${tries} tries`,
+      shPvMoveNone: 'Move: no better chapter',
+      shPvLater: (j, place, p) => `Wait: go to ${place} with ${num(j)} battles left, ${p} hit chance`,
+      shPvLive: (n) => `Fighting shiny ${n} now`,
+      shPvAct: { here: 'fight it here', stay: 'hold this run', move: 'restart / move', go: 'go ahead and wait there', keep: 'hold and restart here', wait: 'wait then restart', reroll: 'restart for another draw', none: 'nothing to do' },
+      shBpTitle: 'Berry plan', shBpShiny: 'Shiny berry', shBpActive: (m) => `active · ${m} min left`,
+      shBpNeed: (need, held) => (need ? `about ${need} needed ahead (${held} held)` : `none needed ahead (${held} held)`),
+      shBpLack: (n) => `${n} short`, shBpNoShiny: 'No shiny berry in the game table',
+      shBpCap: 'Capture berry', shBpCapNone: 'No capture berry needed for the current target', shBpDraw: 'Draw berry', shBpDrawNone: 'No draw berry needed for the current pick',
+      stTitle: 'Shiny stats', stClear: 'Reset', stCaught: 'Wild shinies caught (since stats started)', stRecent: 'Recent: ', stBattles: 'Wild battles tracked', stRestarts: 'Steering restarts', stBerries: 'Auto berries',
+      stBerryFmt: (a, b, c) => `shiny ${a} · capture ${b} · draw ${c}`, stAvg: (n) => `about ${n} battles per shiny`,
+      ctlTitle: 'Auto control', ctlWho: 'In control', ctlSteer: 'Shiny steering', ctlRun: 'Shiny on this run', ctlLoop: 'Loop run', ctlBerry: 'Berry auto', ctlIdle: 'Idle',
+      ctlWaitSteer: 'Shiny steering is arranging; queue and other autos wait', ctlWaitRun: 'A shiny is still on this run; queue and other autos wait',
+      ctlPauseMode: (m) => `Pause ${m}`, ctlHint: 'Pause each automation here on its own; use the top button to pause everything',
+      fcTitle: 'Formula self-check', fcOk: (n) => `${n} checks passed`, fcBad: (n) => `${n} failed`,
+      fcFixed: 'Fixed rolls', fcRate: 'Shiny rate', fcCatch: 'Catch formula', fcTrade: 'Trade heat', fcBerry: 'Berry table', fcSave: 'Save shape', fcErr: 'failed',
+      fcDrift: (t) => `Formula config differs from last record${t ? ` (last ${t})` : ''}`, fcBase: 'Recorded the current formula config as the baseline', fcAck: 'Adapted, update baseline',
       shLogTitle: 'Shiny run log', shLogCopy: 'Copy', shLogClear: 'Clear', shLogCopied: 'Shiny log copied', shLogCopyFail: 'Copy failed', shLogEmpty: 'No automatic shiny actions yet',
       shCanBe: 'What it can be', shCanBeNone: 'Nothing can be caught', shIn: (k, s) => `in ${num(k)} battle${k === 1 ? '' : 's'}${s ? ` (about ${s})` : ''}`, shInNext: 'in the next battle', shInNow: 'on now', shWorking: 'Working out what this battle can be…', shLaterWorking: 'Working out the next 24 hours…', shNoCatch: "Can't be caught", shNoCatchTip: "Nothing steering can reach would catch this shiny now",
       shNoneWhy: (k) => ({ none: 'No chapter in reach makes it a shiny', late: 'Too close for a restart to reach', ball: 'The one ball misses, even with capture berries' })[k],
-      shOptWorth: (k) => `Worth it ${k}`, shOptAll: (k) => `All ${k}`, shOptNoWorth: (k) => `No target or guide pick at this battle; All has ${k}`,
+      shOptHeatView: (k) => `Heat ${k}`, shOptAll: (k) => `All ${k}`, shOptNoUncollected: 'No uncollected Pokémon that can be caught in this battle',
+      shOptHeat: (v) => `Heat ${v}`, shOptHeatTip: 'Shiny value in the world trade market; higher is easier to trade for the shiny you want',
+      shOptRarityTip: (n) => `Game rarity: ${n}`,
+      shRarity: { common: 'Common', uncommon: 'Uncommon', rare: 'Rare', legendary: 'Legendary', unique: 'Unique', mega: 'Mega' },
       shOptRec: (k, to) => `Guide rank ${k}${to ? `, evolves into ${to}` : ''}`,
       shOptMega: (to, m) => (to ? `Mega Evolves once evolved into ${to}: ${m}` : `Mega Evolves: ${m}`),
       shDexNew: (reg, n, all, need) => `Not yet in the ${reg} Shiny Pokédex: ${num(n)}/${num(all)} so far${need > 0 ? `; ${num(need)} more raise its bonus a step` : ''}`,
@@ -794,7 +912,6 @@
       shNoWay: 'No target can be caught with this shiny; the run carries on', shGaveUp: (k) => `Still missed after ${num(k)} restarts; leaving this shiny`,
       shGot: (n) => `Caught a shiny ${n}! Removed from the shiny targets`, shCapOff: "The game's auto capture is off; a shiny would be missed",
       shRecSrc: "Guide ranks come from the All Endgame ranking of the PokeCatch Online guide's shiny priority page (by EEEEEEEEdison)",
-      shinyWild: 'Wild', shinyEggs: 'Eggs',
       slWallet: (m, c) => `${m} ₽ · ${c} coins`, slCost: (c) => `${c} ₽/spin`, slTabCost: (c) => `${c} ₽ × bet per spin`, slSpins: (n) => (n === 1 ? 'spin' : 'spins'), slSmall: 'Small', slAfford: (n, c) => `${n} ${n === '1' ? 'spin' : 'spins'}${c == null ? '' : ` · ${c} coins`}`, slAffordH: 'Afford', slPaysH: 'Pays',
       slBest: (k, c, w) => `Most coins for your money: stop at spin ${k} (its last win), ${c} ₽ for ${w} coins`,
       slPaysTip: (n, c, scan) => (scan ? `Your money affords ${n} spins; counting the first ${scan}, they pay at least ${c} coins` : `Your money affords ${n} spins; they pay ${c} coins in all`),
@@ -853,12 +970,12 @@
       ugEta: 'Return time', ugEtaOn: 'On', ugEtaOff: 'Off', ugLentSwap: (from, to, gain) => `Friend-lent upgrade: ${from} → ${to} (borrowed), extra value +${gain}`,
       ugLentScan: (lent, tried, applied, failed) => `Friend-lent scan: ${lent} available · ${tried} swaps tried · ${applied} applied${failed ? ` · ${failed} failed` : ''}`,
       ugLentNoPool: 'No friend-lent Pokémon read (FriendLend.offers empty); no lent swaps tried',
-      ugManualAutoLent: 'Auto: best friend-lent', ugManualLentCol: 'Lent slot (friend-lent only)', ugManualPickSlot: 'Lent slot:', ugManualPickTip: (n) => `Make slot ${n} the lent slot (the other two become box slots you can pick freely)`, ugManualLocked: 'Planned Pokémon (locked)', ugManualSlotLent: 'Lent slot', ugManualSlotBox: 'Box slot', ugManualBoxCol: 'Box slot (own Pokémon)', ugManualBoxColTip: 'Box slot: pick from your own box only', ugManualApply: 'Apply', ugManualApplyTip: 'Puts the best result’s team and start floor in this bay (does not send)', ugManualLentColTip: 'The third slot only lists friend-lent Pokémon; Auto tries every available lend and picks the best yield', ugManualBest: (name, n, slot) => `Best lend: ${name} (slot ${(Number(slot) || 0) + 1}, tried ${n})`, ugManualCalc: 'Recalculate', ugManualAutoAll: 'Auto: all 3 slots', ugManualAutoTip: 'Tries the lent slot in positions 1, 2 and 3 with every available lend and keeps the best slot and Pokémon', ugManualLabel: 'Manual team', ugManualMore: '+', ugManualLess: '−', ugManualNone: 'none', ugManualSame: 'Same loot as planned', ugManualSameFloor: 'same floors', ugManualNote: 'Swap manually and press Recalculate to simulate only this trip, or press Auto: all 3 slots to find the best lent slot and Pokémon; the planned result above stays for comparison', ugManualBusy: 'Working…', ugEtaTip: 'Shows the remaining time to return left of the game’s Recall button on the Underground screen', ugTenTag: 'Ten-run schedule', ugTenAuto: 'Dark/Ancient: auto', ugTenTrip: (n) => `Trip ${n}`, ugTenNext: 'Later', ugTenSpent: 'Number used', ugTenEst: 'estimated tunnel', ugTenDur: (m) => `~${m} min`,
+      ugManualAutoLent: 'Auto: best friend-lent', ugManualLentCol: 'Lent slot (friend-lent only)', ugManualPickSlot: 'Lent slot:', ugManualPickTip: (n) => `Make slot ${n} the lent slot (the other two become box slots you can pick freely)`, ugManualLocked: 'Planned Pokémon (locked)', ugManualSlotLent: 'Lent slot', ugManualSlotBox: 'Box slot', ugManualBoxCol: 'Box slot (own Pokémon)', ugManualBoxColTip: 'Box slot: pick from your own box only', ugManualApply: 'Apply', ugManualApplyTip: 'Puts the best result’s team and start floor in this bay (does not send)', ugManualLentColTip: 'The third slot only lists friend-lent Pokémon; Auto tries every available lend and picks the best yield', ugManualBest: (name, n, slot) => `Best lend: ${name} (slot ${(Number(slot) || 0) + 1}, tried ${n})`, ugManualCalc: 'Recalculate', ugManualAutoAll: 'Auto: all 3 slots', ugManualAutoTip: 'Tries the lent slot in positions 1, 2 and 3 with every available lend and keeps the best slot and Pokémon', ugManualLabel: 'Manual team', ugManualMore: '+', ugManualLess: '−', ugManualNone: 'none', ugManualSame: 'Same loot as planned', ugManualSameFloor: 'same floors', ugManualNote: 'Swap manually and press Recalculate to simulate only this trip, or press Auto: all 3 slots to find the best lent slot and Pokémon; the planned result above stays for comparison', ugManualBusy: 'Working…', ugEtaTip: 'Shows the remaining time to return left of the game’s Recall button on the Underground screen', ugTenTag: 'Ten-run schedule', ugTenAuto: 'Auto-skip: any theme', ugTenTrip: (n) => `Trip ${n}`, ugTenNext: 'Later', ugTenSpent: 'Number used', ugTenEst: 'estimated tunnel', ugTenDur: (m) => `~${m} min`,
       ugTenApply: 'Apply', ugTenApplyTip: (n) => `Puts this trip’s team in the bay with start floor ${n}; it does not send them`,
       ugTenCollect: 'Collect the team in this bay first', ugTenTheme: 'The tunnel changed: verify this trip first', ugTenNoLeft: 'No expeditions left today', ugTenRunning: 'Once the calculation ends',
       ugTenVerify: 'Verify trip', ugTenVerifyTip: 'After collecting a returning team, reschedule the rest for the drawn tunnels',
       ugTenRedraw: 'A bay drew a new tunnel: verify this trip to reschedule the rest',
-      ugTenSkip: (b, theme, why) => `Dark/Ancient auto-skip bay ${b} · ${theme} (${why})`,
+      ugTenSkip: (b, theme, why) => `Auto-skip bay ${b} · ${theme} (${why})`,
       ugTenWorkers: (p, n) => `${n} cores working · ${p}%`,
       ugIfNext: (f) => `If sent now: floor ${f}`, ugIfNextTip: 'What the current team gets if sent now',
       ugIfNth: (i, f) => `Sent ${ordinal(i)}: floor ${f}`, ugIfNthTip: 'What the current team gets when the bays go in the plan’s order',
@@ -881,6 +998,33 @@
       ugScoreGeode: 'Geode weights', ugScoreTiers: ['Common', 'Uncommon', 'Rare', 'Legendary', 'Supreme'],
       ugScoreCandy: 'Rare Candy', ugScoreFossil: 'Fossil', ugScoreShard: 'Shards', ugScoreOther: 'Other items', ugScoreMoney: 'Money / 1000₽', ugScoreFloor: 'Per floor (tie)',
       ugScoreChanged: 'Scoring weights updated. Recalculate the plan.',
+      ugTabPlan: 'Schedule', ugTabSearch: 'Predict / Search', ugTabIncome: 'Loot & Record',
+      ugModeTen: 'Ten-run schedule', ugModeFree: 'Free bays', ugModeRecommend: 'Recommend per tunnel',
+      ugExcludeThemes: 'Excluded themes', ugExcludeHint: 'Checked themes are never scheduled; recalculate after changing',
+      ugAutoSkip: 'Auto-skip bays that cannot reach the target', ugAutoSkipHint: 'Extra probe simulations skip a bay when it cannot reach this trip’s Supreme geodes or half its Legendary ones',
+      ugScanDepth: 'Radar scan depth', ugClear: 'Clear plan', ugClearTip: 'Clear the plan saved by the calculation core',
+      ugScenario: (i) => `Plan ${i}`, ugScenarioMeta: (n, w) => `${n} trips · value ${w}`,
+      ugStartPick: 'Start floor options:', ugStartPickTip: (s, d) => `From floor ${s}, estimated to floor ${d}`,
+      ugTimeline: 'Send / collect timeline', ugTlSend: 'Send', ugTlCollect: 'Collect',
+      ugRecApply: 'Apply', ugBayList: (list) => `Bays ${list.join(', ')}`,
+      ugLoadingSnap: 'Reading underground data…', ugRefresh: 'Refresh',
+      ugSearchRadar: 'X-ray radar', ugSearchTripsN: (n) => `Next ${n} trips`, ugSearchLow: 'Low value',
+      ugSearchBest: 'Best start', ugSearchSupreme: (n) => `Supreme ×${n}`, ugSearchLegend: (n) => `Legendary ×${n}`,
+      ugSearchSupFloor: 'Supreme floors', ugSearchLegFloor: 'Legendary floors', ugSearchScan: (d) => `Scan to floor ${d}`,
+      ugSearchExact: 'Exact loot', ugSearchDepth: 'Count to', ugSearchDepthAuto: (d) => `Auto (floor ${d})`,
+      ugSearchTop: 'High-value geode floors:', ugSearchExactTip: 'Loot is fixed by the run number whatever the team; the team only decides how deep it gets',
+      ugExcludeMons: 'Excluded Pokémon', ugExcludeMonsHint: 'Excluded Pokémon are left out of scheduling and team search', ugExcludeMonsCount: (n) => `${n} excluded`,
+      ugSearchRunTitle: 'Team search for a run', ugSearchRunTheme: 'Theme', ugSearchRunStart: 'Start floor', ugSearchRunN: 'Run number',
+      ugSearchRunBtn: 'Search team', ugSearchRunBusy: 'Simulating candidate teams…', ugSearchRunResult: (runN, start, depth) => `#${runN} · ${start} → ${depth}`,
+      ugSearchRunNoBay: 'No free bay to apply', ugSearchRunAlt: (name, value) => `Alt: ${name} (${value})`,
+      ugStatusTitle: 'Records & milestones', ugBest: (f) => (f ? `New record floor ${f}` : 'No new record yet'), ugTop: (f) => `All-time deepest ${f}`,
+      ugMilestone: (f) => `Milestone floor ${f}`, ugMilestoneDone: 'Reached', ugMilestoneNext: (cur, f) => `Progress ${cur}/${f}`,
+      ugMilestoneRewardGeode: (n, name) => `Reward ${name} ×${n}`, ugMilestoneRewardFrame: 'Frame', ugMilestoneRewardLook: 'Look',
+      ugActiveTitle: 'Expedition results', ugActiveNone: 'No expedition out', ugActiveClaim: 'Collect all', ugActiveOrder: 'Collect order',
+      ugActiveNoBack: 'Nothing ready to collect yet', ugActiveLeft: (n) => `${n} floors left`, ugActiveValuable: 'High-value floors',
+      ugActiveShinyFossils: (n) => `Shiny fossils ×${n}`,
+      ugThemeRecords: 'Record teams by theme', ugThemeRecordsNone: 'No theme record teams yet', ugThemeRecordApply: 'Apply to free bay',
+      ugThemeRecordFloor: (f, from) => `From floor ${from} · deepest ${f}`,
       ugAutoTitle: 'Auto mining', ugAutoStart: 'Start auto mining', ugAutoStop: 'Stop auto mining',
       ugAutoHint: 'Automatically sends and collects trips using the current scoring and schedule until today\'s runs are done; can start mid-day and skips runs already sent; battle confirmations are accepted automatically.',
       ugAutoOn: 'Auto mining', ugAutoCalc: 'Calculating / recalculating schedule…', ugAutoWait: 'All runs sent; waiting to collect…',
@@ -898,7 +1042,9 @@
       ugFossilOut: (n) => `among the ${n} the expeditions out bring back`,
       btLegends: 'Legends', btElite: 'Elite legends', btLeague: 'Elite leagues', btGyms: 'Next to beat', btMega: 'Mega Raids',
       btIgnoreMining: 'Ignore mining', btIgnoreMiningTip: 'Include Pokémon currently out mining in the Underground in battle simulations',
-      btTabs: { all: 'All', raid: 'Events', zone: 'Legends', elite: 'Elite', league: 'Leagues', gym: 'Gyms', sweep: 'Sweep', daily: 'Daily', sim: 'Sim', loop: 'Loop' },
+      btAutoBan: 'Auto move bans', btAutoBanTip: 'Try setting moves aside automatically for eligible single-foe boss fights to improve win rate',
+      btBorrowFriend: 'Borrow friends', btBorrowFriendTip: 'Include Pokémon lent by friends in battle simulations',
+      btTabs: { all: 'All', raid: 'Events', zone: 'Legends', elite: 'Elite', league: 'Leagues', gym: 'Gyms', sweep: 'Sweep', daily: 'Daily', sim: 'Sim', train: 'Custom sim', loop: 'Loop' },
       btCalc: 'Work it out', btRecalc: 'Again', btStop: 'Stop', btApply: 'Apply', btApplyGo: 'Apply & fight', btGo: 'Fight', btNow: 'Current', btBest: 'Best', btFilterAll: 'All',
       btWorking: (p) => `Playing it out ${p}%`, btWon: (w, n) => `Won ${w} of ${n}`, btWonSecs: (w, n, s) => `Won ${w} of ${n}; a win takes about ${s} s`,
       btSecs: (s) => `~${s < 60 ? `${s} s` : s % 60 ? `${Math.floor(s / 60)} min ${s % 60} s` : `${s / 60} min`}`, btTurns: (n) => `~${n} turns`,
@@ -915,13 +1061,13 @@
       btSky: (a) => `Worked out for ${a}`, btSkyFrom: (b, a) => `Worked out for ${a}; going in from here: ${b}`, btSkyNow: (b, a) => `Now ${b}; worked out for ${a}. Work it out again`, btSkyThen: (b, a) => `When it opens: ${b}; worked out for ${a}. Work it out again`,
       btNear: 'About the same', btMainBack: 'Put team back', btMainWas: 'My team before',
       // Training tried out on a fight (tryHTML)
-      tryOpen: 'Custom simulation', tryTeam: 'The team', tryAdd: 'Add a Pokémon', tryEdited: 'changed',
-      tryWin: 'Chance', tryTime: 'Per win', trySecs: (s) => `${s} s`, tryCatch: 'To a catch', tryCatchTip: (p) => `${p}% to catch per win; the fights lost count in the time too`, tryFar: 'Gets to', tryFarTo: (p) => `gets to ${p}%`, tryFarTip: 'How far the lost runs got: the boss’s HP, and the battles before it where there are any', tryHour: 'An hour', tryWins: (n) => `${n} wins`, tryPerHour: (n) => `${n} an hour`, tryWas: (v) => `was ${v}`,
+      tryOpen: 'Custom simulation', tryTeam: 'The team', tryAdd: 'Add a Pokémon', tryEdited: 'changed', tryEmptyHint: 'Team is empty: run “Shiny dex training” and apply a team, or tap + to add one',
+      tryWin: 'Chance', tryWrSame: 'chance unchanged', tryTime: 'Per win', trySecs: (s) => `${s} s`, tryCatch: 'To a catch', tryCatchTip: (p) => `${p}% to catch per win; the fights lost count in the time too`, tryFar: 'Gets to', tryFarTo: (p) => `gets to ${p}%`, tryFarTip: 'How far the lost runs got: the boss’s HP, and the battles before it where there are any', tryHour: 'An hour', tryWins: (n) => `${n} wins`, tryPerHour: (n) => `${n} an hour`, tryWas: (v) => `was ${v}`,
       tryRank: 'Rank', tryLike: 'Likes', tryHate: 'Dislikes', tryUp: (s, p) => `${s}\u00a0+${p}%`, tryDn: (s, p) => `${s}\u00a0−${p}%`,
       trySwap: 'Swap', tryDrop: 'Take out', tryUndo: 'Undo', tryReset: 'Undo all', tryClear: 'Clear', tryBack: 'Back', trySearch: 'Name or number', tryNew: 'not in your box', tryNear: '≈ same', tryWait: 'Finding the strongest here', tryNoHit: 'None that can join this fight',
       tryFav: 'Favorites', tryNeu: 'Missing', tryType: 'Type', tryTypes: 'All types', trySort: 'Sort', trySorts: { here: 'Best', rank: 'Rank', stats: 'Stats', level: 'Level', dex: 'Number', recent: 'Latest' }, tryCount: (n) => `${n} in all`,
       tryNeeds: 'Takes', tryOr: ' or ', tryGems: (tier, n, have) => `${tier} ×${n} (have ${have})`,
-      tryFindBtn: 'Find what to train', tryFinding: (a, b) => `Tried ${a} of ${b}`, tryNone: 'No single change makes a clear difference', trySure: 'This team wins every run; the fight asks for no training', tryLvNow: (n) => `Lv.${n} now`, tryUse: 'Try', tryUsed: 'On', tryOld: 'Each gain is for the team before your changes; find again to count from this one',
+      tryFindBtn: 'Find what to train', tryFindBoxBtn: 'Shiny dex training', tryBoxRecTitle: 'Shiny dex team recommendations', tryBoxRecTeam: 'Current team', tryBoxRecTaste: 'recommended teams count full taste bonuses', tryBoxRecWin: 'Win-rate team', tryBoxRecMin: 'Least training team', tryBoxRecMinHint: 'win rate at least 65%', tryBoxRecWinNone: 'No team raises the win rate', tryBoxRecMinNone: 'No team reaches a 65% win rate', tryBoxRecNone: 'No shiny team recommendation found across the dex', tryBoxRecSure: 'The best team now already wins every run; no training needed here', tryBoxRecTrain: 'Train', tryBoxRecNoCost: 'No training needed', tryBoxRecApplied: 'Applied', tryDexOwn: 'shiny owned', tryDexNew: 'to catch / trade', tryDexTarget: (lv, r) => `Target Lv.${lv} · Rank ${r}`, tryDexRange: (lv0, r0, lv1, r1) => `now Lv.${lv0} · Rank ${r0} → target Lv.${lv1} · Rank ${r1}`, tryDexExp: (v) => `EXP ${v}`, tryDexExpLv: (n) => `+${n} levels`, tryFinding: (a, b) => `Tried ${a} of ${b}`, tryNone: 'No single change makes a clear difference', trySure: 'This team wins every run; the fight asks for no training', tryLvNow: (n) => `Lv.${n} now`, tryUse: 'Apply', tryUsed: 'On', tryOld: 'Each gain is for the team before your changes; find again to count from this one',
       tryToRank: (r) => `Rank\u00a0${r}`, tryAllRank: (r) => `Whole team to Rank ${r}`, tryAllTaste: 'Whole team fed its best taste', tryTeamOf: (n, cost) => `${n} Pokémon, ${cost} in all`, tryGemsN: (n) => `${n} gems`, tryBlocksN: (n) => `${n} Pokéblocks`,
       btCapLv: (lv) => `Level cap ${lv}`, btCap: (lv) => `Cap Lv.${lv}`, btFoeTeam: 'Opponent', btLvNow: 'Levels now', btTrained: (lv) => `Trained to Lv.${lv}`, btEvolved: (a, b) => `${a} (as ${b})`,
       btCatchHead: 'Worth catching', btCatchNone: 'No catch on the way makes a clear difference', btGain: (p) => `+${p}%`,
@@ -1020,7 +1166,13 @@
         shNext: 'Every wild battle gets a number, and the number decides whether it is shiny and whether the ball holds. Leaving mid-battle doesn’t use the number up.',
         shList: 'Bright star: shiny. Dim star: shiny only with the berry named in the header working. On the right: the Pokémon picked for that battle.',
         shTargets: 'When a shiny is near, earlier targets go first. Below, you can also pick one for a single battle. To add another form (Rotom’s, say), turn on Forms beside the search.',
-        shOpts: 'Pick one, and that shiny is steered for it alone; then your targets take over again.\nWorth it: your shiny targets, guide picks (the medal is the guide rank), Pokémon the game ranks Rare, those the wild rarely gives (Scarce: under 5% of encounters wherever met; hover it for the most), special forms, and those that Mega Evolve, as they are or once evolved (the Mega symbol: hover it for which Mega). Shinies you already own (marked owned, family included) come after those you don’t.\nA row with no condition can be landed now; one with a time, weather or tide icon needs that condition first. Pick one of those and turn on Wait for its time, and steering idles in a League meanwhile, using up no battles, then comes back for it.\nThe chance after the name: how likely the shiny shows as that form (redrawn on each restart). Every row listed is caught.\nThe region starting the second line: the Shiny Pokédex this shiny counts in (a regional form counts as its species). Gold while that Shiny Pokédex lacks it, so catching it adds one; grey once it has it, or when it counts in none (legendaries, mythicals and trade-quest Pokémon). Hover it for that region’s count.\nA berry icon means eat that berry first; greyed, it won’t be eaten for you. Cheri, Bluk, Nanab and Enigma Berries change which Pokémon appears, not whether it’s shiny; a Pokémon only one of them brings is listed while that berry is in your bag.',
+        shOpts: 'Pick one, and that shiny is steered for it alone; then your targets take over again.\nHeat sorts by shiny value in the world trade market (higher is easier to trade for the shiny you want); All sorts by catchability, appearance chance and so on. The rarity tag is the game rarity (Common, Uncommon, Rare, Legendary, Unique, Mega); shinies you already collected (same evolution line included) are left out.\nA row with no condition can be landed now; one with a time, weather or tide icon needs that condition first. Pick one of those and turn on Wait for its time, and steering idles in a League meanwhile, using up no battles, then comes back for it.\nThe chance after the name: how likely the shiny shows as that form (redrawn on each restart). Every row listed is caught.\nThe region starting the second line: the Shiny Pokédex this shiny counts in (a regional form counts as its species). Gold while that Shiny Pokédex lacks it, so catching it adds one; grey once it has it, or when it counts in none (legendaries, mythicals and trade-quest Pokémon). Hover it for that region’s count.\nA berry icon means eat that berry first; greyed, it won’t be eaten for you. Cheri, Bluk, Nanab and Enigma Berries change which Pokémon appears, not whether it’s shiny; a Pokémon only one of them brings is listed while that berry is in your bag.',
+        shCfg: 'Plan ahead: how many battles before the next shiny steering starts moving or restarting; beyond it steering just waits (or fast-grinds). Default 40, about as many wild battles as one chapter run holds; larger plans far shinies earlier but switches chapters more often, smaller starts later.\nRestart limit: how many restarts or chapter moves one shiny gets.\nClear special nodes: when a fresh run has phenomenon nodes before the landing that count toward the wild number, restart it to clear them; turn off or cap the restarts here.',
+        shPv: 'Lays out the plan for the next shiny: hit chance and expected tries for staying and for moving, and what steering recommends now.',
+        shBp: 'Estimates shiny, capture and draw berries needed for the shinies ahead and the current target, against what the bag holds.',
+        shStat: 'Wild shinies caught, battles tracked, steering restarts and auto berries since stats started, kept per save.',
+        shCtl: 'Shows who is in control and who is waiting; pause steering, fast grind or berry auto on its own without a global pause.',
+        shFc: 'Checks fixed rolls, shiny rate, catch formula, trade heat, berry table and save shape, and compares a formula-config fingerprint; warns after a game update changes it.',
         eggs: 'The eggs in the incubator, the next egg and those after it, worked out from your save. Those after it carry the colour of the tier that makes them shiny, and show shiny when the parents and Belue charges in place already do. Each new egg uses up one Belue charge, so for a Berry egg one berry fed once it is the next egg is enough.',
         twEggs: 'Each egg’s shiny is already decided; listed in the order you open them. A new shiny can change them.',
         slots: 'Numbers are spins until each win. Green: your money lasts that long. Each card ends with the spins your money affords · the coins they pay in all; gold marks the bet that pays the most (hover for the spin to stop at).',
@@ -1152,7 +1304,16 @@
   let shinyFast = store.get('shinyFast', false) === true;
   const savedFastCh = store.get('shinyFastCh', null);
   let shinyFastCh = Number.isInteger(savedFastCh) && savedFastCh >= 0 ? savedFastCh : null;
+  let fastOpenReg = typeof store.get('shinyFastOpen', '') === 'string' ? store.get('shinyFastOpen', '') : '';
   let shLogOpen = store.get('shLogOpen', false) === true;
+  let shListOpen = store.get('shListOpen', false) === true;
+  // 路闪策略：提前多少场开始安排、同一只异色最多重开几次、是否重开清理占野外计数的特殊节点及其上限
+  const clampLead = (v, d) => { const n = Math.floor(+v); return Number.isFinite(n) ? Math.max(5, Math.min(200, n)) : d; };
+  let shinyLead = clampLead(store.get('shinyLead', 40), 40);
+  let shinyTries = clampStep(store.get('shinyTries', 10), 10);
+  let shinyClean = store.get('shinyClean', true) !== false;
+  let shinyCleanMax = clampStep(store.get('shinyCleanMax', 10), 10);
+  let shinySound = store.get('shinySound', false) === true;
   // Picks from what a shiny battle can be, one a battle, for the next few shinies: steering goes for a pick alone with
   // that shiny. id 0 is a pick you cancelled, which the automatic pick leaves alone; auto marks one it made; draws keeps
   // the draw berries a pick counts on (drawsOf drops any that is not one once the game's berry table is there, so a start
@@ -1166,7 +1327,7 @@
     return { n: v.n, id: v.id, who: v.who, ...(v.auto === true && { auto: true }), ...(draws.length && { draws }), ...(v.hold === true && v.id > 0 && v.auto !== true && { hold: true }) };
   }
   let shinyChoices = [store.get('shinyChoice', null)].flat().map(choiceOf).filter((c, i, all) => c && all.findIndex((x) => x && x.n === c.n && x.who === c.who) === i);
-  let shinyAutoPick = store.get('shinyAutoPick', false) === true, shinyOptN = null, shinyOptPage = 0, shinyOptAll = store.get('shinyOptAll', false) === true;
+  let shinyAutoPick = store.get('shinyAutoPick', false) === true, shinyOptN = null, shinyOptPage = 0, shinyOptView = store.get('shinyOptView', 'heat') === 'all' ? 'all' : 'heat';
   // The switch that eats a shiny berry for a battle only a berry makes shiny, its pending click, tries and state
   let berryAuto = store.get('berryAuto', false) === true, berryQueued = null, berryRun = { n: -1, tries: 0 }, berryState = null;
   let catchQueued = null, catchRun = { n: -1, tries: 0 }, catchState = null;   // the capture berry steering eats
@@ -1182,7 +1343,6 @@
   const clampKeep = (v) => { const n = Math.floor(+v); return Number.isFinite(n) ? Math.max(0, Math.min(1e9, n)) : 0; };
   let pushAuto = store.get('pushAuto', false) === true, pushKeep = clampKeep(store.get('pushKeep', 0)), pushRound = store.get('pushQty', 10);
   let pushGoals = [...new Set([].concat(store.get('pushGoal', null) ?? []).filter((k) => typeof k === 'string' && k))];
-  let shinyView = 'wild';   // v4.3：路闪只保留野生视图（孵蛋预测在培育/优化里）
   // Up to v2.5.2 a roaming legendary had its own lock; normQueue turns a saved one into a queue entry
   let legacyRoamLock = store.get('roamLock', null);
   const T = () => TEXT[lang];
@@ -3518,14 +3678,28 @@
   // catch-up is over (catchUpOwed) and while the game holds the adventure (advParked). Only the title screen's own line
   // is, which plays none of the game's steps (castPlay).
   const simHeld = () => document.hidden || document.body.classList.contains('titled') || catchUpOwed() || advParked();
+  // Why a simulation is on hold, so the panel can tell the player what to do instead of looking stuck
+  function simWaitWhy() {
+    if (document.hidden) return 'hidden';
+    if (document.body.classList.contains('titled')) return 'title';
+    if (catchUpOwed()) return 'catchup';
+    if (advParked()) return 'parked';
+    return '';
+  }
   // Waits that out for a search (its job): the job says so meanwhile (waits) and keeps how long, in ms (held), which its
   // time limits and its progress leave out. Over at once when the search is stopped.
   async function simWait(job) {
-    if (!simHeld()) return;
+    let why = simWaitWhy();
+    if (!why) return;
     const at = Date.now();
     job.waits = true;
-    while (simHeld() && !job.stop) await new Promise((resolve) => setTimeout(resolve, 500));
+    job.waitWhy = why;
+    while ((why = simWaitWhy()) && !job.stop) {
+      job.waitWhy = why;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
     job.waits = false;
+    job.waitWhy = '';
     job.held = (job.held || 0) + Date.now() - at;
   }
   function canAutomate() {
@@ -3580,6 +3754,8 @@
   }
   function schedule(kind, ch, stillValid) {
     if (queued || !canAutomate()) return;
+    // 异色定位/快速刷运行中，用户正在看其他游戏页面时先不切章或重开，回到冒险地图后再继续
+    if (shinyAuto && !onAdventure()) return;
     const source = ADV(), nodes = source.nodes, chapter = source.chapter, mode = moveMode();
     queued = setTimeout(() => {
       queued = null;
@@ -3588,6 +3764,7 @@
         checkCatch();
         const adv = ADV();
         if (!canAutomate() || moveMode() !== mode || adv.nodes !== nodes || adv.chapter !== chapter || !stillValid()) return;
+        if (shinyAuto && !onAdventure()) return;
         if (!moveTo(kind, ch)) return;
         noteHome(chapter, mode);
         lastSwitch = Date.now();
@@ -4086,6 +4263,13 @@
   // The strongest berry of a family, as [key, berry]
   const topBerry = (family) => Object.entries(NS.CONFIG?.BUFF_BERRIES || {})
     .filter(([, b]) => b?.family === family && +b.mult > 1).sort((a, b) => b[1].mult - a[1].mult)[0] || null;
+  // 闪果优先用包里有的最强一颗；一颗都没有时仍按最强的那种展示与规划
+  const topShinyBerry = () => {
+    const list = Object.entries(NS.CONFIG?.BUFF_BERRIES || {})
+      .filter(([, b]) => b?.family === 'shiny' && +b.mult > 1).sort((a, b) => b[1].mult - a[1].mult);
+    if (!list.length) return null;
+    try { return list.find(([k]) => (+NS.Game.itemCount(k) || 0) > 0) || list[0]; } catch { return list[0]; }
+  };
   // The capture berries of the game's table, weakest first, as [key, berry]
   const captureBerries = () => Object.entries(NS.CONFIG?.BUFF_BERRIES || {})
     .filter(([, b]) => b?.family === 'capture' && +b.mult > 1).sort((a, b) => a[1].mult - b[1].mult);
@@ -4113,14 +4297,30 @@
     const base = mon.legendary || mon.mythical ? C.LEGENDARY_CAPTURE_RATE / 255 : (+mon.captureRate || 0) * C.CAPTURE_BONUS / 255;
     return Math.min(C.CAPTURE_MAX * mult, base * mult) || 0;
   }
-  // Wild battles an hour over the last hour this page watched; a jump (time away played at once) starts afresh
+  // Wild battles an hour over the last hour this page watched; a jump (time away played at once) starts afresh.
+  // 样本按存档保存在本地，刷新页面后仍能沿用最近一小时的配速，不会重新等十分钟才有 ETA。
   const paceLog = [];
+  let paceLoaded = false, paceWho = null;
+  function loadPace(who) {
+    paceLoaded = true; paceWho = who;
+    try {
+      const saved = store.get('paceLog', null), now = Date.now();
+      if (saved?.who === who && Array.isArray(saved.rows)) {
+        for (const r of saved.rows) if (Number.isFinite(r?.t) && Number.isFinite(r?.n) && r.t <= now && now - r.t <= HOUR) paceLog.push({ t: r.t, n: r.n });
+        paceLog.sort((a, b) => a.t - b.t);
+      }
+    } catch {}
+  }
   function trackPace() {
-    const n = wildNext(), t = Date.now(), last = paceLog.at(-1);
+    const n = wildNext(), t = Date.now(), who = trainerKey();
+    if (!paceLoaded) loadPace(who);
+    else if (paceWho !== who) { paceLog.length = 0; paceWho = who; }
+    const last = paceLog.at(-1);
     if (last?.n === n) return;
     if (last && (n < last.n || n - last.n > 20 || t - last.t > 5 * 60000)) paceLog.length = 0;
     paceLog.push({ t, n });
     while (paceLog.length > 2 && t - paceLog[0].t > HOUR) paceLog.shift();
+    store.set('paceLog', { who, rows: paceLog.slice(-120) });
   }
   function pacePerHour() {
     const a = paceLog[0], b = paceLog.at(-1);
@@ -4137,9 +4337,9 @@
   // (under wide). So the list reaches the same battle wherever you are, and moving to a region whose complete Pokédex
   // doubles its rate never drops the later shinies, or the picks made for them. A scan carries on as the save moves, and
   // starts over when a number is handed back or for another trainer; one is kept for each pair of rates.
-  // The list reaches the SHINY_LIST-th shiny every opened region gives, so it always has that many to show; it shows that
-  // many, and as many are offered to pick for, in a fixed grid of three across
-  const SHINY_LIST = 6;
+  // The list reaches the SHINY_LIST-th shiny every opened region gives, so it always has that many to show; it shows the
+  // first SHINY_SHOW and expands to SHINY_LIST, and as many are offered to pick for, in a fixed grid of three across
+  const SHINY_SHOW = 10, SHINY_LIST = 20;
   const shinyRuns = new Map();
   function shinyAhead(w, base, wide, floor = base) {
     if (!(floor > 0) || !Number.isInteger(w)) return [];
@@ -4178,7 +4378,7 @@
     if (shinyPass.forecast) return shinyPass.forecast;
     const adv = ADV(), reg = curRegion(), w = wildNext(), base = shinyBase(reg), mult = berryMult('shiny', reg), b = adv.battle;
     const sh = special(adv) ? null : liveShiny(b), live = sh ? { n: b.wk, id: sh.id } : null;
-    const top = topBerry('shiny'), tm = top ? +top[1].mult || 1 : 1, regs = openRegions();
+    const top = topShinyBerry(), tm = top ? +top[1].mult || 1 : 1, regs = openRegions();
     const floor = Math.min(base, ...regs.map(shinyBase).filter((r) => r > 0));
     const any = Math.max(0, ...regs.map(shinyRate)), wide = Math.min(1, base * Math.max(mult, tm));
     const anyWide = Math.max(any, ...regs.map((r) => Math.min(1, shinyBase(r) * Math.max(berryMult('shiny', r), berryFits(r) ? tm : 1))));
@@ -4266,8 +4466,7 @@
   // step, and so the table, the shiny number draws from. A shiny met on the wrong species can be met again: leaving during
   // its battle hands the number back. Moves are the map's own buttons, paced like every other move. A phenomenon, roamer
   // or item step can still shift a fresh run, so every tick plans again from the run the game actually built.
-  const LAND_AHEAD = 40;     // more wild battles than a fresh run of any chapter holds
-  const LAND_TRIES = 10;     // moves for one shiny number before leaving it be
+  // 提前量（shinyLead）、重开上限（shinyTries）和清场上限（shinyCleanMax）都在「路闪策略」里可调（默认 40 / 10 / 10）
   const LAND_MARGIN = 0.05;  // the run in progress keeps a shiny unless a move gives a target this much more often
   let landing = null;        // the plan holding the run or moving for a shiny this tick
   let landRun = { n: -1, moves: 0 };
@@ -4282,33 +4481,49 @@
       return Array.isArray(a) ? a.filter((x) => x && typeof x.tag === 'string' && typeof x.text === 'string').slice(-SH_LOG_MAX) : [];
     } catch { return []; }
   })();
+  let shinyLogWho = null;
+  // 日志按存档隔离：切换存档后只保留当前存档的记录
+  function syncShinyLog() {
+    let who = '';
+    try { who = trainerKey(); } catch {}
+    if (!who || shinyLogWho === who) { shinyLogWho ||= who; return; }
+    shinyLogWho = who;
+    const keep = shinyLog.filter((x) => !x.who || x.who === who);
+    if (keep.length !== shinyLog.length) { shinyLog = keep; store.set('shinyLog', shinyLog); }
+  }
   function shinyLogAdd(tag, text) {
     if (!text) return;
+    syncShinyLog();
     const line = String(text).slice(0, 300);
     const last = shinyLog.at(-1);
     if (last && last.tag === tag && last.text === line) { last.t = Date.now(); last.n = (last.n || 1) + 1; }
-    else shinyLog.push({ t: Date.now(), tag, text: line, n: 1 });
+    else shinyLog.push({ t: Date.now(), tag, text: line, n: 1, ...(shinyLogWho ? { who: shinyLogWho } : {}) });
     if (shinyLog.length > SH_LOG_MAX) shinyLog.splice(0, shinyLog.length - SH_LOG_MAX);
     store.set('shinyLog', shinyLog);
   }
   function shinyLogClear() { shinyLog = []; store.del('shinyLog'); }
   function shinyLogText() {
+    syncShinyLog();
     const f = (n) => String(n).padStart(2, '0');
     return shinyLog.map((x) => {
       const d = new Date(x.t);
       return `[${f(d.getHours())}:${f(d.getMinutes())}:${f(d.getSeconds())}] ${x.tag}${x.n > 1 ? `×${x.n}` : ''} ${x.text}`;
     }).join('\n');
   }
-  // 快速刷等待：异色还远（> LAND_AHEAD 场）时在选定章节反复重开刷草丛，进入 LAND_AHEAD 场以内交回落点追踪。
+  // 快速刷等待：异色还远（> shinyLead 场）时在选定章节反复重开刷草丛，进入 shinyLead 场以内交回落点追踪。
   const FAST_NODE_STOP = new Set(['trainer', 'gym', 'elite', 'boss', 'legend', 'raid', 'mega', 'megaRaid', 'tower', 'league']);
   const FAST_NODE_PASS = /(shop|store|mart|market|merchant|boutique|question|unknown|item|find|gift|trade|egg|unlock)/;
   let fastWasActive = false, fastSig = '', landLastAct = '';
   let cleanWatch = null;   // { ch, fromNodes, tries, pendingUntil, cleaning, status }
-  const CLEAN_MAX = 10, FAST_RESTART_GRACE = 8000;
+  const FAST_RESTART_GRACE = 8000;
 
-  function specialWildCount(nodes) {
-    let n = 0;
-    for (const node of Array.isArray(nodes) ? nodes : []) if (node?.type === 'wild' && node.phenom) n++;
+  // 只数落点及之前的特殊节点：落在后面的节点不影响这一只异色，不必为它们重开
+  function specialWildCount(nodes, until = Infinity) {
+    let n = 0, i = 0;
+    for (const node of Array.isArray(nodes) ? nodes : []) {
+      if (i++ > until) break;
+      if (node?.type === 'wild' && node.phenom) n++;
+    }
     return n;
   }
   function fastNodeKind(node) {
@@ -4317,6 +4532,7 @@
     const t = String(raw).trim().toLowerCase();
     if (t === 'wild') return node.special ? 'stop' : 'grass';
     if (t === 'heal') return 'pass';
+    if (FAST_NODE_STOP.has(t)) return 'stop';
     if (FAST_NODE_PASS.test(t)) return 'pass';
     const label = String(node.name || node.label || '').toLowerCase();
     if (FAST_NODE_PASS.test(label) || /(商店|超市|市场)/.test(label)) return 'pass';
@@ -4330,12 +4546,8 @@
     const list = fastChapterList(adv);
     if (!list.length) return null;
     if (shinyFastCh != null && list.includes(shinyFastCh)) return shinyFastCh;
-    let best = list[0], score = -1;
-    for (const ch of list) {
-      const n = freshWilds(ch).length;
-      if (n > score || (n === score && ch === adv?.chapter)) { score = n; best = ch; }
-    }
-    return best;
+    const cur = (adv?.chapter | 0);
+    return list.includes(cur) ? cur : list[0];
   }
   function fastSetStatus(sig, text, logText = null) {
     status = text;
@@ -4348,7 +4560,7 @@
     const adv = ADV(), t = T();
     if (!adv || special(adv)) return false;
     const need = plan.n - wildNext();
-    if (!(need > LAND_AHEAD)) return false;
+    if (!(need > shinyLead)) return false;
     landing = plan;
     fastWasActive = true;
     if (adv.paused) { fastSetStatus('paused', t.gamePaused); return true; }
@@ -4362,7 +4574,7 @@
         const want = plan.n;
         schedule('restart', ch, () => {
           const a = ADV(), n = landNext();
-          return !!(shinyAuto && shinyFast && a && !special(a) && a.chapter !== ch && fastChapter(a) === ch && n && n.n === want && n.n - wildNext() > LAND_AHEAD);
+          return !!(shinyAuto && shinyFast && a && !special(a) && a.chapter !== ch && fastChapter(a) === ch && n && n.n === want && n.n - wildNext() > shinyLead);
         });
       } else status = t.shFastGo(place, num(need));
       return true;
@@ -4392,7 +4604,7 @@
     const want = plan.n;
     schedule('restart', ch, () => {
       const a = ADV(), n = landNext();
-      return !!(shinyAuto && shinyFast && a && !special(a) && a.chapter === ch && a.nodes === nodes && fastChapter(a) === ch && n && n.n === want && n.n - wildNext() > LAND_AHEAD);
+      return !!(shinyAuto && shinyFast && a && !special(a) && a.chapter === ch && a.nodes === nodes && fastChapter(a) === ch && n && n.n === want && n.n - wildNext() > shinyLead);
     });
   }
   function setShinyFast(on) {
@@ -4410,6 +4622,58 @@
     const pick = fastChapter();
     shinyLogAdd('快速刷', `快速刷章节改为 ${pick == null ? '无' : placeName(pick)}`);
     cancelQueued(); tick(true);
+  }
+  function setShinyLead(v) {
+    shinyLead = clampLead(v, shinyLead);
+    store.set('shinyLead', shinyLead);
+    cancelQueued(); tick(true);
+  }
+  function setShinyTries(v) {
+    shinyTries = clampStep(v, shinyTries);
+    store.set('shinyTries', shinyTries);
+    cancelQueued(); tick(true);
+  }
+  function setShinyClean(on) {
+    shinyClean = on === true;
+    store.set('shinyClean', shinyClean);
+    if (!shinyClean) cleanWatch = null;
+    cancelQueued(); tick(true);
+  }
+  function setShinyCleanMax(v) {
+    shinyCleanMax = clampStep(v, shinyCleanMax);
+    store.set('shinyCleanMax', shinyCleanMax);
+    cancelQueued(); tick(true);
+  }
+  function setShinySound(on) {
+    shinySound = on === true;
+    store.set('shinySound', shinySound);
+    if (shinySound) shinyChime();
+    tick(true);
+  }
+  // 野生异色进入对战时响一声短提示（默认关）
+  let shinyChimeN = -1;
+  function shinyChime() {
+    if (!shinySound) return;
+    const b = ADV()?.battle, s = liveShiny(b);
+    if (!s) { shinyChimeN = -1; return; }
+    if (shinyChimeN === b.wk) return;
+    shinyChimeN = b.wk;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ac = (shinyChime.ac ||= new AC());
+      if (ac.state === 'suspended') void ac.resume();
+      const now = ac.currentTime;
+      [880, 1174.66].forEach((f, i) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, now + i * 0.16);
+        g.gain.exponentialRampToValueAtTime(0.22, now + i * 0.16 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.16 + 0.15);
+        o.connect(g).connect(ac.destination);
+        o.start(now + i * 0.16); o.stop(now + i * 0.16 + 0.16);
+      });
+    } catch {}
   }
   // The species steering goes for at battle n: the pick made for it, or the targets. A pick is over once its battle has
   // passed, or on another trainer's save.
@@ -4656,7 +4920,7 @@
     return draws.length && ![plan.stay, plan.move, plan.later].some((o) => o?.g > 0) ? landWith(adv, w, live, next, ids, draws) : plan;
   }
   function landWith(adv, w, live, next, ids, draws) {
-    const n = next.n, plan = { n, w, live, ids, draws, berry: next.berry, mult: next.mult, far: n - w > LAND_AHEAD, stay: null, move: null, later: null, goal: new Set(ids) };
+    const n = next.n, plan = { n, w, live, ids, draws, berry: next.berry, mult: next.mult, far: n - w > shinyLead, stay: null, move: null, later: null, goal: new Set(ids) };
     const at = live || plan.far ? null : numberedAhead(adv).find((x) => x.n === n);
     if (at && shinyAt(n, regionOfCh(adv.chapter), next.mult)) plan.stay = { i: at.i, ...landOdds(adv.nodes[at.i], adv.chapter, n, draws) };
     // A move now puts the shiny at index d of the fresh run, a restart once j battles are left at index j
@@ -4670,7 +4934,7 @@
         if (o.p > 0) (j === d ? moves : later).push({ ch, step: list[j].step, j, ...o });
       }
     }
-    plan.goal = landGoal([...(plan.stay ? [plan.stay] : []), ...moves, ...later], ids, Math.max(1, LAND_TRIES - (landRun.n === n ? landRun.moves : 0)));
+    plan.goal = landGoal([...(plan.stay ? [plan.stay] : []), ...moves, ...later], ids, Math.max(1, shinyTries - (landRun.n === n ? landRun.moves : 0)));
     if (plan.stay) plan.stay.g = goalP(plan.stay, plan.goal);
     for (const o of moves) {
       const g = goalP(o, plan.goal), best = plan.move;
@@ -4709,7 +4973,7 @@
     return move ? { kind: 'move', ch: move.ch, o: move } : { kind: 'none' };
   }
   // ---------- Holding a shiny ----------
-  // A pick of yours you hold (Wait for its time) keeps its shiny for it whatever it takes. Further than LAND_AHEAD
+  // A pick of yours you hold (Wait for its time) keeps its shiny for it whatever it takes. Further than shinyLead
   // battles off, steering plays the chapter you set to pass battles in (idleWild; none leaves you be). Within them, while
   // no place lands the pick now but a time ahead in the next 24 hours does (shinyLater), it idles in a League, whose
   // rooms hold only trainers and so take no wild number: the one you are in, else the one you set (idleLeague), else the
@@ -4764,7 +5028,7 @@
     const { n, far } = plan;
     schedule('go', a.ch, () => {
       const p = landPlan();
-      if (!p || p.n !== n || p.far !== far || (!far && landRun.moves < LAND_TRIES && landAct(p).kind !== 'none')) return false;
+      if (!p || p.n !== n || p.far !== far || (!far && landRun.moves < shinyTries && landAct(p).kind !== 'none')) return false;
       const b = holdFor(p);
       return b?.kind === a.kind && b.ch === a.ch;
     });
@@ -4797,7 +5061,16 @@
       landRun = { n: -1, moves: 0 };
       const mon = NS.Game.S.mons?.find((m) => m?.wk === done && m.shiny), picked = choiceFor(done);
       normChoice();
-      if (mon && shinyPicks.delete(mon.id)) { store.set('shinyPicks', [...shinyPicks]); announce(t.shGot(rawName(mon.id))); return; }
+      const gone = mon ? [...shinyPicks].filter((id) => {
+        if (id === mon.id) return true;
+        try { return familyOf(id).includes(mon.id); } catch { return false; }
+      }) : [];
+      if (mon && gone.length) {
+        for (const id of gone) shinyPicks.delete(id);
+        store.set('shinyPicks', [...shinyPicks]);
+        announce(t.shGot(rawName(mon.id)));
+        return;
+      }
       if (mon && mon.id === picked) { announce(t.shGotPick(rawName(mon.id))); return; }
     }
     normChoice();
@@ -4805,10 +5078,11 @@
     pickOff = -1;
     let plan = landPlan();
     if (!plan) { cleanWatch = null; fastWasActive = false; fastSig = ''; return; }
+    if (cleanWatch && !shinyClean) cleanWatch = null;
     if (landRun.n !== plan.n) landRun = { n: plan.n, moves: 0 };
     if (fastWasActive && !(shinyFast && shinyAuto && plan.far && !plan.live)) {
       fastWasActive = false; fastSig = '';
-      if (shinyFast && shinyAuto && !plan.far) shinyLogAdd('快速刷', t.shFastHandoff(LAND_AHEAD));
+      if (shinyFast && shinyAuto && !plan.far) shinyLogAdd('快速刷', t.shFastHandoff(shinyLead));
     }
     if (cleanWatch) {
       if (cleanWatch.cleaning) {
@@ -4823,12 +5097,14 @@
       if (cleanWatch && adv.chapter === cleanWatch.ch && adv.nodes !== cleanWatch.fromNodes) {
         const fresh = Array.isArray(adv.nodes) ? adv.nodes : [];
         cleanWatch.fromNodes = fresh;
-        const specials = specialWildCount(fresh);
+        // 只看落点及之前的特殊节点；落点还没出现在本轮里时按整张图算
+        const hit = !plan.live ? numberedAhead(adv).find((x) => x.n === plan.n) : null;
+        const specials = specialWildCount(fresh, hit ? hit.i : Infinity);
         if (!specials) {
           if (cleanWatch.tries) shinyLogAdd('清场', `第 ${adv.chapter + 1} 章重开 ${cleanWatch.tries} 次后已无占野外计数的特殊节点`);
           cleanWatch = null;
-        } else if (cleanWatch.tries >= CLEAN_MAX) {
-          shinyLogAdd('清场', `第 ${adv.chapter + 1} 章连续重开 ${CLEAN_MAX} 次仍有 ${specials} 个占野外计数的特殊节点，按当前地图继续`);
+        } else if (cleanWatch.tries >= shinyCleanMax) {
+          shinyLogAdd('清场', `第 ${adv.chapter + 1} 章连续重开 ${shinyCleanMax} 次仍有 ${specials} 个占野外计数的特殊节点，按当前地图继续`);
           cleanWatch = null;
         } else if (!plan.live && !shinyOnRun(adv)) {
           const attempt = ++cleanWatch.tries;
@@ -4853,13 +5129,13 @@
     }
     if (plan.far) {
       if (shinyAuto && shinyFast && fastTick(plan)) return;
-      // A held pick no place lands now waits in the League within LAND_AHEAD, named here with when; far off, battles
+      // A held pick no place lands now waits in the League within shinyLead, named here with when; far off, battles
       // pass in the chapter set for it, the other modes waiting
       const held = !plan.live && heldAt(plan.n), L = held ? holdLeague() : null;
       if (L) holding = { n: plan.n, league: NS.Adventure.loopKey(L[0]), steer: false };
       const later = L && ![plan.move, plan.later].some((o) => o?.g > 0) ? pickLater(plan.n, plan.mult) : null;
-      const then = later ? t.shFarPark(LAND_AHEAD, leagueName(L[0]), fmtAt(later.at))
-        : plan.later && plan.later.ch !== adv.chapter ? t.shFarGo(LAND_AHEAD, placeName(plan.later.ch)) : t.shFarAt(LAND_AHEAD);
+      const then = later ? t.shFarPark(shinyLead, leagueName(L[0]), fmtAt(later.at))
+        : plan.later && plan.later.ch !== adv.chapter ? t.shFarGo(shinyLead, placeName(plan.later.ch)) : t.shFarAt(shinyLead);
       status = plan.berry ? t.shFarBerry(plan.n - plan.w, itemName(plan.berry), then) : t.shFar(plan.n - plan.w, then);
       const h = L ? holdFor(plan) : null;
       if (!h) return;
@@ -4874,7 +5150,7 @@
     // landing it as well; any other gives way to the targets, and takes over again as soon as it can be caught. Held,
     // its shiny stays its own meanwhile: a hidden tab loops the League (onHide) and no berry is eaten for it early
     // (berryTick).
-    const spent = landRun.moves >= LAND_TRIES;
+    const spent = landRun.moves >= shinyTries;
     let a = spent ? { kind: 'none' } : landAct(plan);
     const held = heldAt(plan.n), L = held ? holdLeague() : null, lk = L ? NS.Adventure.loopKey(L[0]) : null;
     let hold = L && a.kind !== 'none' ? { n: plan.n, league: lk, steer: true } : null;
@@ -4891,7 +5167,7 @@
     const actSig = `${a.kind}|${a.ch ?? ''}|${plan.n}|${landRun.moves}`;
     if (actSig !== landLastAct) {
       landLastAct = actSig;
-      shinyLogAdd('定位', `${a.kind}${a.ch != null ? ` → 第 ${a.ch + 1} 章` : ''} · 异色 n=${plan.n}（还差 ${plan.n - plan.w} 场）· 已重开 ${landRun.moves}/${LAND_TRIES} 次`);
+      shinyLogAdd('定位', `${a.kind}${a.ch != null ? ` → 第 ${a.ch + 1} 章` : ''} · 异色 n=${plan.n}（还差 ${plan.n - plan.w} 场）· 已重开 ${landRun.moves}/${shinyTries} 次`);
     }
     landing = plan; holding = hold;
     if (a.kind === 'park' || a.kind === 'parked') {
@@ -4919,14 +5195,14 @@
   function landMove(plan, a) {
     const { n } = plan, { kind, ch } = a;
     if (!cleanWatch || cleanWatch.ch !== ch) {
-      if (!cleanWatch || !cleanWatch.cleaning) cleanWatch = { ch, fromNodes: ADV()?.nodes || null, tries: 0, pendingUntil: Date.now() + 12000, cleaning: false, status: status || '' };
+      if (shinyClean && (!cleanWatch || !cleanWatch.cleaning)) cleanWatch = { ch, fromNodes: ADV()?.nodes || null, tries: 0, pendingUntil: Date.now() + 12000, cleaning: false, status: status || '' };
     } else if (!cleanWatch.cleaning) cleanWatch.status = status || cleanWatch.status;
     schedule(ch === ADV().chapter ? 'restart' : 'go', ch, () => {
       const p = landPlan();
-      if (!p || p.far || p.n !== n || landRun.n !== n || landRun.moves >= LAND_TRIES) return false;
+      if (!p || p.far || p.n !== n || landRun.n !== n || landRun.moves >= shinyTries) return false;
       const b = landAct(p);
       if (b.kind !== kind || b.ch !== ch) return false;
-      if (kind === 'move' || kind === 'reroll') landRun.moves++;
+      if (kind === 'move' || kind === 'reroll') { landRun.moves++; shinyStat('restarts'); }
       return true;
     });
   }
@@ -4938,6 +5214,35 @@
     landRun = { n: -1, moves: 0 };
     cancelQueued();
     tick(true);
+  }
+  // 批量加入目标（异色图鉴缺口）：去重并跳过不能野生遇到的目标
+  function addShinyPicks(ids) {
+    let added = 0;
+    for (const raw of Array.isArray(ids) ? ids : []) {
+      const id = +raw;
+      if (!Number.isInteger(id) || id <= 0 || shinyPicks.has(id) || noHunt(id)) continue;
+      shinyPicks.add(id); added++;
+    }
+    if (!added) return 0;
+    store.set('shinyPicks', [...shinyPicks]);
+    landRun = { n: -1, moves: 0 };
+    cancelQueued(); tick(true);
+    return added;
+  }
+  // 目标拖拽排序：按传入顺序重排已有目标，未传入的保持原顺序排在后面
+  function setShinyPickOrder(ids) {
+    const order = [];
+    for (const raw of Array.isArray(ids) ? ids : []) {
+      const id = +raw;
+      if (shinyPicks.has(id) && !order.includes(id)) order.push(id);
+    }
+    for (const id of shinyPicks) if (!order.includes(id)) order.push(id);
+    const before = [...shinyPicks];
+    if (order.length === before.length && order.every((id, i) => id === before[i])) return;
+    shinyPicks = new Set(order);
+    store.set('shinyPicks', [...shinyPicks]);
+    landRun = { n: -1, moves: 0 };
+    cancelQueued(); tick(true);
   }
   // Picking a species from what a shiny can be steers for it alone with that shiny, counting on the draw berries its row
   // needs (draws), which steering eats in time; picking it again cancels it. Another species picked for a held battle
@@ -4967,17 +5272,33 @@
     cancelQueued();
     tick(true);
   }
-  // With the switch on, the next shiny within LAND_AHEAD battles that has no pick and lands on no target gets one: of
-  // what it can be in reach whose one ball holds, or holds after a capture berry in the bag, the guide's best-ranked
-  // recommendation, never one only draw berries give. It stays while it stays in reach; you can change or cancel it.
+  // 交换热度：游戏按异色在世界交换里的价值给的评分（越高越容易换到好东西）
+  let shinyHeatCache = { hour: -1, map: new Map() };
+  function shinyHeat(id) {
+    try {
+      const W = NS.WorldTrade;
+      if (typeof W?.shinyScore !== 'function') return 0;
+      const hour = Math.floor(Date.now() / 3600000);
+      if (shinyHeatCache.hour !== hour) shinyHeatCache = { hour, map: new Map() };
+      if (!shinyHeatCache.map.has(id)) shinyHeatCache.map.set(id, Number(W.shinyScore(id)) || 0);
+      return shinyHeatCache.map.get(id);
+    } catch { return 0; }
+  }
+  // With the switch on, the next shiny within shinyLead battles that has no pick and lands on no target gets one: of
+  // what it can be in reach whose one ball holds, or holds after a capture berry in the bag, the one not owned yet and
+  // with the highest world-trade heat, never one only draw berries give. It stays while it stays in reach; you can
+  // change or cancel it.
   function autoChoose() {
     const next = shinyAutoPick ? landNext() : null;
-    if (!next || next.n - wildNext() > LAND_AHEAD) return;
+    if (!next || next.n - wildNext() > shinyLead) return;
     const c = choiceAt(next.n);
     if (c && !c.auto) return;
-    const r = shinyRows(next.n, next.mult), can = r.rows.filter((o) => (o.ok || o.eat) && !o.draws);
+    const r = shinyRows(next.n, next.mult, true), can = r.rows.filter((o) => (o.ok || o.eat) && !o.draws);
     if (c && can.some((o) => o.base === r.pick)) return;
-    const best = can.some((o) => o.target != null) ? null : can.filter((o) => o.rec).sort((a, b) => a.rec.rank - b.rec.rank)[0];
+    const best = can.some((o) => o.target != null) ? null : can.slice().sort((a, b) => {
+      const oa = shinyHeld(a.id) ? 1 : 0, ob = shinyHeld(b.id) ? 1 : 0;
+      return oa - ob || shinyHeat(b.id) - shinyHeat(a.id) || (b.p || 0) - (a.p || 0) || a.id - b.id;
+    })[0] || null;
     if (best || c) {
       setChoice(next.n, best ? { n: next.n, id: best.id, who: trainerKey(), auto: true } : null);
       if (best) shinyLogAdd('定位', `自动选定 ${rawName(best.id)}（第 ${next.n} 场异色）`);
@@ -4996,6 +5317,131 @@
     if (on) { setResting(false); unpause('shiny'); }
     shinyLogAdd('定位', shinyAuto ? '开启异色定位' : '关闭异色定位');
     store.set('shinyAuto', shinyAuto); syncControls(); tick(true);
+  }
+
+  // ---------- 路闪统计 ----------
+  // 自统计起记录：野外场次、定位重开、自动吃果与抓到的野生异色；按存档隔离
+  let shinyStats = (() => {
+    try {
+      const s = store.get('shinyStats', null);
+      return s && typeof s === 'object' && typeof s.who === 'string' ? s : null;
+    } catch { return null; }
+  })();
+  let statWildN = null;
+  function shinyStatsBase() {
+    let who = '';
+    try { who = trainerKey(); } catch {}
+    if (!who) return null;
+    if (!shinyStats || shinyStats.who !== who) {
+      shinyStats = { who, ready: false, battles: 0, restarts: 0, shinyBerries: 0, captureBerries: 0, drawBerries: 0, caughtTotal: 0, caught: [] };
+      statWildN = null;
+      store.set('shinyStats', shinyStats);
+    }
+    return shinyStats;
+  }
+  function shinyStat(key, n = 1) {
+    const st = shinyStatsBase();
+    if (!st || !n) return;
+    st[key] = (st[key] || 0) + n;
+    store.set('shinyStats', st);
+  }
+  function shinyStatsTick() {
+    const st = shinyStatsBase();
+    if (!st || !NS?.Game?.S) return;
+    const w = wildNext(), mons = Array.isArray(NS.Game.S.mons) ? NS.Game.S.mons : [];
+    // 第一次建立基准：已有异色与当前场次不计入，避免把历史背包算成新抓到
+    if (!st.ready) {
+      st.ready = true;
+      statWildN = w;
+      st.caught = mons.filter((m) => m?.shiny && Number.isInteger(m.wk)).map((m) => ({ key: m.uid ?? m.wk, id: m.id, wk: m.wk, t: 0 }));
+      if (st.caught.length > 30) st.caught = st.caught.slice(-30);
+      store.set('shinyStats', st);
+      return;
+    }
+    let changed = false;
+    if (statWildN == null) statWildN = w;
+    else if (w !== statWildN) {
+      const d = w - statWildN;
+      if (d > 0 && d <= 5000) { st.battles = (st.battles || 0) + d; changed = true; }
+      statWildN = w;
+    }
+    for (const m of mons) {
+      if (!m?.shiny || !Number.isInteger(m.wk)) continue;
+      const key = m.uid ?? m.wk;
+      if (st.caught.some((c) => c.key === key)) continue;
+      st.caught.push({ key, id: m.id, wk: m.wk, t: Date.now() });
+      st.caughtTotal = (st.caughtTotal || 0) + 1;
+      changed = true;
+    }
+    if (st.caught.length > 30) st.caught = st.caught.slice(-30);
+    if (changed) store.set('shinyStats', st);
+  }
+  function shinyStatsClear() {
+    shinyStats = null; statWildN = null;
+    store.del('shinyStats');
+    tick(true);
+  }
+
+  // ---------- 计划预览 ----------
+  // 当前下一只异色的安排：距离、原地/换章各自命中概率、预计尝试次数
+  function shinyPlanInfo() {
+    if (!shinyPass) return withShiny(shinyPlanInfo);
+    const adv = ADV();
+    if (!adv || special(adv)) return { none: 'plan' };
+    if (!shinyPicks.size && !shinyChoices.length) return { none: 'target' };
+    const plan = landPlan();
+    if (!plan) return { none: 'plan' };
+    const act = landRun.n === plan.n && landRun.moves >= shinyTries ? { kind: 'none' } : landAct(plan);
+    const pick = (o) => (o ? { p: +o.p || 0, g: +o.g || 0, ch: o.ch, j: o.j, i: o.i, step: o.step?.name || '' } : null);
+    return {
+      n: plan.n, k: Math.max(0, plan.n - plan.w), far: plan.far, live: plan.live?.id ?? null, berry: plan.berry,
+      kind: act.kind, ch: act.ch, who: act.o ? whoText(act.o) : '',
+      stay: pick(plan.stay), move: pick(plan.move), later: pick(plan.later),
+    };
+  }
+
+  // ---------- 版本公式自检 ----------
+  const formulaHash = (s) => {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return (h >>> 0).toString(16);
+  };
+  function shinyFormulaCheck() {
+    const out = { checks: [], sig: '', prev: null, drift: false };
+    try {
+      const G = NS.Game, C = NS.CONFIG;
+      const w = wildNext(), fr = G?.fixedRoll;
+      const vals = typeof fr === 'function' ? Array.from({ length: 32 }, (_, i) => fr('wild', w + i)) : [];
+      out.checks.push({ k: 'fixed', ok: typeof fr === 'function' && vals.every((v) => Number.isFinite(v) && v >= 0 && v < 1) && vals[0] === fr('wild', w) && new Set(vals).size >= 8 });
+      const reg = curRegion(), base = reg ? shinyBase(reg) : 0;
+      out.checks.push({ k: 'rate', ok: Number.isFinite(base) && base > 0 && base <= 1 });
+      let catchOk = false;
+      try {
+        const id = Object.keys(G?.DEX || {}).map(Number).find((x) => G.DEX[x] && !G.DEX[x].legendary && !G.DEX[x].mythical && +G.DEX[x].captureRate > 0);
+        const p = id != null ? catchChance(id, 1) : 0;
+        catchOk = Number.isFinite(p) && p > 0 && p <= 1;
+      } catch {}
+      out.checks.push({ k: 'catch', ok: catchOk });
+      out.checks.push({ k: 'trade', ok: typeof NS.WorldTrade?.shinyScore === 'function' });
+      out.checks.push({ k: 'berry', ok: !!topBerry('shiny') && captureBerries().length > 0 });
+      out.checks.push({ k: 'save', ok: !!ADV() && Array.isArray(ADV().nodes) && typeof w === 'number' });
+      const sig = formulaHash([C?.LEGENDARY_CAPTURE_RATE, C?.CAPTURE_BONUS, C?.CAPTURE_MAX, C?.BUFF_MIN, JSON.stringify(C?.BUFF_BERRIES || {}), JSON.stringify(C?.WORLD_TRADE || {})].join('|'));
+      let prev = null;
+      try { prev = store.get('shinyFormulaSig', null); } catch {}
+      if (!prev?.sig) {
+        prev = { sig, at: Date.now() };
+        try { store.set('shinyFormulaSig', prev); } catch {}
+      }
+      out.sig = sig; out.prev = prev; out.drift = prev.sig !== sig;
+    } catch { out.checks.push({ k: 'exception', ok: false }); }
+    return out;
+  }
+  function shinyFormulaAck() {
+    try {
+      const c = shinyFormulaCheck();
+      if (c.sig) store.set('shinyFormulaSig', { sig: c.sig, at: Date.now() });
+    } catch {}
+    tick(true);
   }
   // ---------- Shiny berry ----------
   // For the first battle ahead that only a berry makes shiny and gets one (berryFor: the berry switch on, or a pick for it
@@ -5046,6 +5492,7 @@
         const again = berryDue(), cell = again && berryCell(again.f.top[0]);
         if (!cell || again.n !== d.n || !again.now) return;
         berryRun = { n: d.n, tries: berryRun.n === d.n ? berryRun.tries + 1 : 1 };
+        shinyStat('shinyBerries');
         cell.click();
       } catch (err) { fault('shiny berry', err); }
     }, randInt(1500, 4000));
@@ -5099,6 +5546,7 @@
         const cell = again && again.now && !again.after && again.n === due.n && onLandSide(a.o) && berryCell(again.key);
         if (!cell) return;
         catchRun = { n: due.n, tries: catchRun.n === due.n ? catchRun.tries + 1 : 1 };
+        shinyStat('captureBerries');
         cell.click();
       } catch (err) { fault('capture berry', err); }
     }, randInt(1500, 4000));
@@ -5136,6 +5584,7 @@
         const cell = again && again.now && same(again) && onLandSide(a.o) && berryCell(again.key);
         if (!cell) return;
         drawRun = { n: due.n, key: due.key, tries: same(drawRun) ? drawRun.tries + 1 : 1 };
+        shinyStat('drawBerries');
         cell.click();
       } catch (err) { fault('draw berry', err); }
     }, randInt(1500, 4000));
@@ -5294,6 +5743,39 @@
     if (on) renewKeys.add(key); else renewKeys.delete(key);
     clearTimeout(renewQueued); renewQueued = null; renewRun = { sig: '', tries: 0 };
     store.set('renew', [...renewKeys]); berriesSet(on); tick(true);
+  }
+  // ---------- 果子库存计划 ----------
+  // 按即将到来的野生异色与当前目标，估算闪果/捕获果/诱导果需要多少、包里够不够
+  function shinyBerryPlan() {
+    if (!shinyPass) return withShiny(shinyBerryPlan);
+    const f = shinyForecast(), pace = pacePerHour(), list = shinyList(f).slice(0, SHINY_LIST);
+    const top = topShinyBerry();
+    let held = 0;
+    try { held = top ? +NS.Game.itemCount(top[0]) || 0 : 0; } catch {}
+    const dur = (+NS.CONFIG?.BUFF_MIN || 60) / 60;   // hours a shiny berry works
+    let cover = f.active ? f.w + (pace ? (f.left / HOUR) * pace : 0) : 0, need = 0;
+    for (const h of list) {
+      if (h.plain) continue;
+      if (berryWhen(h, f, pace).covered) continue;
+      if (pace && h.n <= cover) continue;
+      need++;
+      if (pace) cover = Math.max(cover, h.n + dur * pace);
+    }
+    const plan = (shinyPicks.size || shinyChoices.length) ? landPlan() : null;
+    const n = plan?.n ?? landNext()?.n ?? null;
+    const caps = new Map();
+    const take = (o) => { for (const e of o?.hits || []) if (!e.ok && e.berry) caps.set(e.berry, true); };
+    if (plan) { take(plan.stay); take(plan.move); take(plan.later); }
+    const heldOf = (k) => { try { return Math.max(0, +NS.Game.itemCount(k) || 0); } catch { return 0; } };
+    const capList = [...caps.keys()].map((k) => ({ key: k, name: itemName(k), held: heldOf(k) }));
+    const drawList = n != null ? drawsOf(choiceAt(n)?.draws).map((k) => ({ key: k, name: itemName(k), held: heldOf(k) })) : [];
+    return {
+      top: top ? { key: top[0], name: itemName(top[0]), held, mult: +top[1].mult || 1 } : null,
+      need,
+      active: f.active ? { key: f.active, name: itemName(f.active), left: f.left } : null,
+      caps: capList,
+      draws: drawList,
+    };
   }
   // Every species battle n can be where steering can still put it, with the draw berries eaten for it (draws): on this
   // run, or on a fresh run of any chapter steering uses, at a step a restart can still give n (reach). Each species keeps
@@ -5547,7 +6029,17 @@
     }
     [...shinyPicks].forEach((id, i) => { const b = lineBase(id); if (!target.has(b)) target.set(b, i); });
     try { for (const r of shinyRecs()) { const b = lineBase(r.target); if (!rec.has(b)) rec.set(b, r); } } catch {}
-    return [...best.values()].map((x) => ({ ...x, target: target.has(x.base) ? target.get(x.base) : null, rec: rec.get(x.base) || null, rare: rareTier(x.id), scarce: scarceShare(x.id), form: formOf(x.id), mega: megaReach(x.id) }));
+    return [...best.values()].map((x) => ({
+      ...x,
+      target: target.has(x.base) ? target.get(x.base) : null,
+      rec: rec.get(x.base) || null,
+      rare: rareTier(x.id),
+      tier: (() => { try { return NS.Game.tierOf(x.id)?.key || ''; } catch { return ''; } })(),
+      heat: shinyHeat(x.id),
+      scarce: scarceShare(x.id),
+      form: formOf(x.id),
+      mega: megaReach(x.id),
+    }));
   }
   // The game's own rarity tiers: Rare, Legendary and Unique, those it gives an Ultra or Master Ball
   const rareTier = (id) => { try { return ['rare', 'legendary', 'unique'].includes(NS.Game.tierOf(id)?.key); } catch { return false; } };
@@ -7268,8 +7760,8 @@
     ugTenNote = '';
     ugManualState.clear();
     ugRestoreOff = true;
-    try { void ugSpiderReq('stop', UG_TEN_SCOPE, 3000); } catch {}
-    try { void ugSpiderReq('clear-ten', UG_TEN_SCOPE, 3000); } catch {}
+    try { void ugSpiderReq('stop', ugScopeNow(), 3000); } catch {}
+    try { void ugSpiderReq('clear-ten', ugScopeNow(), 3000); } catch {}
     try { showToast(T().ugScoreChanged); } catch {}
     render(true);
   }
@@ -7331,7 +7823,7 @@
     const perDay = C.PER_BOUGHT.reduce((sum, x, i) => sum + (i < extra ? x : 0), C.PER_DAY), sent = fresh ? 0 : Math.max(0, +U.sent || 0);
     return {
       C, U, day, slots, perDay, sent, left: Math.max(0, perDay - sent), used: fresh ? {} : U.used || {},
-      best: +U.best || 0, miles: U.miles || {},
+      best: +U.best || 0, top: +U.top || 0, deepest: Math.max(+U.top || 0, +U.best || 0), miles: U.miles || {},
       bayCount: Math.max(C.SLOTS + extra, slots.length, ...slots.map((s) => (Number.isInteger(s.bay) ? s.bay : -1) + 1)),
     };
   }
@@ -7339,7 +7831,7 @@
   // leave from now with the number S.under.n + k, as send reads it (0 unless a whole number)
   const ugSeeded = () => !serverRolls();
   const ugSeedNext = (st) => (Number.isInteger(st.U.n) && st.U.n >= 0 ? st.U.n : 0);
-  const ugStarts = (st) => [1, ...(st.C.START_FLOORS || []).filter((f) => st.best >= f)];
+  const ugStarts = (st) => [1, ...(st.C.START_FLOORS || []).filter((f) => (st.deepest ?? Math.max(st.best || 0, st.top || 0)) >= f)];
   const ugTheme = (key) => UGC().THEMES.find((x) => x.key === key) || null;
   // Each bay with its expedition and the tunnel its next one gets when that is known: the game draws again a free bay's
   // tunnel that a busy bay, or a free one before it, already shows
@@ -7867,10 +8359,194 @@
     }
     return planned(await ugPlanBays(bays, searches, job, one));
   }
-  // ---- 扩展版：地下通道计算改用蛛的多核计算核心（ug-sandbox Web Worker 池） ----
-  // v4.3：走蛛的「十次排班」＋「幽暗/远古自动判断」流程（plan-ten + deepMode:auto），
+  // ---- 扩展版：地下通道计算改用多核计算核心（ug-sandbox Web Worker 池） ----
+  // v0.6.35：12 种主题一视同仁，按用户勾选的排除主题（excludedThemes）+ 可选通用自动跳过（autoSkip）；
   // 计分按全部掉落的实际价值（不给至尊/传说额外加权），界面仍由工具箱展示。
-  const UG_TEN_SCOPE = { scanDepth: 400, deepMode: 'auto', corePct: 100, excludedUids: [], ten: true, legendPriority: false };
+  const UG_TEN_SCOPE = { scanDepth: 400, excludedThemes: [], autoSkip: false, corePct: 100, excludedUids: [], ten: true, legendPriority: false };
+  // ---- 地下页 UI 状态（3 个分页：排班 / 预测搜队 / 收益记录） ----
+  const ugUiTabOk = (v) => (['plan', 'search', 'income'].includes(v) ? v : 'plan');
+  const ugUiPlanModeOk = (v) => (['ten', 'free', 'recommend'].includes(v) ? v : 'ten');
+  let ugMineTab = ugUiTabOk(store.get('ugMineTab', 'plan'));
+  let ugPlanMode = ugUiPlanModeOk(store.get('ugPlanMode', 'ten'));
+  let ugExcludedThemeList = (() => { const v = store.get('ugExcludedThemes', []); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; })();
+  let ugAutoSkipOpt = store.get('ugAutoSkip', false) === true;
+  let ugScanDepthOpt = [200, 250, 300, 350, 400].includes(Number(store.get('ugScanDepth', 400))) ? Number(store.get('ugScanDepth', 400)) : 400;
+  let ugExcludedUids = (() => { const v = store.get('ugExcludedMons', []); return Array.isArray(v) ? v.map(String) : []; })();
+  let ugScenario = 0;
+  let ugSearchTrips = [3, 5, 10].includes(Number(store.get('ugSearchTrips', 10))) ? Number(store.get('ugSearchTrips', 10)) : 10;
+  let ugSearchPick = null;   // { runN, start }
+  let ugSearchTheme = '';
+  let ugSearchStart = 1;
+  let ugSearchRunN = null;
+  let ugSearchRunRes = null, ugSearchRunBusy = false, ugSearchRunErr = '';
+  let ugSnap = null, ugSnapAt = 0, ugSnapBusy = false;
+  function ugScopeNow(extra = {}) {
+    return {
+      ...UG_TEN_SCOPE,
+      scanDepth: ugScanDepthOpt,
+      excludedThemes: ugExcludedThemeList.slice(),
+      excludedUids: ugExcludedUids.slice(),
+      autoSkip: ugAutoSkipOpt,
+      ten: ugPlanMode === 'ten',
+      ...extra,
+    };
+  }
+  function ugScopeChanged(msg = '') {
+    if (ugJob) ugJob.stop = true;
+    if (ugAuto?.on) { ugAuto.on = false; ugAuto.status = T().ugAutoStopped; ugAutoPersist(); }
+    ugBest = null;
+    ugTenNote = msg;
+    ugManualState.clear();
+    ugRestoreOff = true;
+    ugSnap = null;
+    ugSearchRunRes = null;
+    ugSearchRunErr = '';
+    try { void ugSpiderReq('stop', ugScopeNow(), 3000); } catch {}
+    render(true);
+  }
+  function ugSetTab(k) {
+    ugMineTab = ugUiTabOk(k);
+    store.set('ugMineTab', ugMineTab);
+    if (ugMineTab !== 'plan') { ugSnapAt = 0; void ugLoadSnap(); }
+    render(true);
+  }
+  function ugSetPlanMode(m) {
+    const next = ugUiPlanModeOk(m);
+    if (next === ugPlanMode) return;
+    ugPlanMode = next;
+    store.set('ugPlanMode', ugPlanMode);
+    if (ugAuto?.on) { ugAuto.on = false; ugAuto.status = T().ugAutoStopped; ugAutoPersist(); }
+    ugMineTab = 'plan';
+    store.set('ugMineTab', 'plan');
+    ugBest = null;
+    ugTenNote = '';
+    ugSnap = null;
+    ugRestoreOff = false;
+    ugSearchRunRes = null;
+    render(true);
+  }
+  function ugToggleExcludedTheme(key) {
+    if (!key) return;
+    const set = new Set(ugExcludedThemeList);
+    if (set.has(key)) set.delete(key); else set.add(key);
+    ugExcludedThemeList = [...set];
+    store.set('ugExcludedThemes', ugExcludedThemeList);
+    ugScopeChanged();
+  }
+  function ugToggleAutoSkip() {
+    ugAutoSkipOpt = !ugAutoSkipOpt;
+    store.set('ugAutoSkip', ugAutoSkipOpt);
+    ugScopeChanged();
+  }
+  function ugSetScanDepth(depth) {
+    const d = Number(depth);
+    if (![200, 250, 300, 350, 400].includes(d) || d === ugScanDepthOpt) return;
+    ugScanDepthOpt = d;
+    store.set('ugScanDepth', d);
+    ugScopeChanged();
+  }
+  function ugToggleExcludedMon(uid) {
+    if (!uid) return;
+    const set = new Set(ugExcludedUids);
+    if (set.has(uid)) set.delete(uid); else set.add(uid);
+    ugExcludedUids = [...set];
+    store.set('ugExcludedMons', ugExcludedUids);
+    ugScopeChanged();
+  }
+  function ugSetSearchTrips(n) {
+    const v = [3, 5, 10].includes(Number(n)) ? Number(n) : 10;
+    ugSearchTrips = v;
+    store.set('ugSearchTrips', v);
+    render(true);
+  }
+  function ugSetScenario(i) {
+    const n = Math.max(0, Number(i) || 0);
+    ugScenario = n;
+    if (ugBest?.plan) ugBest.plan.scenario = n;
+    render(true);
+  }
+  async function ugClearPlan() {
+    try {
+      const r = await ugSpiderReq(ugPlanMode === 'ten' ? 'clear-ten' : 'clear-slots', ugScopeNow(), 4000);
+      if (r?.error) ugTenNote = r.error;
+    } catch {}
+    ugBest = null;
+    ugSnap = null;
+    ugRestoreOff = true;
+    ugTenNote = ugTenNote || '已清空保存的方案。';
+    render(true);
+  }
+  async function ugLoadSnap(force = false) {
+    if (ugSnapBusy || (!force && ugSnap && Date.now() - ugSnapAt < 4000)) return;
+    ugSnapAt = Date.now();
+    ugSnapBusy = true;
+    try {
+      const snap = await ugSpiderReq('status', ugScopeNow(), 8000);
+      if (snap && !snap.error) { ugSnap = snap; ugSnapAt = Date.now(); if (tab === 'mine') render(); }
+    } catch {} finally { ugSnapBusy = false; }
+  }
+  async function ugApplyTeamPreset(bay, uids, start) {
+    if (!Array.isArray(uids) || uids.length !== 3) return;
+    try {
+      const r = await ugSpiderReq('apply-preset', { ...ugScopeNow(), bay: Number(bay), options: { uids: uids.slice(), start: Math.max(1, Number(start) || 1) } }, 8000);
+      ugTenNote = r?.notice || r?.error || '';
+    } catch { ugTenNote = '一键应用失败，请重试。'; }
+    render(true);
+  }
+  function ugClaimAll() {
+    const st = ugState();
+    if (!st) return;
+    const U = NS?.Underground, G = NS?.Game;
+    if (!U || typeof U.collect !== 'function') return;
+    const done = ugBays(st).filter((b) => b.slot && b.prog?.done).sort((a, b) => (+a.slot.end || 0) - (+b.slot.end || 0));
+    let n = 0;
+    for (const b of done) {
+      const id = b.slot.id;
+      try { U.collect(id); } catch {}
+      const after = ugState();
+      if (after && !after.slots.some((s) => s.id === id)) n++;
+    }
+    if (n) {
+      try { G?.save?.(); } catch {}
+      try { ugRecord(); } catch {}
+      try { NS.App?.refresh?.(); } catch {}
+    }
+    ugTenNote = n ? `已按归来顺序领取 ${n} 支队伍。` : '没有可领取的队伍。';
+    render(true);
+  }
+  async function ugApplyLogTeam(themeKey, idx) {
+    const st = ugState();
+    if (!st || !themeKey) return;
+    let entry = null;
+    try { entry = NS.Underground.logOf(themeKey)?.t?.[Number(idx)]; } catch {}
+    if (!entry) { ugTenNote = '找不到这条主题纪录。'; render(true); return; }
+    const ids = [...new Set((entry[3] || []).map((x) => String(x?.[0])))].filter((u) => { try { return !!NS.Game.getMon(u); } catch { return false; } }).slice(0, 3);
+    if (ids.length !== 3) { ugTenNote = '这组纪录队伍有成员已不在电脑里，无法套用。'; render(true); return; }
+    const free = ugBays(st).find((b) => !b.slot);
+    if (!free) { ugTenNote = '没有空闲栏位可套用。'; render(true); return; }
+    await ugApplyTeamPreset(free.bay, ids, Math.max(1, Number(entry[1]) || 1));
+  }
+  async function ugRunSearchRun() {
+    if (ugSearchRunBusy) return;
+    const st = ugState();
+    if (!st) return;
+    const snap = ugSnap;
+    const themes = UGC().THEMES.map((x) => x.key).filter((k) => !ugExcludedThemeList.includes(k));
+    const themeKey = themes.includes(ugSearchTheme) ? ugSearchTheme : (snap?.bays?.find((b) => !b.slot && b.nextKey && themes.includes(b.nextKey))?.nextKey || themes[0] || UGC().THEMES[0]?.key || 'flooded');
+    const starts = snap?.starts || ugStarts(st);
+    const start = starts.includes(Number(ugSearchStart)) ? Number(ugSearchStart) : (starts[0] || 1);
+    const runNRaw = Number(ugSearchRunN);
+    const runN = Number.isSafeInteger(runNRaw) && runNRaw >= 0 ? runNRaw : ugSeedNext(st);
+    ugSearchRunBusy = true; ugSearchRunErr = ''; ugSearchRunRes = null;
+    render(true);
+    try {
+      const res = await ugSpiderReq('search-run', { ...ugScopeNow({ ten: false }), options: { themeKey, start, runN } }, 180000);
+      if (res?.error) { ugSearchRunErr = res.error; ugSearchRunRes = null; }
+      else if (res?.ok) { ugSearchRunRes = res; ugSearchTheme = themeKey; ugSearchStart = start; ugSearchRunN = runN; }
+      else { ugSearchRunErr = '模拟搜队没有返回结果。'; }
+    } catch (e) { ugSearchRunErr = '模拟搜队失败：' + String(e?.message || e); }
+    finally { ugSearchRunBusy = false; render(true); }
+  }
   let ugTenNote = '', ugTenBusy = false;
   // v4.4：游戏内地下通道「召回」按钮左侧的归来剩余时间（蛛的功能），默认开启
   let ugEtaOn = store.get('ugEta', true) !== false, ugEtaSent = null;
@@ -7897,9 +8573,9 @@
       window.postMessage({ ...extra, type: 'pc-ch:r', id, op, calculation: true }, location.origin);
     });
   }
-  // 发起 plan-ten / verify-ten 并轮询到计算结束；返回最终快照（停止时 { stopped: true }）
-  async function ugSpiderRun(op, job) {
-    let snap = await ugSpiderReq(op, UG_TEN_SCOPE, 8000);
+  // 发起 plan / plan-ten / recommend / search-run 并轮询到计算结束；返回最终快照（停止时 { stopped: true }）
+  async function ugSpiderRun(op, job, scope = ugScopeNow()) {
+    let snap = await ugSpiderReq(op, scope, 8000);
     if (snap?.error) throw new Error(snap.error);
     if (snap?.notice) ugTenNote = snap.notice;
     while (!job.stop && snap && !snap.error && snap.progress != null) {
@@ -7908,9 +8584,9 @@
       if (snap.workers) job.workers = snap.workers;
       await new Promise((r) => setTimeout(r, 250));
       if (job.stop) break;
-      snap = await ugSpiderReq('status', UG_TEN_SCOPE, 8000);
+      snap = await ugSpiderReq('status', scope, 8000);
     }
-    if (job.stop) { await ugSpiderReq('stop', UG_TEN_SCOPE, 4000); return { stopped: true }; }
+    if (job.stop) { await ugSpiderReq('stop', scope, 4000); return { stopped: true }; }
     if (!snap || snap.error) throw new Error(snap?.error || '地下通道计算核心未返回结果');
     if (snap.notice) ugTenNote = snap.notice;
     return snap;
@@ -7933,17 +8609,18 @@
     }
     return out;
   };
-  // 把蛛快照（plans / schedules）转成工具箱的 ugBest
+  // 把计算核心快照（plans / schedules）转成工具箱的 ugBest
   function ugSpiderPlan(st, snap) {
-    const teamMons = ugSpiderMons;
+    const teamMons = ugSpiderMons, isTen = snap.planTen === true;
     const steps = (snap.plans || []).map((p, i) => {
       const th = p.themeKey || (UGC().THEMES.find((x) => ugThemeName(x.key) === p.theme)?.key) || '';
       const mons = teamMons(p.team), start = Math.max(1, Number(p.start) || 1), floors = Math.max(0, Number(p.depth) || 0);
-      const seed = Number.isInteger(p.runN) ? p.runN : ugSeedNext(st) + i;
+      const seed = Number.isInteger(p.runN) ? p.runN : (isTen ? ugSeedNext(st) + i : null);
       let sum = null;
-      try { sum = th && floors >= start ? (ugAheadGeodes(seed, start, floors, th)?.sum || null) : null; } catch {}
+      try { sum = isTen && th && floors >= start && seed != null ? (ugAheadGeodes(seed, start, floors, th)?.sum || null) : null; } catch {}
       return { bay: Number.isInteger(p.bay) ? p.bay : null, th, k: 0, mons, start, floors, seed, runN: seed,
-        tripNum: p.tripNum, verified: !!p.verified, current: !!p.current, spent: !!p.spent, verify: !!p.verify, sum };
+        tripNum: p.tripNum, verified: !!p.verified, current: !!p.current, spent: !!p.spent, verify: !!p.verify, sum,
+        startOptions: Array.isArray(p.startOptions) ? p.startOptions : [], samples: Array.isArray(p.samples) ? p.samples : [] };
     }).filter((x) => x.th && x.mons.length === 3);
     const later = (snap.laterPlans || []).map((h) => {
       const th = h.themeKey || h.odds?.[0]?.[0] || '';
@@ -7963,12 +8640,13 @@
     for (const team of tenTeams.values()) for (const m of team) keys.set(m.uid, ugMonKey(m));
     const pool = Math.max(0, Number((snap.availableMons || []).length));
     const plan = steps.length || scenarios.length ? {
-      ten: true, steps, later,
+      ten: isTen, steps, later,
       schedules: scenarios.length ? { scenarios } : null,
       autoSkippedDeep: Array.isArray(snap.autoSkippedDeep) ? snap.autoSkippedDeep : [],
-      scenario: 0,
+      scenario: Math.max(0, Math.min(ugScenario, Math.max(0, scenarios.length - 1))),
     } : null;
-    return { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool, plan, n: ugSeeded() ? ugSeedNext(st) : null, keys,
+    return { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool, plan, n: isTen && ugSeeded() ? ugSeedNext(st) : null, keys,
+      rulesSig: snap.rulesSig || '',
       currentRunN: Number.isInteger(snap.currentRunN) ? snap.currentRunN : ugSeedNext(st) };
   }
   // 保存的推荐队伍是否仍和当前存档对得上：天数、出发序号一致，且当前空闲栏位的矿道主题与计划一致
@@ -7993,11 +8671,14 @@
     if (!st) return;
     ugRestoreBusy = true; ugRestoreAt = Date.now();
     try {
-      const snap = await ugSpiderReq('status', UG_TEN_SCOPE, 8000);
+      const scope = ugScopeNow();
+      const snap = await ugSpiderReq('status', scope, 8000);
       if (!ugBest && !ugJob && snap && !snap.error) {
+        ugSnap = snap;
         if (snap.planCalculated && snap.day === st.day) {
           const best = ugSpiderPlan(st, snap);
-          if (best.plan && ugTenFresh(best, st)) { ugBest = best; if (snap.notice) ugTenNote = snap.notice; if (tab === 'mine') render(true); }
+          const fresh = best.plan && (best.plan.ten ? ugTenFresh(best, st) : true);
+          if (fresh) { ugBest = best; if (snap.notice) ugTenNote = snap.notice; if (tab === 'mine') render(true); }
           else { ugTenNote = T().ugSavedStale; ugRestoreOff = true; if (tab === 'mine') render(true); }
         } else ugRestoreOff = true;   // 没有当天保存的方案：本次打开不再反复查询
       }
@@ -8007,20 +8688,29 @@
   // TODO(后续实测): 同一存档快照对拍 plan-ten 与本地 ugDayPlan 的总收益/每趟层数，再评估是否合并顺序枚举与主题概率。
   async function ugFind() {
     const st = ugState();
-    if (ugJob || !st || !st.left) return;
+    if (ugJob || !st || (ugPlanMode !== 'recommend' && !st.left)) return;
     const job = ugJob = { done: 0, total: 100, stop: false };
+    const mode = ugPlanMode, scope = ugScopeNow({ ten: mode === 'ten' });
+    const op = mode === 'ten' ? 'plan-ten' : mode === 'free' ? 'plan' : 'recommend';
     ugTenNote = '';
+    ugSnapAt = 0;
     // The progress bar drawn twice a second while the Underground tab shows
     const beat = setInterval(() => { if (tab === 'mine') render(); }, 400);
     try {
       let core = null, coreOk = false;
-      try { core = await ugSpiderRun('plan-ten', job); coreOk = true; } catch (e) { if (!job.stop) fault('expedition core', e); }
-      if (coreOk) { if (core && !core.stopped) ugBest = ugSpiderPlan(st, core); }
-      else if (!job.stop) {
+      try { core = await ugSpiderRun(op, job, scope); coreOk = true; } catch (e) { if (!job.stop) fault('expedition core', e); }
+      if (coreOk) {
+        if (core && !core.stopped) {
+          ugSnap = core; ugSnapAt = Date.now();
+          if (mode !== 'recommend') ugBest = ugSpiderPlan(st, core);
+          else ugBest = null;
+        }
+      }
+      else if (!job.stop && mode !== 'recommend') {
         // 计算核心不可用时退回工具箱自己的计划；失败也不清掉已经算出的结果
         try { const fb = await ugFindTeams(st, job); if (fb?.plan || !ugBest?.plan) ugBest = fb; } catch (e2) { fault('expedition plan', e2); }
       }
-    } catch (e) { if (!job.stop) { fault('expedition plan', e); if (!ugBest?.plan) ugBest = { day: st.day, plan: null, failed: true }; } }
+    } catch (e) { if (!job.stop) { fault('expedition plan', e); if (mode !== 'recommend' && !ugBest?.plan) ugBest = { day: st.day, plan: null, failed: true }; } }
     finally { clearInterval(beat); ugJob = null; render(true); }
   }
   // 核验本趟：矿道抽取变化后按当前实际矿道与出发序号重新计算（直接走全新一次十次排班，结果一定反映当前存档）
@@ -8212,23 +8902,24 @@
     if (!a) return;
     ugManualApplying = true;
     try {
-      const r = await ugSpiderReq('apply-preset', { ...UG_TEN_SCOPE, bay: a.bay, options: { uids: stt.res.team.slice(), start: stt.res.start } }, 8000);
+      const r = await ugSpiderReq('apply-preset', { ...ugScopeNow(), bay: a.bay, options: { uids: stt.res.team.slice(), start: stt.res.start } }, 8000);
       ugTenNote = r?.notice || r?.error || '';
     } catch (e) { ugTenNote = '一键应用失败，请重试。'; fault('manual apply', e); }
     finally { ugManualApplying = false; render(true); }
   }
-  // 一键应用某一趟：写入队伍和起始层（不会派出）。矿道主题以游戏里该空闲栏位当前实际显示的主题为准，
-  // 所以这里直接用 apply-preset（队伍 uid + 起始层），不再要求计划分支里的主题与存档一致
-  async function ugTenApply(idx) {
+  // 一键应用某一趟：写入队伍和起始层（不会派出）。可传入起始层候选（startOptions）覆盖默认起点
+  async function ugTenApply(idx, startOverride) {
     if (ugTenBusy) return;
     const sc = ugBest?.plan?.ten && ugBest.plan.schedules?.scenarios?.[ugBest.plan.scenario || 0];
     const a = sc?.actions?.[idx];
     if (!a || a.kind !== 'send') return;
     const uids = (a.mons || []).map((m) => m.uid);
     if (uids.length !== 3) return;
+    const override = Number(startOverride);
+    const start = Number.isInteger(override) && override > 0 ? override : a.result?.start;
     ugTenBusy = true;
     try {
-      const r = await ugSpiderReq('apply-preset', { ...UG_TEN_SCOPE, bay: a.bay, options: { uids, start: a.result?.start } }, 8000);
+      const r = await ugSpiderReq('apply-preset', { ...ugScopeNow(), bay: a.bay, options: { uids, start } }, 8000);
       ugTenNote = r?.notice || r?.error || '';
     } catch (e) { ugTenNote = '一键应用失败，请重试。'; fault('expedition apply', e); }
     finally { ugTenBusy = false; render(true); }
@@ -8252,6 +8943,11 @@
   function ugAutoStart() {
     const st = ugState(), t = T();
     if (!st) return;
+    if (ugPlanMode !== 'ten') {
+      ugPlanMode = 'ten'; store.set('ugPlanMode', 'ten');
+      ugMineTab = 'plan'; store.set('ugMineTab', 'plan');
+      ugBest = null; ugTenNote = ''; ugSnap = null;
+    }
     if (st.left <= 0 && !st.slots.length) { ugAuto.status = t.ugAutoDone; ugAutoPersist(); render(true); return; }
     if (NS?.TabLock?.mine?.() === false) {
       ugAuto.on = false; ugAuto.status = t.ugAutoStoppedError(t.ugAutoTabLock); ugAutoPersist(); render(true); return;
@@ -8726,10 +9422,12 @@
     return true;
   }
   // Puts a bay's planned team in it when the bay is free or back and its three can still go together
-  function ugApply(bay) {
+  function ugApply(bay, startOverride) {
     const G = NS.Game, st = ugState(), x = st && ugLive(st).by.get(bay);
     const b = x?.mons && ugBays(st).find((y) => y.bay === x.bay);
     if (!b || (b.slot && !b.prog?.done) || !ugStepOk(st, x)) return false;
+    const allowedStarts = ugStarts(st);
+    if (Number.isInteger(startOverride) && allowedStarts.includes(startOverride)) x.start = startOverride;
     const uids = x.mons.map((m) => m.uid);
     for (const y of ugBays(st)) {
       const team = y.bay === x.bay ? null : G.S.eventTeams?.[ugTeamKey(y.bay)];
@@ -8831,12 +9529,17 @@
   }
   const ugSlotId = (s) => (s && (typeof s.id === 'string' || typeof s.id === 'number') ? String(s.id) : null);
   // How deep an expedition's result goes as Underground.collect checks it: its floors, within FLOORS and the floors it
-  // has times for, cut at the first floor from its start one reached sooner after the one before than a wall allows
+  // has times for, cut at the first floor from its start one reached sooner after the one before than a wall allows.
+  // 墙时间按层取（v0.6.35：250 层起 WALL_DEEP 5 秒，其余按出发层 WALL_FROM/WALL_MS）
+  function ugWallGap(from, floor) {
+    const C = UGC();
+    const raw = NS.Underground.wallMs(0, from, floor);
+    return Math.floor(C.FLOOR_EXTRA + (raw / C.WALL_SLOW[0]) * Math.min(...C.WALL_SLOW) / C.STEP_MS);
+  }
   function ugTop(s) {
     const C = UGC(), r = s.res, at = Array.isArray(r.at) ? r.at : [], from = Math.max(1, s.from || 1);
-    const gap = Math.floor(C.FLOOR_EXTRA + (NS.Underground.wallMs(0, from) / C.WALL_SLOW[0]) * Math.min(...C.WALL_SLOW) / C.STEP_MS);
     let top = Math.max(0, Math.min(Math.floor(+r.floors || 0), C.FLOORS, at.length));
-    for (let f = from; f <= top; f++) if (!(at[f - 1] - (f > from ? at[f - 2] : 0) >= gap)) { top = f - 1; break; }
+    for (let f = from; f <= top; f++) if (!(at[f - 1] - (f > from ? at[f - 2] : 0) >= ugWallGap(from, f))) { top = f - 1; break; }
     return top;
   }
   // The floors the game credits an expedition with as it is collected: those reached by the time it was back or
@@ -8979,6 +9682,30 @@
   // step, else at the one the game has it at
   const btMegaPick = {}, btElitePick = {};
   let btIgnoreMining = store.get('btIgnoreMining', false) === true;
+  let btAutoBan = store.get('btAutoBan', true) !== false;
+  let btBorrowFriend = store.get('btBorrowFriend', true) !== false;
+  function btSimOptions() {
+    return { ignoreMining: btIgnoreMining, autoBan: btAutoBan, borrowFriend: btBorrowFriend };
+  }
+  function btSetOption(key, value) {
+    if (btJob || btAll) return { ok: false, error: '正在计算中，请等当前计算结束或先停止计算。', options: btSimOptions() };
+    const v = !!value;
+    if (key === 'ignoreMining') {
+      if (btIgnoreMining === v) return { ok: true, options: btSimOptions() };
+      btIgnoreMining = v; store.set('btIgnoreMining', btIgnoreMining);
+    } else if (key === 'autoBan') {
+      if (btAutoBan === v) return { ok: true, options: btSimOptions() };
+      btAutoBan = v; store.set('btAutoBan', btAutoBan);
+    } else if (key === 'borrowFriend') {
+      if (btBorrowFriend === v) return { ok: true, options: btSimOptions() };
+      btBorrowFriend = v; store.set('btBorrowFriend', btBorrowFriend);
+    } else return { ok: false, error: '未知模拟选项：' + key, options: btSimOptions() };
+    if (btTry) { try { btTry.job.stop = true; } catch {} btTry = null; }
+    btRes = {};
+    btNotice = null;
+    try { render(true); } catch {}
+    return { ok: true, options: btSimOptions() };
+  }
   let btNotice = null, btNoticeTimer = 0;
   const btGamePending = new Map();
   window.addEventListener('message', (e) => {
@@ -9061,18 +9788,13 @@
     render(true);
   }
   function btToggleIgnoreMining() {
-    if (btJob || btAll) return;
-    btIgnoreMining = !btIgnoreMining;
-    store.set('btIgnoreMining', btIgnoreMining);
-    btRes = {};
-    btNotice = null;
-    render(true);
+    btSetOption('ignoreMining', !btIgnoreMining);
   }
   // The tab picked on the Battles page: a kind of fight (the game's Event page as one: Arceus, the raids, the daily
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
   // version (the daily modes' or the Tower's own) to the Events one (kept as 'raid').
-  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'league', 'gym', 'sweep', 'daily', 'sim', 'loop'];
+  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'league', 'gym', 'sweep', 'daily', 'sim', 'train', 'loop'];
   let btView = oneOf(store.get('btView', 'raid'), BT_VIEWS, 'raid'), btReg = String(store.get('btReg', '') || '');
   // Fought as the game fights a legend zone: legend zones, Elite tiers, the week's Legendary Mega Raid (tier by tier, as
   // an Elite area), the Mega Raids of the chapters and Arceus's capture fight (the game's legend zone of it, wbz); the
@@ -9774,7 +10496,7 @@
   async function btRated(f, foes, job, box = null) {
     const G = NS.Game, away = new Set(btAwayMons().map((m) => m?.uid)), uids = new Set(), out = [];
     let slice = Date.now();
-    for (const m of box || [...G.allMons(), ...btAwayMons(), ...btLent(f)]) {
+    for (const m of box || [...G.allMons(), ...btAwayMons(), ...(btBorrowFriend ? btLent(f) : [])]) {
       if (job.stop) throw new Error('stopped');
       if (!m || uids.has(m.uid) || !btCan(f, m) || (!btIgnoreMining && away.has(m.uid))) continue;
       uids.add(m.uid);
@@ -10005,7 +10727,7 @@
     // Moves set aside for the best (btBanTry): a fight with one foe, played with your box as it is; not for the queue,
     // which puts teams in without them. Offered, the team shows its chance without them on the same fresh runs as the
     // one with them, and so does the team in place; the runs shown to begin with stay to compare by (won)
-    if (base && !box && !cost && !use.home && btBanFight(f) && top.wins < nf) {
+    if (btAutoBan && base && !box && !cost && !use.home && btBanFight(f) && top.wins < nf) {
       const x = await btBanTry(f, job, base, mons, top.uids, nf, clock, top.wins);
       if (x) {
         if (cur) cur = { ...(cur.uids.join() === top.uids.join() ? x.plain : await play.final(cur.uids, x.plain.n, BT_BAN_FRESH)), won: cur.won, held };
@@ -11264,7 +11986,8 @@
             for (; at.length < n;) {
               if (at.length + 1 < start) { at.push(0); for (const u of uids) { xp[u].push(0); hp[u].push(1); } continue; }
               const f = at.length, up = uids.filter((u) => (hp[u][f - 1] ?? 1) > 0).length;
-              wall += UC.FLOOR_EXTRA + UG.wallMs(up, start) / UC.STEP_MS; at.push(Math.round(steps + wall));
+              const fl = at.length + 1;
+              wall += UC.FLOOR_EXTRA + UG.wallMs(up, start, fl) / UC.STEP_MS; at.push(Math.round(steps + wall));
               for (const u of uids) xp[u].push(got[u]);
               for (const m of S.mons) hp[m.uid]?.push(Math.round(w.curHp(m) / w.maxHp(m) * 100) / 100);
             }
@@ -12155,6 +12878,7 @@
   // (tryClear), with what each takes.
   const TRY_KINDS = ['zone', 'elite', 'mraid', 'mch', 'league', 'roam', 'wbz'];
   const TRY_PARTS = [10, 30, BT_FINAL], TRY_FEW = 12, TRY_KEEP = 6, TRY_ROOM = 0.03;
+  const TRY_BOX_MIN_RATE = 0.65, TRY_BOX_FEW = 6;
   // The box a place is filled from, a page of it at a time: the strongest in the fight first (here), or one of the orders
   // the game's boxes have; the order chosen is kept in the browser
   const TRY_PAGE = 25, TRY_SORTS = ['here', 'rank', 'stats', 'level', 'dex', 'recent'];
@@ -12215,7 +12939,8 @@
 
   // An editor on a fight's result: its best team, on the save as it is now
   function tryStart(key, of) {
-    const from = of.best.uids.map(btMon).filter(Boolean).map(trySlot);
+    // 计算出的最佳队伍一场都赢不了时，不必把这支打不过的队伍带进来：从空队伍开始，直接用全图鉴异色推荐
+    const from = of.best.wins === 0 ? [] : of.best.uids.map(btMon).filter(Boolean).map(trySlot);
     return {
       key, of, clock: of.clock, base: JSON.parse(JSON.stringify(NS.Game.S)), job: { key: `try ${key}`, runs: 0, stop: false },
       from, slots: tryCopy(from), sel: 0, pick: false, box: { q: '', shiny: false, fav: false, neu: false, type: '', page: 0 }, pool: null,
@@ -12236,7 +12961,11 @@
     if (!of?.best?.uids?.some(btMon) || of === x.of) return;
     const y = btTry = tryStart(x.key, of);
     x.job.stop = true;
-    if (trySig(x.slots) === trySig(x.from)) return;
+    Object.assign(y, { sel: x.sel, pick: x.pick, box: x.box });
+    // 对战重新算完后保留已完成的推荐结果（换人后不消失，只在列表下方提示按旧队伍计算）
+    if (x.find && !x.find.on) y.find = x.find;
+    if (x.boxrec) y.boxrec = x.boxrec;
+    if (trySig(x.slots) === trySig(x.from)) { if (y.pick) tryRate(y); return; }
     y.slots = x.slots.map(({ mon, ed, old }) => {
       const s = trySlot(btMon(mon.uid) || mon, old && (btMon(old.uid) || old)), m = s.mon, e = s.ed = { ...ed };
       if (m.level >= NS.CONFIG.MAX_LEVEL) delete e.full;
@@ -12245,19 +12974,18 @@
       if ('taste' in e && (e.taste ? tryFed(m, e.taste) : !m.taste?.h)) delete e.taste;
       return s;
     });
-    Object.assign(y, { sel: x.sel, pick: x.pick, box: x.box });
     if (y.pick) tryRate(y);
   }
 
   // A team of the editor on n runs from one on: the runs won and which, the steps each took, won or lost (btTrialRun),
   // those of a won one on average, how far they got (far: the share of the foes' health and the steps to them), and how
   // a search weighs each run (as: a loss counts half of how far it got)
-  async function tryPlay(f, x, slots, from, n) {
-    const sig = trySig(slots);
-    let p = x.plays.get(sig);
+  async function tryPlay(f, x, slots, from, n, base = null) {
+    const sig = trySig(slots), ck = base?.__tag ? `${sig}|${base.__tag}` : sig;
+    let p = x.plays.get(ck);
     if (!p) {
       const mons = slots.map(tryMon);
-      x.plays.set(sig, (p = { team: mons.map((m) => m.uid), play: btPlayer(f, x.job, x.base, new Map(mons.map((m) => [m.uid, m])), x.clock).play }));
+      x.plays.set(ck, (p = { team: mons.map((m) => m.uid), play: btPlayer(f, x.job, base || x.base, new Map(mons.map((m) => [m.uid, m])), x.clock).play }));
     }
     const rs = await p.play(p.team, from, n), mean = (list) => list.reduce((s, v) => s + v, 0) / n, won = rs.map((r) => +r.win), took = rs.map((r) => r.steps), as = rs.map((r) => (r.win ? 1 : r.prog / 2));
     return { n, won, took, as, wins: won.filter(Boolean).length, steps: btWonSteps(rs), all: mean(took), far: mean(rs.map((r) => r.prog)), s: mean(as) };
@@ -12303,7 +13031,8 @@
         if (next.team) {
           const sig = trySig(next.team), at = x.res.get(sig)?.n || 0;
           x.res.set(sig, await tryPlay(f, x, next.team, 1000, TRY_PARTS.find((n) => n > at)));
-        } else await tryFind(f, x);
+        } else if (x.find?.mode === 'box') await tryFindBox(f, x);
+        else await tryFind(f, x);
         render();
       }
     } catch (e) { if (!job.stop) { fault(`training ${x.key}`, e); x.failed = true; } }
@@ -12357,6 +13086,319 @@
     Object.assign(F, { list: [...better(last), ...better(all)], from: now, on: false });
     // Kept, so one tried on shows its result at once
     for (const it of F.list) x.res.set(trySig(it.slots), it.r);
+  }
+  // ---- v4.1.5：全 BOX 最佳养成推荐（按胜率提升排序） ----
+  // 用已有的全 BOX 战力评估 x.pool.own 组成多支候选队（当前最佳队 + 贪心最佳队 + 换位队），
+  // 先分阶段模拟选出胜率最高的基准队伍，再对该队伍逐只试算升阶/练满级/推荐口味，按胜率提升从高到低输出。
+  const tryBoxTeamSlots = (mons) => (mons || []).map((m) => trySlot(m));
+  const tryBoxFits = (f, mons) => {
+    if (!mons?.length) return false;
+    const uids = mons.map((m) => m.uid);
+    if (uids.length > btSize(f) || new Set(uids).size !== uids.length) return false;
+    return btFits(f, uids, mons);
+  };
+  // 全图鉴异色养成成本：只统计两类最耗时的资源——升阶宝石、练级经验
+  function tryDexCost(e) {
+    const raw = (() => { try { return NS.Underground.rankKeys(e.pot.id || e.start.id) || []; } catch { return []; } })();
+    let need = 0, have = 0;
+    for (let r = e.startRank + 1; r <= e.targetRank; r++) need += r;
+    try { const gems = NS.Game.S.under?.gems || {}; have = raw.reduce((n, k) => n + (gems[k] || 0), 0); } catch {}
+    let exp = 0, expOk = false;
+    try {
+      const G = NS.Game;
+      if (e.startLevel < e.targetLevel && typeof G.xpForNext === 'function') {
+        expOk = true;
+        let v = -Math.max(0, +(e.start.xp || 0));
+        for (let L = e.startLevel; L < e.targetLevel; L++) v += +G.xpForNext(L, e.start) || 0;
+        exp = Math.max(0, Math.round(v));
+      }
+    } catch {}
+    return { keys: raw.map((k) => String(k).split(':')), need, have, exp, expOk, lvGap: Math.max(0, e.targetLevel - e.startLevel) };
+  }
+  // 全图鉴异色推荐：候选练到满级时沿等级进化的最终形态与形态链（和 btTrain 的进化判定一致，用存档副本试算）
+  function tryTrainCands(starts, cap, base) {
+    const G = NS.Game, EV = NS.EVOLUTIONS || {}, flip = NS.CONFIG.FLIP_EVOLUTIONS || {};
+    const out = starts.map((s) => {
+      const m = { ...s, shiny: true };
+      delete m.hp; delete m.status;
+      const up = (+m.level || 1) < cap;
+      if (up) { m.level = cap; m.xp = 0; }
+      return { ids: [m.id], m, up };
+    });
+    const ups = out.filter((o) => o.up);
+    if (ups.length) {
+      try {
+        const all = out.map((o) => o.m), have = new Set(all.map((m) => m.uid));
+        const state = { ...(base || G.S), mons: [...((base || G.S).mons || []).filter((m) => m && !have.has(m.uid)), ...all] };
+        G.sandbox(state, () => {
+          for (const o of ups) {
+            const m = o.m;
+            for (let k = 0; k < 3; k++) {
+              const ways = (EV[m.id] || []).filter((e) => !flip[e.to]);
+              if (ways.length !== 1 || !ways[0].level) break;
+              let ev = [];
+              try { ev = G.levelEvolutions(m) || []; } catch {}
+              if (ev.length !== 1 || !Number.isInteger(ev[0]?.to)) break;
+              m.id = ev[0].to;
+              o.ids.push(m.id);
+            }
+          }
+        });
+      } catch {}
+    }
+    return out.map((o) => ({ ids: o.ids, mon: o.m }));
+  }
+  // 候选异色登记进对应地区异色图鉴后带来的额外加成：把它的形态链写入本次模拟用的存档副本
+  function tryShinyBase(x, esOrE, by) {
+    const base = x.base, G = NS.Game, es = Array.isArray(esOrE) ? esOrE : [esOrE];
+    let dex = null, seenShiny = null, changed = false;
+    const reg = (id) => {
+      if (!Number.isInteger(id) || id <= 0) return;
+      let b = id;
+      try { b = NS.FORMS?.baseOf?.(id) ?? id; } catch {}
+      const info = shinyDexOf(b, by);
+      if (!info?.d) return;   // 传说、幻之宝可梦和交换任务不计入异色图鉴
+      let got = false;
+      try { got = !!G.shinyGot(b); } catch {}
+      if (got) return;
+      if (!dex) { dex = { ...(base.dex || {}) }; seenShiny = { ...(base.seenShiny || {}) }; }
+      for (const sid of new Set([id, b])) {
+        const cur = dex[sid];
+        if (!cur) dex[sid] = { caught: 1, n: 1, firstAt: Date.now(), shiny: 1 };
+        else if (!cur.shiny) dex[sid] = { ...cur, shiny: 1 };
+        else continue;
+        seenShiny[sid] = true;
+        changed = true;
+      }
+    };
+    for (const e of es) for (const id of (e.chain?.length ? e.chain : [e.start.id])) reg(id);
+    return changed ? { ...base, dex, seenShiny, __tag: es.map((e) => e.pot.uid).join(',') } : null;
+  }
+  async function tryFindBox(f, x) {
+    const F = x.find, check = () => { if (x.job.stop) throw new Error('stopped'); };
+    const wrOf = (r) => r.wins / Math.max(1, r.n);
+    try {
+      const C = NS.CONFIG, zone = btZone(f) && !btElite(f) ? NS.LegendZones.get(f.id)?.level : 0;
+      const cap = Math.min(C.MAX_LEVEL, zone || C.MAX_LEVEL);
+      const tier = btElite(f) ? btFightTier(f) : f.kind === 'league' ? f.tier : 0;
+      const maxRank = tryRanks() ? Math.min(C.UNDERGROUND.RANK_MAX, tier || C.UNDERGROUND.RANK_MAX) : 0;
+      // v4.1.5：以编辑区里当前这套队伍作为胜率基准（之前误用旧的自动最优队，导致用户手动组的强队被当成 0%）
+      const baseSlots = tryCopy(x.slots);
+      const baseMons = baseSlots.map((s) => tryMon(s));
+      const ref = baseSlots.length ? await tryPlay(f, x, baseSlots, 1000, BT_FINAL)
+        : { n: BT_FINAL, wins: 0, won: Array(BT_FINAL).fill(0), took: Array(BT_FINAL).fill(0), as: Array(BT_FINAL).fill(0), s: 0, steps: Infinity, all: 0, far: 0 };
+      if (!tryAgain(f) && ref.wins === ref.n) {
+        x.boxrec = { list: [], sure: true, ref, base: baseMons, sig: F.sig, teams: [null, null] };
+        Object.assign(F, { list: null, boxrec: x.boxrec, on: false });
+        return;
+      }
+      // 全图鉴异色候选：已有异色按当前等级/等阶算起点；没有的异色按新获得 Lv.1、0 阶估算（抓/换方式不计）
+      const ownedShiny = new Map();
+      for (const m of [...NS.Game.allMons(), ...btAwayMons()]) {
+        if (!m || !m.id || !m.shiny) continue;
+        const cur = ownedShiny.get(m.id), better = !cur
+          || (m.rank || 0) > (cur.rank || 0)
+          || ((m.rank || 0) === (cur.rank || 0) && (m.level || 1) > (cur.level || 1));
+        if (better) ownedShiny.set(m.id, m);
+      }
+      const entries = [], seen = new Set();
+      for (const d of NS.POKEDEX || []) {
+        if (!Number.isInteger(d?.id) || !d.stats || seen.has(d.id)) continue;
+        seen.add(d.id);
+        const own = ownedShiny.get(d.id);
+        const start = own ? { ...own, shiny: true } : { ...btHypo(d.id, ADV().chapter), shiny: true, level: 1, rank: 0 };
+        const startLevel = Math.max(1, +start.level || 1), startRank = Math.max(0, +start.rank || 0);
+        const targetLevel = Math.max(startLevel, cap), targetRank = Math.max(startRank, maxRank);
+        entries.push({ id: d.id, start, own: !!own, startLevel, startRank, targetLevel, targetRank });
+      }
+      // 练到满级会沿等级进化：先批量算出最终形态与形态链，既用于模拟最终战力，也用于计算新登记异色图鉴的加成
+      const trained = tryTrainCands(entries.map((e) => e.start), cap, x.base);
+      // v4.1.5：推荐队伍补上性格加成——已有口味按原方向喂满，没有的按攻略推荐口味喂满（口味不列入宝石/经验成本）
+      const fullTasteOf = (m) => {
+        if (!NS.TASTES) return null;
+        const cur = m.taste;
+        const up = cur && cur.h && cur.up && typeof cur.up === 'object'
+          ? Object.keys(cur.up).filter((k) => Number(cur.up[k]) > 0 && k !== cur.h)
+          : [];
+        if (up.length) return tryTaste({ up, dn: cur.h });
+        const rec = tasteRecOf(m.id);
+        return rec ? tryTaste({ up: [rec.up], dn: rec.dn }) : null;
+      };
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i], tr = trained[i] || { ids: [e.start.id], mon: { ...e.start } };
+        e.chain = tr.ids;
+        const pot = { ...tr.mon, level: e.targetLevel, rank: e.targetRank, xp: 0, shiny: true };
+        delete pot.hp; delete pot.status;
+        const ft = fullTasteOf(pot);
+        if (ft) pot.taste = ft;
+        e.pot = pot;
+      }
+      F.total = entries.length; F.done = 0;
+      const rated = await btRated(f, btFoes(f), x.job, entries.map((e) => e.pot));
+      const byUid = new Map(entries.map((e) => [e.pot.uid, e])), byId = new Map(entries.map((e) => [e.id, e]));
+      const ratedEntries = rated.map((r) => byUid.get(r.mon.uid)).filter(Boolean);
+      const ratedVal = new Map(rated.map((r) => [r.mon.uid, r]));
+      const costCache = new Map();
+      const costOf = (e) => { if (!costCache.has(e)) costCache.set(e, tryDexCost(e)); return costCache.get(e); };
+      const costScore = (c) => (c ? (c.exp || 0) + (c.need || 0) * 1e5 : Infinity);
+      const size = Math.max(1, btSize(f)), shinyBy = shinyDexBy();
+      const teamCost = (es) => {
+        let need = 0, have = 0, exp = 0, lvGap = 0, expOk = true, hasLv = false;
+        for (const e of es) {
+          const c = costOf(e);
+          need += c.need || 0; have += c.have || 0; exp += c.exp || 0; lvGap += c.lvGap || 0;
+          if (c.lvGap > 0) { hasLv = true; expOk = expOk && !!c.expOk; }
+        }
+        return { score: es.reduce((s, e) => s + costScore(costOf(e)), 0), need, have, exp, expOk: hasLv && expOk, lvGap };
+      };
+      // 以编辑区当前队伍建立全异色种子；同时按克制评分/counterTeam/零成本各建一支种子队
+      const oldEntries = baseMons.map((m) => m.shiny ? (byUid.get(m.uid) || byId.get(m.id)) : null).filter(Boolean);
+      const uniqEs = (list) => [...new Map(list.filter(Boolean).map((e) => [e.pot.uid, e])).values()];
+      const seedCur = baseMons.length === size && oldEntries.length === baseMons.length ? uniqEs(oldEntries) : null;
+      const fillTeam = (ordered) => {
+        const t = [];
+        for (const e of uniqEs(ordered)) {
+          if (t.length >= size) break;
+          if (tryBoxFits(f, [...t.map((x) => x.pot), e.pot])) t.push(e);
+        }
+        return t.length === size ? t : null;
+      };
+      const byCostRated = [...ratedEntries].sort((a, b) => costScore(costOf(a)) - costScore(costOf(b)));
+      const seeds = [], addSeed = (es) => {
+        if (!es || es.length !== size) return;
+        const k = es.map((e) => e.pot.uid).slice().sort().join('|');
+        if (!seeds.some((s) => s.map((e) => e.pot.uid).slice().sort().join('|') === k)) seeds.push(es);
+      };
+      addSeed(seedCur);
+      addSeed(fillTeam(ratedEntries));
+      try {
+        const c = NS.Adventure.counterTeam(ratedEntries.map((e) => {
+          const q = ratedVal.get(e.pot.uid) || {};
+          return { uid: e.pot.uid, value: +q.value || 0, dot: +q.dot || 0, para: +q.para || 0, legend: !!NS.Game.isLegend(e.pot.id) };
+        }), size, btElite(f) || f.kind === 'league' ? NS.CONFIG.ELITE.LEGENDS : Infinity) || [];
+        addSeed(fillTeam([...c.map((u) => byUid.get(u)), ...ratedEntries]));
+      } catch {}
+      addSeed(fillTeam([...ratedEntries.filter((e) => costScore(costOf(e)) <= 0), ...ratedEntries]));
+      addSeed(fillTeam(byCostRated));
+      // 可换入的候选池：克制评分前列 + 神兽/MEGA 形态 + 当前队伍已有异色（只留少量精选，避免全量两两换人模拟）
+      const swapPool = new Map();
+      for (const e of ratedEntries.slice(0, 8)) swapPool.set(e.pot.uid, e);
+      const fancy = ratedEntries.filter((e) => { try { return !!NS.FORMS?.isMega?.(e.pot.id) || !!NS.Game.isLegend(e.pot.id); } catch { return false; } });
+      for (const e of fancy.slice(0, 4)) swapPool.set(e.pot.uid, e);
+      for (const e of oldEntries) swapPool.set(e.pot.uid, e);
+      const pool = [...swapPool.values()];
+      const teamKey = (es) => es.map((e) => e.pot.uid).slice().sort().join('|');
+      const evalCache = new Map(), store = new Map();
+      const evalTeam = async (es, n) => {
+        if (!es || es.length > size) return null;
+        const mons = es.map((e) => e.pot);
+        if (!tryBoxFits(f, mons)) return null;
+        const k = `${teamKey(es)}:${n}`;
+        if (evalCache.has(k)) return evalCache.get(k);
+        const slots = tryBoxTeamSlots(mons), base = tryShinyBase(x, es, shinyBy);
+        const r = await tryPlay(f, x, slots, n >= BT_FINAL ? 1000 : 0, n, base);
+        const out = { es, slots, r, base };
+        evalCache.set(k, out);
+        return out;
+      };
+      const consider = (t) => {
+        if (!t) return;
+        const k = teamKey(t.es), prev = store.get(k);
+        if (!prev || wrOf(t.r) > wrOf(prev.r) || (wrOf(t.r) === wrOf(prev.r) && teamCost(t.es).score < teamCost(prev.es).score)) store.set(k, t);
+      };
+      // 初筛统一用 TRY_BOX_FEW 场，只有最后的候选队做 60 场复测
+      F.total = entries.length + seeds.length + size * pool.length + size * 5 * 2 + 3; F.done = entries.length;
+      // 先试种子队，再做一轮贪心换人：精选候选池里每个位置只试一次，不再两轮全量穷举
+      let winBest = null;
+      for (const es of seeds) {
+        check();
+        const t = await evalTeam(es, TRY_BOX_FEW); F.done++;
+        if (!t) continue;
+        consider(t);
+        if (!winBest || wrOf(t.r) > wrOf(winBest.r) || (wrOf(t.r) === wrOf(winBest.r) && tryWorth(f, t.r) > tryWorth(f, winBest.r))) winBest = t;
+      }
+      if (winBest) {
+        let move = null;
+        const curUids = new Set(winBest.es.map((e) => e.pot.uid));
+        for (let i = 0; i < winBest.es.length; i++) for (const cand of pool) {
+          if (curUids.has(cand.pot.uid)) continue;
+          check();
+          const t = await evalTeam(winBest.es.map((x, j) => (j === i ? cand : x)), TRY_BOX_FEW); F.done++;
+          if (!t) continue;
+          consider(t);
+          if (wrOf(t.r) > wrOf(winBest.r) - 1e-9 && (!move || wrOf(t.r) > wrOf(move.r) || (wrOf(t.r) === wrOf(move.r) && tryWorth(f, t.r) > tryWorth(f, move.r)))) move = t;
+        }
+        if (move && wrOf(move.r) > wrOf(winBest.r) + 1e-9) winBest = move;
+      }
+      // 培养最少队：从已达 65% 的队伍里最便宜的一支出发，精简候选
+      const starts = [];
+      const cheapQual = [...store.values()].filter((t) => wrOf(t.r) >= TRY_BOX_MIN_RATE)
+        .sort((a, b) => teamCost(a.es).score - teamCost(b.es).score || wrOf(b.r) - wrOf(a.r));
+      if (cheapQual[0]) starts.push(cheapQual[0]);
+      for (const start of starts) {
+        let cur = start;
+        for (let round = 0; round < 2; round++) {
+          const curCost = teamCost(cur.es).score;
+          const curUids = new Set(cur.es.map((e) => e.pot.uid));
+          let bestMove = null;
+          for (let i = 0; i < cur.es.length; i++) {
+            const cs = costScore(costOf(cur.es[i]));
+            if (!(cs > 0)) continue;
+            const cheaper = byCostRated.filter((c) => !curUids.has(c.pot.uid) && costScore(costOf(c)) < cs);
+            if (!cheaper.length) continue;
+            const picks = new Map();
+            for (const c of cheaper.slice(0, 3)) picks.set(c.pot.uid, c);
+            for (const c of [...cheaper].sort((a, b) => (+ratedVal.get(b.pot.uid)?.value || 0) - (+ratedVal.get(a.pot.uid)?.value || 0)).slice(0, 2)) picks.set(c.pot.uid, c);
+            for (const cand of picks.values()) {
+              check();
+              const t = await evalTeam(cur.es.map((x, j) => (j === i ? cand : x)), TRY_BOX_FEW); F.done++;
+              if (!t || wrOf(t.r) < TRY_BOX_MIN_RATE) continue;
+              consider(t);
+              const tc = teamCost(t.es).score;
+              if (tc < curCost - 1e-9 && (!bestMove || tc < teamCost(bestMove.es).score - 1e-9 || (Math.abs(tc - teamCost(bestMove.es).score) < 1e-9 && wrOf(t.r) > wrOf(bestMove.r)))) bestMove = t;
+            }
+          }
+          if (!bestMove) break;
+          cur = bestMove;
+        }
+      }
+      // 最终按 60 场复测：胜率队取最高且优于当前队伍；培养最少队取 ≥65% 里培养成本最低
+      const finalMap = new Map();
+      const addFinal = (t) => { if (t) { const k = teamKey(t.es); if (!finalMap.has(k)) finalMap.set(k, t); } };
+      addFinal(winBest);
+      [...store.values()].filter((t) => wrOf(t.r) >= TRY_BOX_MIN_RATE)
+        .sort((a, b) => teamCost(a.es).score - teamCost(b.es).score || wrOf(b.r) - wrOf(a.r))
+        .slice(0, 2).forEach(addFinal);
+      const finalized = [];
+      for (const t of finalMap.values()) {
+        check();
+        const fin = await evalTeam(t.es, BT_FINAL); F.done++;
+        if (fin) { consider(fin); finalized.push(fin); }
+      }
+      const win = finalized
+        .filter((t) => tryClear(f, t.r, ref) && (wrOf(t.r) > wrOf(ref) || tryAgain(f)))
+        .sort((a, b) => (wrOf(b.r) - wrOf(a.r)) || (tryWorth(f, b.r) - tryWorth(f, a.r)) || (teamCost(a.es).score - teamCost(b.es).score))[0] || null;
+      const min = finalized
+        .filter((t) => wrOf(t.r) >= TRY_BOX_MIN_RATE)
+        .sort((a, b) => (teamCost(a.es).score - teamCost(b.es).score) || (wrOf(b.r) - wrOf(a.r)) || (tryWorth(f, b.r) - tryWorth(f, a.r)))[0] || null;
+      const mk = (t, kind) => {
+        if (!t) return null;
+        const c = teamCost(t.es);
+        const keys = [];
+        for (const e of t.es) for (const k of costOf(e).keys || []) if (!keys.some((x) => x.join() === k.join())) keys.push(k);
+        const train = t.es.filter((e) => { const q = costOf(e); return q.need > 0 || q.lvGap > 0; });
+        return { kind, es: t.es, entries: t.es, slots: t.slots, r: t.r, ref, sig: F.sig, cost: { ...c, keys }, train,
+          cap: Math.max(...t.es.map((e) => e.targetLevel)), rank: Math.max(...t.es.map((e) => e.targetRank)) };
+      };
+      const teams = [mk(win, 'win'), mk(min, 'min')];
+      x.boxrec = { sure: false, ref, base: baseMons.map((m) => m.uid), sig: F.sig, teams };
+      Object.assign(F, { list: null, boxrec: x.boxrec, on: false });
+      for (const tm of teams) if (tm) x.res.set(trySig(tm.slots), tm.r);
+    } catch (e) {
+      if (x.job.stop) { F.on = false; return; }
+      fault(`dex training ${x.key}`, e);
+      F.on = false; F.failed = true;
+    }
   }
   // What a change found sets on each Pokémon it is of, by uid; and whether the team as it is now has all of it. Trying
   // one on adds it to what is changed by then, and pressed again it goes back to what was there.
@@ -12431,10 +13473,11 @@
   function tryList(f, x) {
     const b = x.box, key = JSON.stringify([x.sel, { ...b, page: 0 }, trySort, trySig(x.slots)]);
     if (x.list?.key === key) return x.list.items;
-    const q = b.q.trim(), hits = q && new Set(searchHits(q, formsByBase(), Infinity)), rest = x.slots.filter((_, i) => i !== x.sel).map(tryMon), out = new Set([...rest.map((m) => m.uid), x.slots[x.sel]?.mon.uid]);
-    const asked = (m) => !out.has(m.uid) && (!q || hits.has(m.id)) && (!b.type || !!NS.Game.DEX[m.id]?.types.includes(b.type)) && btFits(f, [...rest.map((o) => o.uid), m.uid], [...rest, m]);
-    const own = b.neu ? [] : x.pool.own.filter((m) => (!b.shiny || m.shiny) && (!b.fav || m.fav) && asked(m));
-    const neu = b.neu || (q && !b.shiny && !b.fav) ? x.pool.neu.filter(asked) : [];
+    const q = b.q.trim(), searching = !!q, hits = searching && new Set(searchHits(q, formsByBase(), Infinity)), rest = x.slots.filter((_, i) => i !== x.sel).map(tryMon), out = new Set([...rest.map((m) => m.uid), x.slots[x.sel]?.mon.uid]);
+    const asked = (m) => !out.has(m.uid) && (!searching || hits.has(m.id)) && (!b.type || !!NS.Game.DEX[m.id]?.types.includes(b.type)) && btFits(f, [...rest.map((o) => o.uid), m.uid], [...rest, m]);
+    // 搜索时直接同时列出已有和没有的，不必再点「没有的」筛选
+    const own = !searching && b.neu ? [] : x.pool.own.filter((m) => (!b.shiny || m.shiny) && (!b.fav || m.fav) && asked(m));
+    const neu = searching || b.neu ? x.pool.neu.filter(asked) : [];
     x.list = { key, items: [...tryOrder(own).map((m) => ({ m, neu: false })), ...tryOrder(neu, true).map((m) => ({ m, neu: true }))] };
     return x.list.items;
   }
@@ -12475,9 +13518,17 @@
     else if (what === 'full') set('full', true, s.ed.full);
     else if (what === 'shiny') set('shiny', true, s.ed.shiny);
     else if (what === 'up' || what === 'dn') tryFeed(s, what, v);
-    else if (what === 'find' && x.slots.length) x.find = { sig: before, on: true, done: 0, total: 0, list: null };
+    else if (what === 'find' && x.slots.length) { x.find = { sig: before, on: true, done: 0, total: 0, list: null }; x.boxrec = null; }
+    else if (what === 'findbox') { x.find = { sig: before, on: true, done: 0, total: 0, list: null, mode: 'box' }; x.boxrec = null; }
     else if (what === 'stop') { x.find = null; x.job.stop = true; }
     else if (what === 'use' && x.find?.list?.[+v]) tryUse(x, x.find.list[+v]);
+    else if (what === 'usebox' && x.boxrec?.teams?.[+v]) {
+      const it = x.boxrec.teams[+v];
+      x.slots = tryCopy(it.slots);
+      x.sel = Math.max(0, Math.min(it.i ?? 0, x.slots.length - 1));
+      x.pick = false; x.find = null;
+      // 保留推荐队伍卡片：套用后仍显示，方便对比「胜率队 / 培养最少队」并再次切换
+    }
     x.failed = false;
     if (trySig(x.slots) !== before) {
       if (x.find?.on) x.find = null;   // it was finding for the team as it was
@@ -13166,6 +14217,7 @@
 #cc-panel input,#cc-panel select,#cc-panel .cc-search{background:rgba(20,16,22,.6);color:#f5ead8;border-color:#51483d}
 #cc-panel .cc-radd{background:linear-gradient(180deg,#d8a72f,#b98a22);color:#21170c;border:1px solid #f4d267;font-weight:700}
 #cc-panel .cc-radd:hover{filter:brightness(1.08)}
+#cc-panel .cc-tryh>.cc-radd,#cc-panel .cc-trybox .cc-radd{background:linear-gradient(180deg,#d8a72f,#b98a22);color:#21170c;border:1px solid #f4d267}
 /* v4.3：侧边浮动按钮改成 misaka v3.3 的 back1 竖牌样式（去掉文字），整张竖牌图片做背景 */
 #cc-btn{right:var(--pcg-btn-right,6px);top:var(--pcg-btn-top,calc(50% - 108px));bottom:auto;width:var(--pcg-btn-w,86px);height:var(--pcg-btn-h,216px);padding:0;border:0;border-radius:0;background:transparent var(--pcg-btn-image,linear-gradient(180deg,#1d2335,#131826)) center/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008);transition:filter .15s,transform .15s}
 #cc-btn:hover{border-color:transparent;filter:drop-shadow(-5px 8px 10px #0009) brightness(1.06);transform:translateX(-2px)}
@@ -13208,11 +14260,13 @@ html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:
 #cc-panel .cc-ugmem em.cc-lent-tag{color:#9fd8ff}
 
 .pcg-embed-tab{border-radius:12px}
-#cc-panel .cc-body:has(>.pcg-embed-tab){overflow:hidden;padding-bottom:8px}
+#cc-panel .cc-body:has(>.pcg-embed-tab){overflow:hidden;padding:0!important;gap:8px!important}
 #cc-panel .cc-body>.pcg-embed-tab{flex:1 1 auto!important;height:auto!important;min-height:220px}
 .pcg-embed iframe{display:block;width:100%;height:100%;min-height:180px;border:0;background:transparent;color-scheme:normal}
 #cc-panel .pcg-embed-live{position:fixed;margin:0;z-index:6;pointer-events:auto;box-sizing:border-box}
 #cc-panel .cc-pcg-embed-layer{position:fixed;inset:0;z-index:6;pointer-events:none}
+/* 设置弹层/提示要浮在嵌入式面板 iframe 之上，否则下半部分会被挡住 */
+#cc-panel .cc-pop,#cc-panel .cc-tip{z-index:30!important}
 #cc-panel .pcg-embed-slot{background:rgba(13,17,24,.35)}
 .pcg-split-details>summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:#f4d267;outline:none;list-style:none}
 .pcg-split-details>summary::-webkit-details-marker{display:none}
@@ -13241,6 +14295,17 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 /* 宝石列表图标左上角显示属性（龙 / 电 / 火…） */
 .pcg-gem-type{position:absolute;left:1px;top:1px;z-index:2;display:block;padding:0 2px;border-radius:3px;background:rgba(10,12,18,.88);box-shadow:inset 0 0 0 1px var(--pcg-gem-color,rgba(255,255,255,.18));color:#fff;font:700 8px/1.35 system-ui,"Microsoft YaHei UI",sans-serif;white-space:nowrap;letter-spacing:0;pointer-events:none}
 @media(max-width:640px){#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c;overflow:visible}#cc-panel .cc-tabs button{height:44px}}
+/* v4.6：满级宝可梦详情弹窗底部：升阶宝石可合成并选择数量 */
+.pcg-rk-craft{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:2px;padding:5px 8px;border-radius:8px;background:rgba(126,217,87,.12);box-shadow:inset 0 0 0 1px rgba(126,217,87,.42);color:#b9f59b;font:700 12px/1.45 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:12px!important;line-height:1.45!important;text-align:center;white-space:normal;word-break:break-word;letter-spacing:0}
+.pcg-rk-craft.is-lack{background:rgba(255,123,123,.1);box-shadow:inset 0 0 0 1px rgba(255,123,123,.38);color:#ffb3b3}
+.pcg-rk-craft .pcg-rk-txt{min-width:0}
+.pcg-rk-craft .pcg-rk-n{height:26px;padding:0 6px;border:1px solid #9bea7b;border-radius:7px;background:#1d2a18;color:#e9ffe0;font:700 12px/1 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:12px!important;outline:none;cursor:pointer}
+.pcg-rk-craft .pcg-rk-go{flex:none;height:26px;padding:0 10px;border:1px solid #9bea7b;border-radius:7px;background:linear-gradient(180deg,#6fce57,#49a53a);box-shadow:inset 0 1px 0 #ffffff40;color:#10240b;font:800 12px/1 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:12px!important;line-height:1!important;letter-spacing:0;cursor:pointer;pointer-events:auto;white-space:nowrap;text-shadow:none}
+.pcg-rk-craft .pcg-rk-go:hover{filter:brightness(1.08)}
+.pcg-rk-craft .pcg-rk-go:active{transform:translateY(1px)}
+.pcg-rk-craft .pcg-rk-go:disabled{opacity:.6;cursor:default;filter:none}
+.pcg-rk-craft .pcg-rk-more{flex:1 1 100%;font-size:11px;font-weight:500;color:#cfe9c2;line-height:1.35}
+.pcg-rk-craft.is-lack .pcg-rk-more{color:#ffd1d1}
 `;
   // The game's own breakpoint: below it, its menu becomes a bar along the bottom
   const PHONE = '(max-width: 640px)';
@@ -13532,12 +14597,33 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 #cc-panel .cc-chips{display:flex;flex-wrap:wrap;gap:6px}
 #cc-panel .cc-chip{display:inline-flex;align-items:center;gap:4px;height:32px;padding:0 8px 0 4px;border:1px solid var(--line2);border-radius:999px;background:var(--card2);color:var(--text);font-size:12px;cursor:pointer}
 #cc-panel .cc-chip:hover{border-color:var(--acc)}
+#cc-panel .cc-chip.cc-dragging{opacity:.5;border-color:var(--acc)}
+#cc-panel .cc-chip-grip{display:inline-flex;align-items:center;justify-content:center;width:18px;height:24px;margin-left:-2px;color:var(--faint);cursor:grab;touch-action:none}
+#cc-panel .cc-chip-grip .cc-ico{width:12px;height:12px;stroke-width:3.2}
+#cc-panel .cc-rowacts{display:inline-flex;align-items:center;gap:4px;flex:none}
+#cc-panel .cc-radd.cc-tgt{min-width:0;padding:0 7px;font-size:11.5px}
+#cc-panel .cc-link.cc-listmore{margin:8px 0 0 -6px}
+#cc-panel .cc-link.cc-sdaddall{margin:0}
+#cc-panel .cc-link:disabled{opacity:.45;cursor:default;pointer-events:none}
+#cc-panel .cc-fc{display:flex;flex-wrap:wrap;gap:6px;margin-top:6px}
+#cc-panel .cc-fc>span{display:inline-flex;align-items:center;gap:4px;padding:2px 7px;border:1px solid var(--line2);border-radius:999px;font-size:11.5px;line-height:1.4}
+#cc-panel .cc-fc>span.cc-ok{color:var(--acc)}
+#cc-panel .cc-fc>span.cc-bad{border-color:rgba(255,120,110,.5);color:#ff8a80}
+#cc-panel .cc-sub.cc-warn{color:var(--warn, #ffb648)}
 #cc-panel .cc-chip>.cc-ico{width:13px;height:13px;color:var(--faint)}
 #cc-panel .cc-chip.cc-add{padding:0 12px 0 9px;border-style:dashed;color:var(--dim)}
 #cc-panel .cc-chip.cc-add.cc-on{border-style:solid;border-color:var(--acc);color:var(--acc)}
 #cc-panel .cc-chip-n{display:inline-grid;place-items:center;min-width:16px;height:16px;margin-left:3px;border-radius:8px;background:var(--line2);font-size:10.5px;font-weight:700}
 #cc-panel .cc-rk{display:inline-flex;align-items:center;gap:2px;height:16px;margin-right:6px;padding:0 5px 0 3px;border:1px solid rgba(246,196,69,.45);border-radius:8px;color:var(--acc);font-size:10.5px;font-weight:700;line-height:1;vertical-align:-3px}
 #cc-panel .cc-rk.cc-rare{padding:0 5px;border-color:rgba(168,85,247,.55);color:#c084fc}
+#cc-panel .cc-rk.cc-rar{padding:0 5px}
+#cc-panel .cc-rk.cc-rar[data-tier="common"]{border-color:rgba(154,164,177,.55);color:#b8c0cc}
+#cc-panel .cc-rk.cc-rar[data-tier="uncommon"]{border-color:rgba(59,130,246,.55);color:#7fb2ff}
+#cc-panel .cc-rk.cc-rar[data-tier="rare"]{border-color:rgba(168,85,247,.55);color:#c084fc}
+#cc-panel .cc-rk.cc-rar[data-tier="legendary"]{border-color:rgba(245,197,24,.6);color:#f5c518}
+#cc-panel .cc-rk.cc-rar[data-tier="unique"]{border-color:rgba(255,95,162,.6);color:#ff8fc4}
+#cc-panel .cc-rk.cc-rar[data-tier="mega"]{border-color:rgba(245,184,74,.6);color:#f5b84a}
+#cc-panel .cc-rk.cc-heat{padding:0 5px;border-color:rgba(255,148,74,.5);color:#ffb066}
 #cc-panel .cc-rk.cc-scarce{padding:0 5px;border-color:rgba(244,114,182,.55);color:#f9a8d4}
 #cc-panel .cc-rk.cc-form{padding:0 5px;border-color:rgba(56,189,248,.55);color:#7dd3fc}
 #cc-panel .cc-qn small .cc-rk .cc-ico{width:11px;height:11px;margin:0;vertical-align:0}
@@ -13570,7 +14656,11 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 #cc-panel .cc-dexbar .cc-seg button{height:28px;padding:0 10px}
 #cc-panel .cc-seg button .cc-spark{width:12px;height:12px}
 #cc-panel .cc-tog+.cc-poprow{margin-top:8px}
+#cc-panel .cc-poprow+.cc-poprow{margin-top:6px}
 #cc-panel .cc-num.cc-pct{width:52px}
+#cc-panel [data-shcfg].cc-num{width:58px}
+#cc-panel [data-shcfg].cc-num:disabled{opacity:.45}
+#cc-panel .cc-sec>.cc-poprow+.cc-tog{margin-top:8px}
 #cc-panel .cc-mode button{flex:1 1 0;min-width:max-content;padding:0 4px}
 #cc-panel .cc-mode button[data-mode="off"].cc-sel{background:var(--card2);color:var(--text)}
 #cc-panel .cc-mode.cc-paused .cc-sel{background:rgba(255,182,72,.12);color:var(--shiny);box-shadow:inset 0 0 0 1px var(--shiny)}
@@ -13714,6 +14804,41 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 #cc-panel .cc-ugfoot>.cc-radd{height:28px}
 #cc-panel .cc-ugdays{margin:0 0 8px}
 #cc-panel .cc-uglater{margin-top:2px;padding-top:10px;border-top:1px solid var(--line)}
+#cc-panel .cc-ugtabs{display:flex;flex-wrap:wrap;gap:6px;margin-bottom:8px}
+#cc-panel .cc-ugtab,#cc-panel .cc-ugmode,#cc-panel .cc-ugscen{height:28px;border:1px solid var(--line);background:var(--card2)}
+#cc-panel .cc-ugtab.cc-sel,#cc-panel .cc-ugmode.cc-sel,#cc-panel .cc-ugscen.cc-sel{border-color:var(--acc);color:var(--acc);font-weight:600}
+#cc-panel .cc-ugmodes{display:flex;flex-wrap:wrap;gap:6px;margin:4px 0 8px}
+#cc-panel .cc-ugscope{display:flex;flex-direction:column;gap:6px;padding:8px;border:1px solid var(--line);border-radius:10px;background:var(--card2);margin-bottom:8px}
+#cc-panel .cc-ugthemes{display:flex;flex-wrap:wrap;gap:4px}
+#cc-panel .cc-ugtheme{display:inline-flex;align-items:center;gap:3px;height:26px;padding:0 8px;border:1px solid var(--th,var(--line));border-radius:999px;font-size:11.5px;line-height:1;white-space:nowrap}
+#cc-panel .cc-ugtheme i{font-style:normal;font-size:12px}
+#cc-panel .cc-ugtheme.cc-off{opacity:.38;text-decoration:line-through}
+#cc-panel .cc-ugscope-row{display:flex;flex-wrap:wrap;align-items:center;gap:10px;font-size:12px}
+#cc-panel .cc-ugscope-row label{display:inline-flex;align-items:center;gap:4px}
+#cc-panel .cc-ugplanbar{display:flex;flex-wrap:wrap;align-items:center;gap:6px;margin-bottom:8px}
+#cc-panel .cc-ugscens{display:flex;flex-wrap:wrap;gap:4px;margin-bottom:8px}
+#cc-panel .cc-ugstarts{display:flex;flex-wrap:wrap;align-items:center;gap:4px}
+#cc-panel .cc-ugstart{height:24px;padding:0 7px;border:1px solid var(--line);border-radius:999px;font-size:11.5px;font-variant-numeric:tabular-nums}
+#cc-panel .cc-ugstart.cc-sel{border-color:var(--acc);color:var(--acc);font-weight:600}
+#cc-panel .cc-ugradar.cc-low{opacity:.78}
+#cc-panel .cc-uglow{border-color:#b55; color:#e99}
+#cc-panel .cc-ugxgrid{display:grid;grid-template-columns:repeat(var(--cols,4),minmax(52px,1fr));gap:4px;overflow-x:auto}
+#cc-panel .cc-ugxcell{display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 2px;border:1px solid var(--line);border-radius:8px;background:var(--card);font-variant-numeric:tabular-nums}
+#cc-panel .cc-ugxcell b{font-size:12px}
+#cc-panel .cc-ugxcell small{font-size:10px;color:var(--faint);white-space:nowrap}
+#cc-panel .cc-ugxcell.cc-best{border-color:var(--acc)}
+#cc-panel .cc-ugxcell.cc-sel{background:var(--acc);color:#101420}
+#cc-panel .cc-ugxcell.cc-sel small{color:inherit;opacity:.8}
+#cc-panel .cc-ugsearchform{display:flex;flex-wrap:wrap;align-items:center;gap:8px;margin:6px 0}
+#cc-panel .cc-ugsearchform label{display:inline-flex;align-items:center;gap:4px;font-size:12px}
+#cc-panel .cc-ugmonsbox{padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
+#cc-panel .cc-ugmonsbox>summary{cursor:pointer;font-weight:600}
+#cc-panel .cc-ugmons{display:grid;grid-template-columns:repeat(auto-fill,minmax(130px,1fr));gap:4px;margin-top:6px}
+#cc-panel .cc-ugmon{display:flex;align-items:center;gap:4px;min-width:0;padding:3px 5px;border:1px solid var(--line);border-radius:8px;text-align:left}
+#cc-panel .cc-ugmon>span:last-child{display:flex;flex-direction:column;min-width:0;line-height:1.25}
+#cc-panel .cc-ugmon b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:500}
+#cc-panel .cc-ugmon small{font-size:10.5px;color:var(--faint)}
+#cc-panel .cc-ugmon.cc-off{opacity:.4;text-decoration:line-through}
 #cc-panel .cc-mine-score{padding:6px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
 #cc-panel .cc-mine-score>summary{cursor:pointer;font-weight:600}
 #cc-panel .cc-ugscore{display:flex;flex-direction:column;gap:8px;margin-top:8px}
@@ -13836,10 +14961,31 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 #cc-panel .cc-tryc img{width:16px;height:16px;image-rendering:pixelated}
 #cc-panel .cc-tryact{display:flex;flex-wrap:wrap;align-items:center;gap:8px}
 #cc-panel .cc-tryfinds{display:flex;flex-direction:column;gap:6px;margin:0;padding:0;list-style:none}
-#cc-panel .cc-tryfinds li{display:grid;grid-template-columns:34px minmax(0,1fr) max-content 60px;align-items:center;gap:8px;font-size:12px}
+#cc-panel .cc-tryfinds li{display:grid;grid-template-columns:34px minmax(0,1fr) minmax(0,42%) 60px;align-items:center;gap:8px;font-size:12px}
 #cc-panel .cc-tryfinds .cc-btname{word-break:keep-all}
-#cc-panel .cc-tryfinds .cc-btk{align-items:flex-end;font-size:11.5px;font-weight:600}
+#cc-panel .cc-tryfinds .cc-btk{min-width:0;max-width:100%;align-items:flex-end;font-size:11.5px;font-weight:600}
+#cc-panel .cc-tryfinds .cc-btk>.cc-btt{white-space:normal;text-align:right;line-height:1.35;overflow-wrap:anywhere}
 #cc-panel .cc-tryfinds>li>:last-child{justify-content:center;padding:0}
+@media (max-width:420px){#cc-panel .cc-tryfinds li{grid-template-columns:30px minmax(0,1fr) 58px}#cc-panel .cc-tryfinds .cc-btk{grid-column:2;align-items:flex-start}#cc-panel .cc-tryfinds .cc-btk>.cc-btt{text-align:left}#cc-panel .cc-tryfinds>li>:last-child{grid-column:3;grid-row:1/span 2}}
+#cc-panel .cc-boxrec{margin-top:12px;padding:12px;border:1px solid var(--line);border-radius:12px;background:var(--card);font-family:system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
+#cc-panel .cc-boxrec .cc-tryfindhead{display:flex;flex-direction:column;gap:3px;margin-bottom:8px}
+#cc-panel .cc-boxrec .cc-tryfindhead b{font-size:13.5px;font-weight:700;line-height:1.45;color:var(--text)}
+#cc-panel .cc-boxrec .cc-tryfindhead small{font-size:12px;color:var(--dim);line-height:1.4}
+#cc-panel .cc-boxrec .cc-teamrec{margin-top:10px;padding:10px;border:1px solid var(--line);border-radius:10px;background:var(--card2)}
+#cc-panel .cc-boxrec .cc-teamrec .cc-tryfindhead{margin-bottom:6px}
+#cc-panel .cc-boxrec .cc-teamrow{display:flex;flex-wrap:wrap;gap:6px}
+#cc-panel .cc-boxrec .cc-teamrow .cc-trym{width:44px;height:46px;cursor:default}
+#cc-panel .cc-boxrec .cc-teamrow .cc-trym small{font-size:10px}
+#cc-panel .cc-boxrec .cc-teamrow .cc-trym.cc-sel{border-color:rgba(246,196,69,.7);background:rgba(246,196,69,.07)}
+#cc-panel .cc-boxrec .cc-teammeta{display:flex;flex-wrap:wrap;align-items:center;gap:5px 8px;margin-top:8px;font-size:12px;color:var(--dim);line-height:1.5}
+#cc-panel .cc-boxrec .cc-teammeta .cc-trainplan{display:flex;flex-direction:column;gap:2px;flex:1 1 100%;min-width:0}
+#cc-panel .cc-boxrec .cc-teammeta .cc-trainline{display:block;min-width:0;line-height:1.5;overflow-wrap:anywhere}
+#cc-panel .cc-boxrec .cc-teammeta .cc-trycost{margin-top:0}
+#cc-panel .cc-boxrec .cc-teammeta .cc-tryc{display:inline-flex;align-items:center;gap:4px;height:24px;padding:0 7px;border:1px solid var(--line);border-radius:7px;background:var(--card);font-size:11.5px;color:var(--soft);white-space:nowrap}
+#cc-panel .cc-boxrec .cc-teamfoot{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-top:8px}
+#cc-panel .cc-boxrec .cc-teamfoot .cc-btk{display:flex;flex-direction:column;align-items:flex-start;gap:2px;line-height:1.35;text-align:left}
+#cc-panel .cc-boxrec .cc-teamfoot .cc-btk>b{font-size:14px;font-weight:700}
+#cc-panel .cc-boxrec .cc-teamfoot .cc-btt{font-size:11px;color:var(--dim)}
 #cc-panel .cc-btsec{display:flex;flex-direction:column;gap:6px;padding-top:8px;border-top:1px solid var(--line)}
 #cc-panel .cc-btsh{font-size:12px;font-weight:600;color:var(--soft)}
 #cc-panel .cc-btpk{display:grid;grid-template-columns:30px minmax(0,1fr) max-content;align-items:center;gap:6px 10px}
@@ -14065,6 +15211,21 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 #cc-panel .cc-fastrow select:hover{border-color:var(--line2)}
 #cc-panel .cc-fastrow select:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(246,196,69,.14)}
 #cc-panel .cc-shlog{margin:6px 0 0;padding:8px 10px;border:1px solid var(--line);border-radius:10px;background:var(--card);color:var(--dim);font:11px/1.55 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow-wrap:anywhere;user-select:text}
+#cc-panel .cc-fasttree{margin-top:8px}
+#cc-panel .cc-fasthead{display:flex;align-items:center;justify-content:space-between;gap:8px;margin-bottom:6px;font-size:12.5px;color:var(--soft)}
+#cc-panel .cc-fasthead b{color:var(--acc);font-weight:650}
+#cc-panel .cc-fastgroups{display:flex;flex-direction:column;gap:4px}
+#cc-panel .cc-fastgrp{border:1px solid var(--line);border-radius:10px;background:var(--card2);overflow:hidden}
+#cc-panel .cc-fastgbtn{display:flex;align-items:center;gap:6px;width:100%;min-height:34px;padding:0 10px;border:0;background:none;color:var(--text);font:inherit;font-size:12.5px;text-align:left;cursor:pointer}
+#cc-panel .cc-fastgbtn>span{flex:none}
+#cc-panel .cc-fastgbtn>small{flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:var(--dim);font-size:11.5px}
+#cc-panel .cc-fastgbtn:hover{background:rgba(255,255,255,.04)}
+#cc-panel .cc-fastgbtn .cc-ico{width:14px;height:14px;flex:none;color:var(--faint);transition:transform .15s}
+#cc-panel .cc-fastgrp:not(.cc-open) .cc-fastgbtn .cc-ico{transform:rotate(-90deg)}
+#cc-panel .cc-fastlist{display:flex;flex-direction:column;gap:3px;padding:4px 6px 6px;border-top:1px solid var(--line)}
+#cc-panel .cc-fastit{display:flex;align-items:center;justify-content:space-between;gap:6px;min-height:30px;padding:0 8px;border:1px solid transparent;border-radius:8px;background:none;color:var(--soft);font:inherit;font-size:12px;text-align:left;cursor:pointer}
+#cc-panel .cc-fastit:hover{border-color:var(--line2);color:var(--text)}
+#cc-panel .cc-fastit.cc-sel{border-color:rgba(246,196,69,.55);background:rgba(246,196,69,.08);color:var(--acc)}
 @media (max-width:640px){#cc-panel .cc-fastrow select{font-size:16px}}
 @media (prefers-reduced-motion:reduce){#cc-panel,#cc-panel *,#cc-toast{transition:none!important}}
 ` + PCG_EXTRA_CSS;
@@ -14293,9 +15454,6 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
   <div class="cc-poprow"><span data-t="setUpdater"></span><button type="button" class="cc-link" data-t="updOpen" data-updopen></button></div>
   <div class="cc-poprow" data-updrow hidden><span></span><span><button type="button" class="cc-link" data-t="updGo" data-updopen></button><a class="cc-link" target="_blank" rel="noopener" data-updnotes data-t="updNotes"></a></span></div>
-  <div class="cc-poprow"><span data-t="setRisk"></span><span><button type="button" class="cc-link" data-riskshow data-t="riskShow"></button></span></div>
-  <div class="cc-poprow"><span data-t="setReport"></span><span><button type="button" class="cc-link" data-report></button></span></div>
-  <div class="cc-poprow"><span data-t="setAuthor"></span><span><a class="cc-link" href="https://github.com/${REPO.split('/')[0]}" target="_blank" rel="noopener">${REPO.split('/')[0]}</a><a class="cc-link" href="https://github.com/${REPO}" target="_blank" rel="noopener" data-t="setStar"></a></span></div>
 </div>
 <input type="file" accept="image/*" data-sidebtn-file hidden>
 <div class="cc-tip" data-tip role="tooltip" hidden></div>
@@ -14466,7 +15624,6 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     // the Hunt tab with its 自动 card; a warning shows whole in a tip too
     els.run.onclick = () => {
       const detail = statEl.textContent, notice = els.run.hasAttribute('data-notice'), same = tipKey === 'status';
-      if (els.run.dataset.owner === 'shiny') { shinyView = 'wild'; store.set('shinyView', shinyView); }
       if (els.run.dataset.owner === 'slots') { casinoView = 'push'; store.set('casinoView', casinoView); }
       goTab(els.run.dataset.owner || 'queue');
       if (notice && detail && !same) showTip(els.run, 'status', detail);
@@ -14567,10 +15724,15 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (e.target.value !== '') setStepAt(e.target.value);
       e.target.value = stepAt;
     });
+    // 路闪策略：提前量、重开上限、清场上限，空值/越界按既有值修正后回填
     body.addEventListener('change', (e) => {
-      const fastCh = e.target.closest?.('[data-fast-ch]');
-      if (!fastCh) return;
-      setShinyFastCh(fastCh.value === '' ? null : +fastCh.value);
+      const cfg = e.target.closest?.('[data-shcfg]');
+      if (!cfg) return;
+      const k = cfg.dataset.shcfg;
+      if (k === 'lead') { if (cfg.value !== '') setShinyLead(cfg.value); cfg.value = shinyLead; }
+      else if (k === 'tries') { if (cfg.value !== '') setShinyTries(cfg.value); cfg.value = shinyTries; }
+      else if (k === 'cleanMax') { if (cfg.value !== '') setShinyCleanMax(cfg.value); cfg.value = shinyCleanMax; }
+      else if (k === 'league') setIdle('idleLeague', cfg.value === '' ? null : +cfg.value);
     });
     // setExtra clamps; the inputs show what it kept
     const onExtra = () => { setExtra(els.min.value, els.max.value); els.min.value = extraMin; els.max.value = extraMax; };
@@ -14667,7 +15829,17 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
         if (!stt) return;
         stt.box[+boxSel.dataset.ugMbox] = boxSel.value; stt.res = null; stt.err = ''; stt.bestLent = null;
         render(true);
+        return;
       }
+      if (e.target.matches?.('[data-ug-autoskip]')) {
+        ugAutoSkipOpt = e.target.checked; store.set('ugAutoSkip', ugAutoSkipOpt); ugScopeChanged(); return;
+      }
+      if (e.target.matches?.('[data-ug-scan-depth]')) { ugSetScanDepth(e.target.value); return; }
+      if (e.target.matches?.('[data-ug-search-trips]')) { ugSetSearchTrips(e.target.value); return; }
+      if (e.target.matches?.('[data-ug-loot-depth]')) { ugLootDepth = Number(e.target.value) || 0; store.set('ugLootDepth', ugLootDepth); render(true); return; }
+      if (e.target.matches?.('[data-ug-search-theme]')) { ugSearchTheme = e.target.value; render(true); return; }
+      if (e.target.matches?.('[data-ug-search-start]')) { ugSearchStart = Number(e.target.value) || 1; render(true); return; }
+      if (e.target.matches?.('[data-ug-search-runn]')) { const n = Number(e.target.value); ugSearchRunN = Number.isSafeInteger(n) && n >= 0 ? n : null; return; }
     });
     // The coins the pusher's drops keep; an emptied box keeps what it had
     body.addEventListener('change', (e) => {
@@ -14710,6 +15882,14 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (row && !e.target.closest('button, .cc-dexmore')) { const id = +row.dataset.dexId; dexOpen = dexOpen === id ? null : id; render(true); return; }
       const sreg = e.target.closest('[data-sdex-reg]');
       if (sreg) { sdexReg = sreg.dataset.sdexReg; store.set('sdexReg', sdexReg); sdexPage = 0; sdexOpen = null; render(true); return; }
+      const sdexTargetAll = e.target.closest('[data-sdex-target-all]');
+      if (sdexTargetAll) {
+        const item = shinyDexes().find((r) => r.key === sdexTargetAll.dataset.sdexTargetAll);
+        const ids = item ? shinyDexPlan(item.d).filter((r) => r.way === 'wild').map((r) => r.id) : [];
+        const added = addShinyPicks(ids);
+        showToast(added ? T().sdTargetAdded(added) : T().sdTargetAllDone);
+        render(true); return;
+      }
       const sPage = e.target.closest('[data-sdex-page]');
       if (sPage) { sdexPage = Math.max(0, sdexPage + +sPage.dataset.sdexPage); sdexOpen = null; render(true); body.querySelector('.cc-sdlist')?.scrollIntoView({ block: 'start' }); return; }
       const srow = e.target.closest('.cc-dexrow[data-sdex]');
@@ -14722,17 +15902,22 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (stonePg) { stonePage = Math.max(0, stonePage + +stonePg.dataset.stonePage); stoneOpen = null; body.scrollTop = 0; render(true); return; }
       const stone = e.target.closest('.cc-dexrow[data-stone]');
       if (stone && !e.target.closest('button, .cc-dexmore')) { stoneOpen = stoneOpen === stone.dataset.stone ? null : stone.dataset.stone; render(true); return; }
-      const view = e.target.closest('[data-shview]');
-      if (view) { shinyView = oneOf(view.dataset.shview, ['wild', 'eggs'], 'wild'); store.set('shinyView', shinyView); shSearchOpen = false; body.scrollTop = 0; render(true); return; }
       if (e.target.closest('[data-shadd]')) { shSearchOpen = !shSearchOpen; render(true); if (shSearchOpen) searchEl.focus(); return; }
       const shpick = e.target.closest('[data-shpick]');
-      if (shpick) { toggleShinyPick(+shpick.dataset.shpick); return; }
+      if (shpick) {
+        if (Date.now() < suppressPickClickUntil || e.target.closest('.cc-chip-grip')) return;
+        toggleShinyPick(+shpick.dataset.shpick); return;
+      }
+      const fastReg = e.target.closest('[data-fast-reg]');
+      if (fastReg) { fastOpenReg = fastOpenReg === fastReg.dataset.fastReg ? '' : fastReg.dataset.fastReg; store.set('shinyFastOpen', fastOpenReg); render(true); return; }
+      const fastPick = e.target.closest('[data-fast-pick]');
+      if (fastPick) { setShinyFastCh(+fastPick.dataset.fastPick); return; }
       const choose = e.target.closest('[data-shchoose]');
       if (choose) { chooseShiny(+choose.dataset.shchoose, +choose.dataset.shn, (choose.dataset.shdraw || '').split(',').filter(Boolean)); return; }
       const optPage = e.target.closest('[data-shopt-page]');
       if (optPage) { shinyOptPage = Math.max(0, shinyOptPage + +optPage.dataset.shoptPage); render(true); return; }
       const optView = e.target.closest('[data-shopt-view]');
-      if (optView) { shinyOptAll = optView.dataset.shoptView === 'all'; store.set('shinyOptAll', shinyOptAll); shinyOptPage = 0; render(true); return; }
+      if (optView) { shinyOptView = optView.dataset.shoptView === 'all' ? 'all' : 'heat'; store.set('shinyOptView', shinyOptView); shinyOptPage = 0; render(true); return; }
       const optN = e.target.closest('[data-shopt-n]');
       if (optN) { shinyOptN = +optN.dataset.shoptN; shinyOptPage = 0; render(true); return; }
       // Where a held shiny passes battles (Stay put, or a region and then its chapter) and the League it waits in
@@ -14755,6 +15940,38 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
         try { window.PcgMineScore?.reset?.(); } catch {}
         ugMineScoreChanged(); return;
       }
+      const ugTab = e.target.closest('[data-ug-tab]');
+      if (ugTab) { ugSetTab(ugTab.dataset.ugTab); return; }
+      const ugModeBtn = e.target.closest('[data-ug-planmode]');
+      if (ugModeBtn) { ugSetPlanMode(ugModeBtn.dataset.ugPlanmode); return; }
+      const ugExTheme = e.target.closest('[data-ug-exclude-theme]');
+      if (ugExTheme) { ugToggleExcludedTheme(ugExTheme.dataset.ugExcludeTheme); return; }
+      if (e.target.closest('[data-ug-clear]')) { void ugClearPlan(); return; }
+      if (e.target.closest('[data-ug-refresh-snap]')) { ugSnapAt = 0; void ugLoadSnap(true); render(true); return; }
+      if (e.target.closest('[data-ug-claim-all]')) { ugClaimAll(); return; }
+      const ugXCell = e.target.closest('[data-ug-xcell]');
+      if (ugXCell) {
+        const [rn, st] = String(ugXCell.dataset.ugXcell || '').split(':');
+        if (rn && st) { ugSearchPick = { runN: Number(rn), start: Number(st) }; render(true); }
+        return;
+      }
+      if (e.target.closest('[data-ug-search-run]')) { void ugRunSearchRun(); return; }
+      const ugScen = e.target.closest('[data-ug-scenario]');
+      if (ugScen) { ugSetScenario(ugScen.dataset.ugScenario); return; }
+      const ugExMon = e.target.closest('[data-ug-exclude-mon]');
+      if (ugExMon) { ugToggleExcludedMon(ugExMon.dataset.ugExcludeMon); return; }
+      const ugRec = e.target.closest('[data-ug-rec-apply]');
+      if (ugRec) {
+        const uids = String(ugRec.dataset.ugRecUids || '').split(',').filter(Boolean);
+        void ugApplyTeamPreset(+ugRec.dataset.ugRecApply, uids, +ugRec.dataset.ugRecStart);
+        return;
+      }
+      const ugLogApply = e.target.closest('[data-ug-logapply]');
+      if (ugLogApply) {
+        const [th, idx] = String(ugLogApply.dataset.ugLogapply || '').split('|');
+        void ugApplyLogTeam(th, +idx);
+        return;
+      }
       const ugma = e.target.closest('[data-ug-mapply]');
       if (ugma) { ugManualApply(ugma.dataset.ugMapply); return; }
       const ugmr = e.target.closest('[data-ug-manual-run]');
@@ -14765,11 +15982,11 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       const ugAutoBtn = e.target.closest('[data-ug-auto]');
       if (ugAutoBtn) { if (ugAutoBtn.dataset.ugAuto === 'start') ugAutoStart(); else ugAutoStop(); return; }
       const ugta = e.target.closest('[data-ug-ten-apply]');
-      if (ugta) { ugTenApply(+ugta.dataset.ugTenApply); return; }
+      if (ugta) { ugTenApply(+ugta.dataset.ugTenApply, ugta.dataset.ugTenStart); return; }
       const ugtv = e.target.closest('[data-ug-ten]');
       if (ugtv) { if (ugtv.dataset.ugTen === 'verify') ugTenVerify(); render(true); return; }
       const uga = e.target.closest('[data-ug-apply]');
-      if (uga) { ugApply(+uga.dataset.ugApply); render(true); return; }
+      if (uga) { ugApply(+uga.dataset.ugApply, uga.dataset.ugStart ? +uga.dataset.ugStart : undefined); render(true); return; }
       const ugp = e.target.closest('[data-uglog-page]');
       if (ugp) {
         // The latest day shown, unset, follows a new day as it comes
@@ -14844,6 +16061,12 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
         else if (act.dataset.act === 'shberry') setBerryAuto(!berryAuto);
         else if (act.dataset.act === 'shautopick') setShinyAutoPick(!shinyAutoPick);
         else if (act.dataset.act === 'shfast') setShinyFast(!shinyFast);
+        else if (act.dataset.act === 'shclean') setShinyClean(!shinyClean);
+        else if (act.dataset.act === 'shsound') setShinySound(!shinySound);
+        else if (act.dataset.act === 'shlist') { shListOpen = !shListOpen; store.set('shListOpen', shListOpen); render(true); }
+        else if (act.dataset.act === 'shstatsclear') { shinyStatsClear(); render(true); }
+        else if (act.dataset.act === 'shsigack') shinyFormulaAck();
+        else if (act.dataset.act === 'shmodeoff') { setMode('off'); render(true); }
         else if (act.dataset.act === 'shlog') { shLogOpen = !shLogOpen; store.set('shLogOpen', shLogOpen); render(true); }
         else if (act.dataset.act === 'shhold') holdShiny(+act.dataset.shn);
         else if (act.dataset.act === 'qberry') setHuntBerry(!huntBerry);
@@ -14860,6 +16083,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (mon) togglePick(+mon.dataset.id);
     });
     wireDrag();
+    wirePickDrag();
     wireSearch();
 
     const pos = store.get('pos', null);
@@ -15115,6 +16339,53 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       const rows = [...row.parentElement.children];
       els.say.textContent = T().qMoved(qName(moved), rows.indexOf(row) + 1, rows.length);
     });
+  }
+
+  // ---------- Shiny targets: drag to reorder priority ----------
+  let suppressPickClickUntil = 0;
+  function wirePickDrag() {
+    let d = null;
+    body.addEventListener('pointerdown', (e) => {
+      const chip = e.target.closest('.cc-chips .cc-chip[data-shpick]');
+      if (d || !chip || e.button !== 0) return;
+      if (e.pointerType !== 'mouse' && !e.target.closest('.cc-chip-grip')) return;
+      d = { id: e.pointerId, chip, x0: e.clientX, y0: e.clientY, on: false };
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      if (!d.on) {
+        if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
+        d.on = true;
+        d.chip.classList.add('cc-dragging');
+        d.chip.style.pointerEvents = 'none';
+      }
+      e.preventDefault();
+      const list = d.chip.closest('.cc-chips');
+      if (!list) return;
+      const target = [...list.querySelectorAll('.cc-chip[data-shpick]')].find((c) => {
+        if (c === d.chip) return false;
+        const r = c.getBoundingClientRect();
+        return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      });
+      if (!target) return;
+      const r = target.getBoundingClientRect();
+      const before = e.clientY < r.top + r.height / 2 || (e.clientY <= r.bottom && e.clientX < r.left + r.width / 2);
+      list.insertBefore(d.chip, before ? target : target.nextSibling);
+    }, { passive: false });
+    const drop = (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      const { on, chip } = d;
+      d = null;
+      if (!on) return;
+      chip.classList.remove('cc-dragging');
+      chip.style.pointerEvents = '';
+      suppressPickClickUntil = Date.now() + 400;
+      const list = chip.closest('.cc-chips');
+      if (list) setShinyPickOrder([...list.querySelectorAll('.cc-chip[data-shpick]')].map((c) => +c.dataset.shpick));
+      render(true);
+    };
+    window.addEventListener('pointerup', drop);
+    window.addEventListener('pointercancel', drop);
   }
 
   // ---------- Queue: search to add ----------
@@ -16863,7 +18134,10 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     const more = rows.reduce((n, r) => n + (r.way === 'evolve' ? 0 : r.times), 0);   // shinies still to get, past evolving
     // Targets do nothing until steering is on
     const idle = !shinyAuto && rows.some((r) => r.way === 'wild' && shinyPicks.has(r.id));
-    h += `<div class="cc-sec cc-sdlist"><div class="cc-label"><span>${esc(t.sdLeft(reg))}<b class="cc-count">${num(fills(rows))}</b></span><span class="cc-meta">${more ? t.sdToGet(num(more)) : ''}</span></div>${idle ? `<div class="cc-empty"><span>${t.shChoiceOff}</span><button class="cc-link" type="button" data-goto="shiny">${t.sdSteer}</button></div>` : ''}<ol class="cc-q">${list}</ol>${pagerHTML(sdexPage, pages, 'data-sdex-page')}</div>`;
+    const wildIds = [...new Set(rows.filter((r) => r.way === 'wild').map((r) => r.id))];
+    const toAdd = wildIds.filter((id) => !shinyPicks.has(id));
+    const batch = wildIds.length ? `<button class="cc-link cc-sdaddall" type="button" data-sdex-target-all="${esc(key)}"${toAdd.length ? '' : ' disabled'}>${esc(toAdd.length ? t.sdTargetAll(toAdd.length) : t.sdTargetAllDone)}</button>` : '';
+    h += `<div class="cc-sec cc-sdlist"><div class="cc-label"><span>${esc(t.sdLeft(reg))}<b class="cc-count">${num(fills(rows))}</b></span><span class="cc-meta">${more ? t.sdToGet(num(more)) : ''}</span>${batch}</div>${idle ? `<div class="cc-empty"><span>${t.shChoiceOff}</span><button class="cc-link" type="button" data-goto="shiny">${t.sdSteer}</button></div>` : ''}<ol class="cc-q">${list}</ol>${pagerHTML(sdexPage, pages, 'data-sdex-page')}</div>`;
     return h;
   }
   // Every Mega Stone the game has (MEGA_GEMS) of the scope's regions (its Pokémon's, by Pokédex number), in its Pokémon's
@@ -16955,7 +18229,10 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 
   // Whether battle n's shiny, at rate mult, can be caught anywhere in reach (berryCatches), for the shiny list's rows
   function shCatches(n, mult) {
-    try { return berryCatches(n, mult); } catch (err) { fault('shCatches', err); return true; }
+    try {
+      const draws = landDraw(n), sets = [[], ...(draws.length ? [draws] : [])];
+      return sets.some((d) => shinyOptions(n, mult, d).some((o) => o.reach && (o.ok || (o.berry && !o.lack)) && !shinyHeld(o.id)));
+    } catch (err) { fault('shCatches', err); return true; }
   }
   // ---- Worked out in turns ----
   // The tables of every route, the first time a page needs them (shRoutes), and a battle's draws over the next 24 hours
@@ -16964,6 +18241,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   // on (valid) is dropped, and that drawing starts it over; one that failed waits for the next tick's.
   const SH_SLICE = 25;
   let shWorking = false, shRoutesDone = false;
+  const CANBE_FOLD = 'sec:shiny:canbe';
   function shinyWork(steps, valid, after = () => {}) {
     if (shWorking) return;
     shWorking = true;
@@ -17030,53 +18308,57 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     const berry = f.top ? esc(itemName(f.top[0])) : '';
     // The switches: steering as the one switch row; under it, while it is on, two small toggles: picking for you and the
     // shiny berry (which, once on, also runs without steering, so it stays in view while it is on)
-    const steerTip = t.shAutoTip(LAND_AHEAD) + '\n' + t.shAutoPickTip(LAND_AHEAD) + (f.top ? '\n' + t.shEatTip(itemName(f.top[0])) : '');
+    const steerTip = t.shAutoTip(shinyLead) + '\n' + t.shAutoPickTip(shinyLead) + (f.top ? '\n' + t.shEatTip(itemName(f.top[0])) : '');
     const eat = (s, b = esc(itemName(s.key))) => (s.k === 'after' ? t.shEatAfter(b, esc(itemName(s.after))) : EAT[s.k](b, when(s.k === 'at' ? Math.max(s.n, f.w) : s.n)));
     const steer = tog('shauto', shinyAuto, t.shAuto) + (shinyAuto && catchState ? sub(eat(catchState)) : '')
       + (shinyAuto && drawState ? sub(eat(drawState)) : '');
     const pill = (act, on, label, tip) => `<button type="button" class="cc-ptog${on ? ' cc-on' : ''}" data-act="${act}" aria-pressed="${on}" title="${esc(tip)}">${on ? ico('check') : ''}${label}</button>`;
-    let pills = shinyAuto ? pill('shautopick', shinyAutoPick, t.shAutoPick, t.shAutoPickTip(LAND_AHEAD))
-      + pill('shfast', shinyFast, t.shFast, t.shFastTip(LAND_AHEAD)) : '', pillSub = '';
-    // The list for the region you are in, with the shinies only another opened region gives up to its last row: the first
-    // SHINY_LIST of them
-    const list = shinyList(f).slice(0, SHINY_LIST);
-    let seq = '';
-    if (list.length) {
-      const tip = (h) => {
-        const b = berryWhen(h, f, pace);
-        return b.covered ? (pace ? t.shBerryLasts : '') : !b.now ? t.shBerryAt(when(b.at)) : berryMiss(h, f, pace) ? t.shBerryMiss : t.shBerryNow;
-      };
-      const bIco = (k, label) => `<img class="cc-hb" src="${esc(itemSrc(k))}" alt="${esc(label)}" title="${esc(label)}">`;
-      // A row: how far away, with the Pokémon picked for it; one that needs a berry says when to eat it, and its tooltip
-      // when it comes. Its action column keeps both slots on every row: the shiny berry it needs, then the pick or that
-      // nothing in reach would catch it, once that is worked out
-      const rows = list.map((h) => {
-        const k = h.n - f.w, c = choiceAt(h.n), mult = h.plain || !f.top ? 1 : +f.top[1].mult || 1;
-        const more = h.plain ? (pace ? t.shAbout(hm(k / pace * HOUR)) : '') : tip(h);
-        const where = h.away?.length ? `<small class="cc-warn">${esc(t.shOnlyIn(h.away.map(regionName)))}</small>` : '';
-        const pk = c?.id ? `<span class="cc-picked" title="${esc((c.auto ? t.shPickedAuto : t.shPicked)(rawName(c.id)))}">${spr(c.id, 30, 26, true)}</span>`
-          : !shRoutesDone || shCatches(h.n, mult) ? '' : `<span class="cc-nocatch" title="${esc(t.shNoCatchTip)}">${t.shNoCatch}</span>`;
-        const bi = h.plain || !f.top ? '' : bIco(f.top[0], t.shOnlyBerry(itemName(f.top[0])));
-        return `<li class="cc-qi cc-ri"${h.plain ? '' : ` title="${esc(when(h.n))}"`}><span class="cc-sp">${spark()}</span><span class="cc-qn"><b>${t.shToGo(num(k))}${c?.id ? ` · ${nameOf(c.id)}` : ''}</b>${more ? `<small>${more}</small>` : ''}${where}</span><span class="cc-tail"><span class="cc-tslot">${bi}</span><span class="cc-tslot cc-tpick">${pk}</span></span></li>`;
-      }).join('');
-      const state = f.active ? bIco(f.active, itemName(f.active)) + t.shBerryOn(esc(itemName(f.active)), Math.ceil(f.left / 60000)) : f.top ? bIco(f.top[0], itemName(f.top[0])) + t.shBerryHave(berry, num(have)) : '';
-      // The berry's toggle: its icon and a short label, the full tip and how long the active one still covers as its title
-      if (f.top && (shinyAuto || berryAuto)) {
-        const lasts = berryAuto && berryState?.k === 'lasts', eatTip = t.shEatTip(itemName(f.top[0])) + (lasts ? '\n' + eat(berryState, itemName(f.top[0])) : '');
-        pills += pill('shberry', berryAuto, `<img class="cc-hb" src="${esc(itemSrc(f.top[0]))}" alt="">${t.shEatShort}`, eatTip);
-        if (berryAuto && resting) pillSub = sub(t.renewRest);
-        else if (berryAuto && berryState && !lasts) pillSub = sub(eat(berryState, berry));
-      }
-      seq = `<div class="cc-sec"><div class="cc-label"><span>${t.shSeqLabel}</span>${state ? `<span class="cc-meta">${state}</span>` : ''}${helpBtn('shList')}</div><ol class="cc-q">${rows}</ol></div>`;
+    let pills = shinyAuto ? pill('shautopick', shinyAutoPick, t.shAutoPick, t.shAutoPickTip(shinyLead))
+      + pill('shfast', shinyFast, t.shFast, t.shFastTip(shinyLead)) : '', pillSub = '';
+    // 闪果开关不依赖异色定位：只要游戏里有闪果就展示，避免两个都关时找不到入口
+    const berryPill = () => {
+      if (!f.top) return;
+      const lasts = berryAuto && berryState?.k === 'lasts', eatTip = t.shEatTip(itemName(f.top[0])) + (lasts ? '\n' + eat(berryState, itemName(f.top[0])) : '');
+      pills += pill('shberry', berryAuto, `<img class="cc-hb" src="${esc(itemSrc(f.top[0]))}" alt="">${t.shEatShort}`, eatTip);
+      if (berryAuto && resting) pillSub = sub(t.renewRest);
+      else if (berryAuto && berryState && !lasts) pillSub = sub(eat(berryState, berry));
+    };
+    // 后续异色不再单独列一块：场次切换（在「可以是哪只」里）已展示同样的未来场次与果子标记
+    const list = shinyList(f).slice(0, SHINY_LIST);   // 预热带给之后场次的路线计算
+    berryPill();
+    const switches = `<div class="cc-sec"><div class="cc-label"><span>${t.autoLabel}</span>${helpBtn('shSteer', steerTip)}</div>${steer}${pills ? `<div class="cc-ptogs">${pills}</div>` : ''}${pillSub}</div>`;
+    // 路闪策略：控制提前量、单只异色重开上限、特殊节点清场、联盟挂机与快速刷章节
+    const leagueOpts = leaguesOpen();
+    const leagueSel = leagueOpts.length
+      ? `<select data-shcfg="league" aria-label="${esc(t.shCfgLeague)}" title="${esc(t.shCfgLeagueTip)}"><option value="">${esc(t.shCfgLeagueAuto)}</option>${leagueOpts.map((L) => `<option value="${L[0]}"${idleLeague === L[0] ? ' selected' : ''}>${esc(leagueName(L[0]))}</option>`).join('')}</select>`
+      : `<span class="cc-dim">${esc(t.shCfgLeagueNone)}</span>`;
+    // 快速刷章节：大章节（地区）→ 小章节（章节）两级选择
+    const fchs = fastChapterList();
+    const fchNow = fchs.length ? fastChapter() : null;
+    const fastSel = shinyFastCh != null && fchs.includes(shinyFastCh) ? shinyFastCh : fchNow;
+    const fastGroups = new Map();
+    for (const ch of fchs) {
+      const reg = regionOfCh(ch) || '';
+      if (!fastGroups.has(reg)) fastGroups.set(reg, []);
+      fastGroups.get(reg).push(ch);
     }
-    const fchs = shinyAuto && shinyFast ? fastChapterList() : [];
-    const fch = fchs.length ? fastChapter() : null;
-    const fastSel = shinyFastCh != null && fchs.includes(shinyFastCh) ? String(shinyFastCh) : '';
-    const fastRow = shinyAuto && shinyFast
-      ? `<div class="cc-fastrow"><span>${t.shFastChapter}</span><select data-fast-ch aria-label="${esc(t.shFastChapter)}"><option value="">${esc(t.shFastAuto)}${fch != null ? ` · ${esc(chapterName(fch))}` : ''}</option>${fchs.map((ch) => `<option value="${ch}"${String(ch) === fastSel ? ' selected' : ''}>${esc(chapterName(ch))} · ${freshWilds(ch).length} ${esc(t.shFastGrass)}</option>`).join('')}</select></div>`
-      : '';
-    const switches = `<div class="cc-sec"><div class="cc-label"><span>${t.autoLabel}</span>${helpBtn('shSteer', steerTip)}</div>${steer}${pills ? `<div class="cc-ptogs">${pills}</div>` : ''}${fastRow}${pillSub}</div>`;
-    const chips = [...shinyPicks].map((id, i) => `<button class="cc-chip" type="button" data-shpick="${id}" title="${esc([rawName(id), shinyHeldTip(id)].filter(Boolean).join(' · '))}">${shinyPicks.size > 1 ? `<b class="cc-chip-n">${i + 1}</b>` : ''}<span class="cc-sp">${spr(id, 22, 20, true)}</span>${nameOf(id)}${ico('x')}</button>`).join('');
+    const fastTree = fastGroups.size ? `<div class="cc-fasttree">
+      <div class="cc-fasthead"><span title="${esc(t.shFastPickTip)}">${t.shFastChapter}</span><b>${fastSel != null ? esc(chapterName(fastSel)) : '—'}</b></div>
+      <div class="cc-fastgroups">${[...fastGroups].map(([reg, list]) => {
+        const open = fastOpenReg === reg, cur = list.find((ch) => ch === fastSel);
+        return `<div class="cc-fastgrp${open ? ' cc-open' : ''}"><button type="button" class="cc-fastgbtn" data-fast-reg="${esc(reg)}" aria-expanded="${open}"><span>${esc(regionName(reg) || reg)}</span>${cur != null ? `<small>${esc(chapterName(cur))}</small>` : ''}${ico('down')}</button>${open ? `<div class="cc-fastlist">${list.map((ch) => `<button type="button" class="cc-fastit${ch === fastSel ? ' cc-sel' : ''}" data-fast-pick="${ch}" aria-pressed="${ch === fastSel}">${esc(chapterName(ch))}${ch === (ADV()?.chapter | 0) ? `<span class="cc-dim">${t.shFastNow}</span>` : ''}</button>`).join('')}</div>` : ''}</div>`;
+      }).join('')}</div>
+    </div>` : `<div class="cc-fasttree"><div class="cc-fasthead"><span>${t.shFastChapter}</span><b class="cc-dim">${t.shFastNoCh}</b></div></div>`;
+    const strategy = `<div class="cc-sec"><div class="cc-label"><span>${t.shCfg}</span>${helpBtn('shCfg')}</div>
+      <div class="cc-poprow"><span title="${esc(t.shCfgLeadTip)}">${t.shCfgLead}</span><span><input class="cc-num" type="number" min="5" max="200" step="5" inputmode="numeric" data-shcfg="lead" value="${shinyLead}" title="${esc(t.shCfgLeadTip)}"><span class="cc-dim">${t.shCfgLeadUnit}</span></span></div>
+      <div class="cc-poprow"><span title="${esc(t.shCfgTriesTip)}">${t.shCfgTries}</span><span><input class="cc-num" type="number" min="1" max="50" step="1" inputmode="numeric" data-shcfg="tries" value="${shinyTries}" title="${esc(t.shCfgTriesTip)}"><span class="cc-dim">${t.shCfgTriesUnit}</span></span></div>
+      <div class="cc-poprow"><span title="${esc(t.shCfgLeagueTip)}">${t.shCfgLeague}</span><span>${leagueSel}</span></div>
+      ${fastTree}
+      ${tog('shsound', shinySound, t.shCfgSound, t.shCfgSoundTip)}
+      ${tog('shclean', shinyClean, t.shCfgClean, t.shCfgCleanTip)}
+      <div class="cc-poprow"><span title="${esc(t.shCfgCleanTip)}">${t.shCfgCleanMax}</span><span><input class="cc-num" type="number" min="1" max="50" step="1" inputmode="numeric" data-shcfg="cleanMax" value="${shinyCleanMax}"${shinyClean ? '' : ' disabled'} title="${esc(t.shCfgCleanTip)}"><span class="cc-dim">${t.shCfgCleanMaxUnit}</span></span></div>
+    </div>`;
+    const chips = [...shinyPicks].map((id, i) => `<button class="cc-chip" type="button" data-shpick="${id}" title="${esc([rawName(id), shinyHeldTip(id)].filter(Boolean).join(' · '))}">${shinyPicks.size > 1 ? `<span class="cc-chip-grip" title="${esc(t.shTargetDrag)}" aria-hidden="true">${ico('grip')}</span><b class="cc-chip-n">${i + 1}</b>` : ''}<span class="cc-sp">${spr(id, 22, 20, true)}</span>${nameOf(id)}${ico('x')}</button>`).join('');
     const addChip = `<button class="cc-chip cc-add${shSearchOpen ? ' cc-on' : ''}" type="button" data-shadd aria-expanded="${shSearchOpen}">${ico('plus')}${t.shAdd}</button>`;
     const targets = `<div class="cc-sec"><div class="cc-label"><span>${t.shTargets}</span>${helpBtn('shTargets')}</div><div class="cc-chips">${chips}${addChip}</div></div>`;
     // What a shiny can be wherever steering can still put it, one row per evolution line, to pick from: steering goes
@@ -17085,23 +18367,36 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     // while one is in the bag. A pick for one of those has steering eat a berry for it.
     let where = '';
     const ln = aim;
+    const canBeOpen = () => foldOpenState()[CANBE_FOLD] === true;
     if (ln && !shRoutesDone) {
       shinyWork(shRoutes([ln, ...list.map((h) => ({ n: h.n, mult: h.plain || !f.top ? 1 : +f.top[1].mult || 1 }))]), () => true, () => { shRoutesDone = true; });
-      where = `<div class="cc-sec"><div class="cc-label cc-wrapl"><span>${t.shCanBe}</span></div><div class="cc-empty">${t.shWorking}</div></div>`;
+      where = `<div class="cc-sec" data-fold-name="${CANBE_FOLD}"><div class="cc-label cc-wrapl"><span>${t.shCanBe}</span>${helpBtn('shOpts', t.help.shOpts)}</div>${canBeOpen() ? `<div class="cc-empty">${t.shWorking}</div>` : ''}</div>`;
+    } else if (ln && !canBeOpen()) {
+      where = `<div class="cc-sec" data-fold-name="${CANBE_FOLD}"><div class="cc-label cc-wrapl"><span>${t.shCanBe}</span>${helpBtn('shOpts', t.help.shOpts)}</div></div>`;
     } else if (ln) {
       const bm = f.top ? +f.top[1].mult || 1 : 1, more = new Map();
       for (const h of [...f.ahead, ...f.away]) if (h.plain || have > 0) more.set(h.n, h.plain ? { n: h.n, mult: 1, berry: null } : { n: h.n, mult: bm, berry: f.top[0] });
-      const turns = [ln, ...[...more.values()].filter((x) => x.n > ln.n).sort((a, b) => a.n - b.n)].slice(0, SHINY_LIST);
-      const sel = turns.find((x) => x.n === shinyOptN) || turns[0];
+      const turnsAll = [ln, ...[...more.values()].filter((x) => x.n > ln.n).sort((a, b) => a.n - b.n)];
+      // 没有可抓且未收集宝可梦的场次直接不显示
+      const turns = shRoutesDone ? turnsAll.filter((x) => choiceFor(x.n) || shCatches(x.n, x.mult)) : turnsAll;
+      if (shRoutesDone && !turns.length) where = '';
+      else {
+      const shownTurns = turns.slice(0, shListOpen ? SHINY_LIST : SHINY_SHOW);
+      const sel = shownTurns.find((x) => x.n === shinyOptN) || shownTurns[0];
       const wn = sel.n, chosen = choiceFor(wn), d = wn - wildAfterMove();
       let r = { rows: [], opts: [], ahead: [], worth: 0, all: 0, pick: null, failed: true };
       // The next 24 hours join once they are worked out; until then no species is said to be out of reach
       const ready = laterReady(wn, sel.mult);
       if (!ready) { const key = laterKey(wn); shinyWork(laterSteps(wn, sel.mult), () => !laterHeld() && laterKey(wn) === key); }
-      try { r = shinyRows(wn, sel.mult, shinyOptAll, ready); } catch (err) { fault('shinyRows', err); }
-      const pages = Math.ceil(r.rows.length / SHINY_REC);
+      try { r = shinyRows(wn, sel.mult, true, ready); } catch (err) { fault('shinyRows', err); }
+      // 过滤掉已收集过的异色（同一进化链也算）和当前抓不住的，再按热度或默认顺序排列
+      const allRows = (r.rows || []).filter((o) => !shinyHeld(o.id) && (o.ok || (o.berry && !o.lack)));
+      const ordered = shinyOptView === 'heat'
+        ? [...allRows].sort((a, b) => (b.heat || 0) - (a.heat || 0) || (b.ok - a.ok) || (b.p || 0) - (a.p || 0) || a.id - b.id)
+        : [...allRows].sort((a, b) => (b.base === r.pick) - (a.base === r.pick) || (a.target ?? 1e9) - (b.target ?? 1e9) || (b.ok - a.ok) || (b.p || 0) - (a.p || 0) || (a.at ?? 0) - (b.at ?? 0) || a.id - b.id);
+      const pages = Math.max(1, Math.ceil(ordered.length / SHINY_REC));
       shinyOptPage = Math.max(0, Math.min(shinyOptPage, pages - 1));
-      const pageRows = r.rows.slice(shinyOptPage * SHINY_REC, (shinyOptPage + 1) * SHINY_REC);
+      const pageRows = ordered.slice(shinyOptPage * SHINY_REC, (shinyOptPage + 1) * SHINY_REC);
       // A row: the name and chance, then the region whose Shiny Pokédex it counts in, the guide rank, the draw berries it
       // needs, the capture berry and an owned shiny as marks before where and when; one this battle gives only later
       // starts with what differs then (time of day, weather, tide) and when. The full place, route included, is its title.
@@ -17126,9 +18421,10 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
         const cue = o.at ? `${o.keys.map((k) => (k === 'clear' ? condIcon(k, t.shClear, '🌤️') : condIcons([k]))).join('')}${nw(span)} · ` : '';
         const place = o.stay != null ? nw(when) : `${nw(esc(placeName(o.ch)))} · ${nw(when)}${!o.at && d >= o.from && d <= o.to ? ` · ${nw(`<span class="cc-okc">${t.shFreshNow}</span>`)}` : ''}`;
         const full = (o.at ? `${[...o.keys.map(cueName), span].join(' · ')} · ` : '') + (o.stay != null ? when : `${placeName(o.ch)} · ${tr(o.step.name || '')} · ${when}`);
-        const to = o.rec && lineDepth(o.rec.target) > lineDepth(o.id) ? rawName(o.rec.target) : '';
-        const rank = o.rec ? `<span class="cc-rk" title="${esc(t.shOptRec(o.rec.rank, to))}">${ico('medal')}${o.rec.rank}</span>`
-          : o.rare ? `<span class="cc-rk cc-rare" title="${esc(t.shOptRareTip(!shinyHeld(o.id)))}">${t.shOptRare}</span>` : '';
+        const tierName = o.tier ? (t.shRarity[o.tier] || o.tier) : '';
+        const rarity = tierName ? `<span class="cc-rk cc-rar" data-tier="${esc(o.tier)}" title="${esc(t.shOptRarityTip(tierName))}">${esc(tierName)}</span>` : '';
+        const heatVal = Math.round((+o.heat || 0) * 100) / 100;
+        const heat = heatVal > 0 ? `<span class="cc-rk cc-heat" title="${esc(t.shOptHeatTip)}">${esc(t.shOptHeat(heatVal))}</span>` : '';
         // One the wild rarely gives, with its best share on hover, and a special form, with the species it is a form of
         const scarce = o.scarce != null ? `<span class="cc-rk cc-scarce" title="${esc(t.shOptScarceTip(o.scarce > 0 ? pctText(o.scarce / 100) : ''))}">${t.shOptScarce}</span>` : '';
         const form = o.form != null ? `<span class="cc-rk cc-form" title="${esc(t.shOptFormTip(rawName(o.form)))}">${t.shOptForm}</span>` : '';
@@ -17142,38 +18438,17 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
         const berry = o.ok ? '' : `<img class="cc-bi${o.eat ? '' : ' cc-need'}" src="${esc(itemSrc(o.berry))}" width="16" height="16" alt="" title="${esc(btip)}">`;
         // A shiny held of it, or of its family (which evolves or breeds into it), marked plainly
         const owned = shinyHeldMark(o.id);
-        return `<li class="cc-qi cc-ri${on ? ' cc-chosen' : ''}"><span class="cc-sp">${spr(o.id, 32, 28, true)}</span><span class="cc-qn"><b class="cc-oname"><span class="cc-nm">${nameOf(o.id)}</span>${o.target != null ? `<span class="cc-chip-n">${o.target + 1}</span>` : ''}<span class="cc-dim" title="${esc(t.shOptShareTip(rawName(o.id)))}">${t.shOptShare(pctText(o.p))}</span></b><small class="cc-wrap" title="${esc(full)}">${dexTag(o.id)}${rank}${scarce}${form}${mega}${draws}${berry}${owned}${cue}${place}${o.places > 1 ? ` · ${nw(t.shMorePlaces(o.places - 1))}` : ''}</small></span><button class="cc-radd cc-pick${on ? ' cc-in' : ''}" type="button" data-shchoose="${on ? chosen : o.id}" data-shn="${wn}"${!on && o.draws ? ` data-shdraw="${esc(o.draws.join(','))}"` : ''} title="${label}">${ico(on ? 'x' : 'check')}<span>${label}</span></button></li>`;
+        const inTgt = shinyPicks.has(o.id);
+        const tgtBtn = `<button class="cc-radd cc-tgt${inTgt ? ' cc-in' : ''}" type="button" data-shpick="${o.id}" aria-pressed="${inTgt}" title="${esc(inTgt ? t.shPickTargeted : t.shPickTarget)}">${ico(inTgt ? 'check' : 'plus')}<span>${t.shTargetShort}</span></button>`;
+        return `<li class="cc-qi cc-ri${on ? ' cc-chosen' : ''}"><span class="cc-sp">${spr(o.id, 32, 28, true)}</span><span class="cc-qn"><b class="cc-oname"><span class="cc-nm">${nameOf(o.id)}</span>${o.target != null ? `<span class="cc-chip-n">${o.target + 1}</span>` : ''}<span class="cc-dim" title="${esc(t.shOptShareTip(rawName(o.id)))}">${t.shOptShare(pctText(o.p))}</span></b><small class="cc-wrap" title="${esc(full)}">${dexTag(o.id)}${rarity}${heat}${scarce}${form}${mega}${draws}${berry}${owned}${cue}${place}${o.places > 1 ? ` · ${nw(t.shMorePlaces(o.places - 1))}` : ''}</small></span><span class="cc-rowacts">${tgtBtn}<button class="cc-radd cc-pick${on ? ' cc-in' : ''}" type="button" data-shchoose="${on ? chosen : o.id}" data-shn="${wn}"${!on && o.draws ? ` data-shdraw="${esc(o.draws.join(','))}"` : ''} title="${label}">${ico(on ? 'x' : 'check')}<span>${label}</span></button></span></li>`;
       }).join('');
       const pager = pages > 1 ? `<div class="cc-pages"><button class="cc-radd" type="button" data-shopt-page="-1"${shinyOptPage ? '' : ' disabled'} aria-label="${t.dexPrev}">${ico('left')}</button><span>${t.dexPage(shinyOptPage + 1, pages)}</span><button class="cc-radd" type="button" data-shopt-page="1"${shinyOptPage < pages - 1 ? '' : ' disabled'} aria-label="${t.dexNext}">${ico('right')}</button></div>` : '';
-      // Why this battle cannot land a species anywhere in reach: only at another time of day, weather or tide, a place
-      // gives it too late or not to the one ball, or shinyMiss says why; null when it can
-      const missOf = (id) => {
-        const o = r.opts.find((x) => x.id === id);
-        if (!ready || (o?.reach && (o.ok || o.berry))) return null;
-        if (r.ahead.some((x) => x.id === id)) return 'later';
-        if (o) return o.reach ? 'ball' : 'late';
-        try { return shinyMiss(id, wn, sel.mult); } catch { return 'none'; }
-      };
-      // A pick this battle cannot catch now is marked, with why. It is judged again on every look and counts again once
-      // it can be caught; meanwhile steering goes for the targets.
-      const dead = chosen != null ? missOf(chosen) : null;
-      // Each target this battle cannot be anywhere in reach, by why, so steering cannot land it this time
-      const why = new Map();
-      if (chosen == null || dead) {
-        for (const id of shinyPicks) {
-          const k = missOf(id);
-          if (k) why.set(k, [...(why.get(k) || []), rawName(id)]);
-        }
-      }
-      const MISS = { draw: t.shMissDraw, rate: t.shMissRate, roam: t.shMissRoam, none: t.shMissNone, ball: t.shMissBall, late: t.shMissLate, later: t.shMissLater };
-      const missLine = [...why].map(([k, names]) => `<div class="cc-missline">${esc(MISS[k](names))}</div>`).join('');
       // The pick shows as its row; a line names it, to cancel, while that row is on another page or not listed
       const offPage = chosen != null && !pageRows.some((o) => o.base === r.pick);
       // A pick of yours can be held (holdFor): its switch, and once on, where battles pass (Stay put, or a region and
       // then its chapter) and the League waited in, as the Battles page's region buttons
       const own = choiceAt(wn), leagues = own?.id && !own.auto ? leaguesOpen() : [], held = leagues.length > 0 && !!own.hold;
-      const deadTip = held && dead === 'later' && pickLater(wn, sel.mult) ? t.shPickParkTip(LAND_AHEAD, leagueName(holdLeague()[0])) : t.shPickDeadTip;
-      let holdUi = leagues.length ? tog('shhold', held, t.shHold, t.shHoldTip(LAND_AHEAD), ` data-shn="${wn}"`) : '';
+      let holdUi = leagues.length ? tog('shhold', held, t.shHold, t.shHoldTip(shinyLead), ` data-shn="${wn}"`) : '';
       if (held) {
         const idleSeg = (attr, items, on) => `<div class="cc-seg cc-wide cc-turns">${items.map(([k, label]) => `<button type="button" ${attr}="${esc(String(k))}"${k === on ? ' class="cc-sel"' : ''}>${esc(label)}</button>`).join('')}</div>`;
         const wild = wildChapters(), wsel = holdWild(), wreg = wsel == null ? '' : regionOfCh(wsel), lsel = (leagues.find((L) => L[0] === idleLeague) || leagues[0])[0];
@@ -17181,28 +18456,114 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
           + (wsel == null ? '' : idleSeg('data-idle-wild', wild.filter((ch) => regionOfCh(ch) === wreg).map((ch) => [ch, chapterName(ch)]), wsel))
           + `<span>${t.shIdleLeague}</span>${idleSeg('data-idle-league', leagues.map((L) => [L[0], regionName(regionOfCh(L[0]))]), lsel)}</div>`;
       }
-      const pick = (offPage ? sub(`${esc((choiceAt(wn)?.auto ? t.shPickedAuto : t.shPicked)(rawName(chosen)))}${dead ? ` · <b class="cc-warn">${dead === 'later' ? t.shPickWait : t.shPickDead}</b>` : ''} <button class="cc-link" type="button" data-shchoose="${chosen}" data-shn="${wn}">${t.shUnchoose}</button>`) : '')
-        + (dead ? `<div class="cc-missline">${esc(MISS[dead]([rawName(chosen)]))}</div>${sub(esc(deadTip))}` : '')
+      const pick = (offPage ? sub(`${esc((choiceAt(wn)?.auto ? t.shPickedAuto : t.shPicked)(rawName(chosen)))} <button class="cc-link" type="button" data-shchoose="${chosen}" data-shn="${wn}">${t.shUnchoose}</button>`) : '')
         + holdUi
         + (chosen != null && !shinyAuto ? sub(esc(t.shChoiceOff), ' cc-warn') : '');
       const awayAt = shinyElsewhere(wn, sel.mult);
-      // The title in a few words: whether anything can be caught, the berry it needs as the game's icon, and where else
+      // The title in a few words: the berry it needs as the game's icon, and where else
       const bTip = sel.berry ? esc(t.shOnlyBerry(itemName(sel.berry))) : '';
-      const label = (r.all || !ready ? t.shCanBe : t.shCanBeNone) + (sel.berry ? ` <img class="cc-hb" src="${esc(itemSrc(sel.berry))}" alt="${bTip}" title="${bTip}">` : '') + (awayAt ? esc(t.shWhenAway(awayAt.map(regionName))) : '');
-      // Each battle to choose by how far it is, with the time and what it needs in its tooltip.
-      const turnTip = (x) => { const a = shinyElsewhere(x.n, x.mult); return [when(x.n), x.berry ? t.shOnlyBerry(itemName(x.berry)) : '', a ? t.shOnlyIn(a.map(regionName)) : ''].filter(Boolean).join(' · '); };
-      // Two to a row, each the same: how far, left, then the berry it needs and a pick's check in slots kept when empty,
-      // so each column lines up
-      const turnSeg = turns.length > 1 ? `<div class="cc-seg cc-wide cc-turns cc-grid2">${turns.map((x) => `<button type="button" data-shopt-n="${x.n}"${x === sel ? ' class="cc-sel"' : ''} title="${esc(turnTip(x))}"><span class="cc-tl">${t.shToGo(num(x.n - f.w))}</span><span class="cc-ts">${x.berry ? `<img src="${esc(itemSrc(x.berry))}" width="14" height="14" alt="">` : ''}</span><span class="cc-ts">${choiceFor(x.n) ? ico('check') : ''}</span></button>`).join('')}</div>` : '';
-      const seg = r.all ? `<div class="cc-seg cc-wide">${[[false, t.shOptWorth(r.worth)], [true, t.shOptAll(r.all)]].map(([v, l]) => `<button type="button" data-shopt-view="${v ? 'all' : 'worth'}"${v === shinyOptAll ? ' class="cc-sel"' : ''}>${l}</button>`).join('')}</div>` : '';
-      // Nothing to list says why, pointing to the other battles above when there are any
-      const none = r.all || r.failed || !ready ? '' : `<div class="cc-empty">${esc(t.shNoneWhy(shinyNoneWhy(r)))}</div>`;
-      const opts = r.rows.length ? `<ol class="cc-q">${rows}</ol>${pager}` : r.all && ready ? `<div class="cc-empty">${t.shOptNoWorth(r.all)}</div>` : none;
-      where = `<div class="cc-sec"><div class="cc-label cc-wrapl"><span>${label}</span>${helpBtn('shOpts', t.help.shOpts + '\n' + t.shRecSrc)}</div>${turnSeg}${seg}${pick}${missLine}${opts ? `<div class="cc-optlist">${opts}</div>` : ''}${ready ? '' : `<div class="cc-empty">${t.shLaterWorking}</div>`}</div>`;
+      const label = t.shCanBe + (sel.berry ? ` <img class="cc-hb" src="${esc(itemSrc(sel.berry))}" alt="${bTip}" title="${bTip}">` : '') + (awayAt ? esc(t.shWhenAway(awayAt.map(regionName))) : '');
+      // Each battle to choose by how far it is, with time, berry and pick in its tooltip
+      const turnTip = (x) => {
+        const a = shinyElsewhere(x.n, x.mult), c = choiceFor(x.n);
+        return [when(x.n), x.berry ? t.shOnlyBerry(itemName(x.berry)) : '', a ? t.shOnlyIn(a.map(regionName)) : '',
+          c ? `${c.auto ? t.shPickedAuto : t.shPicked}${rawName(c.id)}` : ''].filter(Boolean).join(' · ');
+      };
+      // Two to a row: how far, the berry it needs, then a pick's check
+      const turnSeg = shownTurns.length > 1 ? `<div class="cc-seg cc-wide cc-turns cc-grid2">${shownTurns.map((x) => {
+        const c = choiceFor(x.n);
+        return `<button type="button" data-shopt-n="${x.n}"${x === sel ? ' class="cc-sel"' : ''} title="${esc(turnTip(x))}"><span class="cc-tl">${t.shToGo(num(x.n - f.w))}</span><span class="cc-ts">${x.berry ? `<img src="${esc(itemSrc(x.berry))}" width="14" height="14" alt="">` : ''}</span><span class="cc-ts">${c ? ico('check') : ''}</span></button>`;
+      }).join('')}</div>` : '';
+      const moreTurns = turns.length > SHINY_SHOW ? `<button class="cc-link cc-listmore" type="button" data-act="shlist">${shListOpen ? t.shListLess : t.shListMore(turns.length - SHINY_SHOW)}</button>` : '';
+      const seg = r.all ? `<div class="cc-seg cc-wide">${[['heat', t.shOptHeatView(allRows.length)], ['all', t.shOptAll(allRows.length)]].map(([v, l]) => `<button type="button" data-shopt-view="${v}"${v === shinyOptView ? ' class="cc-sel"' : ''}>${l}</button>`).join('')}</div>` : '';
+      const opts = ordered.length ? `<ol class="cc-q">${rows}</ol>${pager}` : ready ? `<div class="cc-empty">${esc(t.shOptNoUncollected)}</div>` : '';
+      where = `<div class="cc-sec" data-fold-name="${CANBE_FOLD}"><div class="cc-label cc-wrapl"><span>${label}</span>${helpBtn('shOpts', t.help.shOpts)}</div>${turnSeg}${moreTurns}${seg}${pick}${opts ? `<div class="cc-optlist">${opts}</div>` : ''}${ready ? '' : `<div class="cc-empty">${t.shLaterWorking}</div>`}</div>`;
+      }
     }
+    // 计划预览：当前下一只异色的安排、原地/换章命中概率与期望尝试次数
+    let preview = '';
+    try {
+      const pv = shinyPlanInfo();
+      if (!pv || pv.none) {
+        preview = `<div class="cc-sec"><div class="cc-label"><span>${t.shPvTitle}</span>${helpBtn('shPv')}</div><div class="cc-empty">${esc(!pv || pv.none === 'target' ? t.shPvNoTarget : t.shPvNoPlan)}</div></div>`;
+      } else {
+        const pct = (p) => pctText(Math.max(0, Math.min(1, +p || 0)));
+        const tries = (p) => { const n = +p > 0 ? Math.ceil(1 / +p) : null; return n == null ? '—' : String(n); };
+        const eta = pace ? hm(pv.k / pace * HOUR) : '';
+        const headLine = `${t.shPvNow}${t.shPvAct[pv.kind] || pv.kind}${pv.who ? ` · ${pv.who}` : ''}`;
+        const lines = [headLine, t.shPvDist(num(pv.k), eta) + (pv.far ? ` · ${t.shPvFar(shinyLead)}` : '')];
+        if (pv.live != null) lines.push(t.shPvLive(rawName(pv.live)));
+        lines.push(pv.stay ? t.shPvStay(pv.stay.i + 1, pct(pv.stay.g || pv.stay.p), tries(pv.stay.g || pv.stay.p)) : t.shPvStayNone);
+        lines.push(pv.move ? t.shPvMove(placeName(pv.move.ch), pv.move.j + 1, pct(pv.move.g || pv.move.p), tries(pv.move.g || pv.move.p)) : t.shPvMoveNone);
+        if (pv.later && (!pv.move || (pv.later.g || 0) > (pv.move.g || 0))) lines.push(t.shPvLater(pv.later.j, placeName(pv.later.ch), pct(pv.later.g || pv.later.p)));
+        preview = `<div class="cc-sec"><div class="cc-label"><span>${t.shPvTitle}</span>${helpBtn('shPv')}</div>${lines.map((s) => `<div class="cc-sub">${esc(s)}</div>`).join('')}</div>`;
+      }
+    } catch (err) { fault('shiny preview', err); }
+
+    // 果子计划：闪果/捕获果/诱导果库存与接下来需求
+    let berryPlan = '';
+    try {
+      const bp = shinyBerryPlan(), lack = bp.top ? Math.max(0, bp.need - bp.top.held) : 0;
+      const item = (x) => `<span${x.held ? '' : ' class="cc-warn"'}>${esc(x.name)} ×${x.held}</span>`;
+      const shinyLine = bp.top
+        ? `${bp.active ? `${esc(t.shBpActive(Math.ceil(bp.active.left / 60000)))} · ` : ''}${esc(t.shBpNeed(bp.need, bp.top.held))}${lack ? ` · <b class="cc-warn">${esc(t.shBpLack(lack))}</b>` : ''}`
+        : `<span class="cc-warn">${esc(t.shBpNoShiny)}</span>`;
+      berryPlan = `<div class="cc-sec"><div class="cc-label"><span>${t.shBpTitle}</span>${helpBtn('shBp')}</div>
+        <div class="cc-poprow"><span>${esc(bp.top ? bp.top.name : t.shBpShiny)}</span><b>${bp.top ? `×${bp.top.held}` : '—'}</b></div>
+        <div class="cc-sub">${shinyLine}</div>
+        <div class="cc-poprow"><span>${t.shBpCap}</span><span>${bp.caps.length ? bp.caps.map(item).join(' · ') : esc(t.shBpCapNone)}</span></div>
+        <div class="cc-poprow"><span>${t.shBpDraw}</span><span>${bp.draws.length ? bp.draws.map(item).join(' · ') : esc(t.shBpDrawNone)}</span></div>
+      </div>`;
+    } catch (err) { fault('shiny berry plan view', err); }
+
+    // 路闪统计
+    let statsHtml = '';
+    try {
+      const st = shinyStats && shinyStats.who === trainerKey() ? shinyStats : null;
+      const total = st?.caughtTotal || 0, battles = st?.battles || 0;
+      const recent = (st?.caught || []).filter((c) => c.t).slice(-3).reverse().map((c) => `${nameOf(c.id)} ${fmtAt(c.t)}`).join(' · ');
+      statsHtml = `<div class="cc-sec"><div class="cc-label"><span>${t.stTitle}</span><button class="cc-link" type="button" data-act="shstatsclear">${t.stClear}</button>${helpBtn('shStat')}</div>
+        <div class="cc-poprow"><span>${t.stCaught}</span><b>${num(total)}</b></div>
+        ${recent ? `<div class="cc-sub">${esc(t.stRecent + recent)}</div>` : ''}
+        <div class="cc-poprow"><span>${t.stBattles}</span><b>${num(battles)}</b></div>
+        <div class="cc-poprow"><span>${t.stRestarts}</span><b>${num(st?.restarts || 0)}</b></div>
+        <div class="cc-poprow"><span>${t.stBerries}</span><b>${esc(t.stBerryFmt(num(st?.shinyBerries || 0), num(st?.captureBerries || 0), num(st?.drawBerries || 0)))}</b></div>
+        ${total && battles ? `<div class="cc-sub">${esc(t.stAvg(num(Math.round(battles / total))))}</div>` : ''}</div>`;
+    } catch (err) { fault('shiny stats view', err); }
+
+    // 自动控制：谁在控制、谁在等待，单项独立开关
+    const modeNow = autoMode(), modeLabel = modeNow ? t.modes[replayModes.includes(modeNow) ? 'replay' : modeNow] : '';
+    const loopOn = (() => { try { return !!globalThis.SpiderLoopActive?.(); } catch { return false; } })();
+    const whoNow = landing ? t.ctlSteer : runShiny ? t.ctlRun : modeNow ? modeLabel : loopOn ? t.ctlLoop : (berryAuto && !resting) ? t.ctlBerry : t.ctlIdle;
+    const whyNow = landing ? t.ctlWaitSteer : runShiny ? t.ctlWaitRun : '';
+    const controlPills = pill('shauto', shinyAuto, t.shAuto, t.shAutoTip(shinyLead))
+      + pill('shfast', shinyFast, t.shFast, t.shFastTip(shinyLead))
+      + (f.top ? pill('shberry', berryAuto, t.shEatShort, t.shEatTip(itemName(f.top[0]))) : '')
+      + (modeNow ? `<button class="cc-ptog" type="button" data-act="shmodeoff">${esc(t.ctlPauseMode(modeLabel))}</button>` : '');
+    const control = `<div class="cc-sec"><div class="cc-label"><span>${t.ctlTitle}</span>${helpBtn('shCtl')}</div>
+      <div class="cc-poprow"><span>${t.ctlWho}</span><b>${esc(whoNow)}</b></div>
+      ${whyNow ? `<div class="cc-sub cc-warn">${esc(whyNow)}</div>` : ''}
+      <div class="cc-ptogs">${controlPills}</div>
+      <div class="cc-sub">${esc(t.ctlHint)}</div></div>`;
+
+    // 版本公式自检
+    let formula = '';
+    try {
+      const fc = shinyFormulaCheck(), bad = fc.checks.filter((x) => !x.ok);
+      const labels = { fixed: t.fcFixed, rate: t.fcRate, catch: t.fcCatch, trade: t.fcTrade, berry: t.fcBerry, save: t.fcSave };
+      const chips = fc.checks.map((x) => `<span class="${x.ok ? 'cc-ok' : 'cc-bad'}">${x.ok ? '✓' : '✕'} ${esc(labels[x.k] || t.fcErr)}</span>`).join('');
+      const prevT = fc.prev?.at ? fmtAt(fc.prev.at) : '';
+      const base = fc.drift
+        ? `<div class="cc-sub cc-warn">${esc(t.fcDrift(prevT))} <button class="cc-link" type="button" data-act="shsigack">${esc(t.fcAck)}</button></div>`
+        : `<div class="cc-sub">${esc(t.fcBase)}</div>`;
+      formula = `<div class="cc-sec"><div class="cc-label"><span>${t.fcTitle}</span>${helpBtn('shFc')}</div>
+        <div class="cc-poprow"><span>${esc(bad.length ? t.fcBad(bad.length) : t.fcOk(fc.checks.length))}</span></div>
+        <div class="cc-fc">${chips}</div>${base}</div>`;
+    } catch (err) { fault('shiny formula check', err); }
+
     const logLines = shinyLogText();
     const log = `<div class="cc-sec"><div class="cc-label"><button class="cc-foldbtn" type="button" data-act="shlog" aria-expanded="${shLogOpen}">${ico('down')}<span>${t.shLogTitle}</span><span class="cc-meta">${shinyLog.length}</span></button><button class="cc-link" type="button" data-shlog-copy>${t.shLogCopy}</button><button class="cc-link" type="button" data-shlog-clear>${t.shLogClear}</button></div>${shLogOpen ? `<pre class="cc-shlog">${esc(logLines || t.shLogEmpty)}</pre>` : ''}</div>`;
-    return `<div class="cc-sec">${head}</div>` + switches + targets + seq + where + log;
+    return `<div class="cc-sec">${head}</div>` + switches + strategy + preview + targets + where + berryPlan + statsHtml + control + formula + log;
   }
 
   // Game Corner. Slots: every bet's next 777 and BAR. Pachinko: the items the middle hole gives next. Neither spins nor
@@ -17359,7 +18720,7 @@ ${prizes}`;
     const t = T();
     const seg = `<div class="cc-seg cc-wide cc-views">${[['slots', t.csSlots], ['pachi', t.csPachi], ['push', t.csPush]].map(([k, l]) => `<button type="button" data-casino="${k}"${k === casinoView ? ' class="cc-sel"' : ''}>${l}</button>`).join('')}</div>`;
     let html;
-    try { html = casinoView === 'slots' ? pcgEmbedHTML('casino', { sub: 'slots', fill: true, height: '360px', title: '老虎机 · 预算与连转' }) : casinoView === 'pachi' ? pachiHTML() : pushHTML(); } catch { html = `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
+    try { html = casinoView === 'slots' ? pcgEmbedHTML('casino', { sub: 'slots', fill: true, height: '360px', title: '老虎机 · 预算与连转' }) : casinoView === 'pachi' ? pcgEmbedHTML('casino', { sub: 'pachi', fill: true, height: '520px', title: '弹珠台' }) : pushHTML(); } catch { html = `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
     // The pusher's card would only repeat the segment's name: its tip ends the segment row, as on Battles
     return `<div class="cc-btviews">${seg}${casinoView === 'push' ? helpBtn('push') : ''}</div>${html}`;
   }
@@ -17368,10 +18729,15 @@ ${prizes}`;
   // sends (worked out on request), the expeditions out now, and the mining record.
   const ugGeodeSrc = (i) => `assets/ui/underground/geode-${UG_GEODES[i]}.png`;
   const ugGeodeName = (i) => tr(UGC().LOOT.GEODES?.[i] || '');
+  let ugLootDepth = (() => { const v = Number(store.get('ugLootDepth', 0)); return [0, 50, 100, 150, 200, 250, 300, 350, 400].includes(v) ? v : 0; })();
   const ugThemeName = (key) => { const x = ugTheme(key); return x ? tr(x.name) : ''; };
   // Each tunnel's icon and colour as the game's Underground screen shows them on its tunnel tags: a tag for headings,
   // the icon before the name in running text
-  const UG_THEME_LOOK = { flooded: ['🌊', '#3b8fe0'], volcanic: ['🌋', '#ff7a3a'], crystal: ['💎', '#7fd4ff'], dark: ['🌑', '#8a6ad8'], ancient: ['🏛️', '#c9a24a'], galleries: ['⛏️', '#c08a4a'] };
+  const UG_THEME_LOOK = {
+    flooded: ['🌊', '#3b8fe0'], volcanic: ['🌋', '#ff7a3a'], crystal: ['💎', '#7fd4ff'], dark: ['🌑', '#8a6ad8'],
+    ancient: ['🏛️', '#c9a24a'], galleries: ['⛏️', '#c08a4a'], lush: ['🌿', '#57b85a'], industrial: ['⚙️', '#8f9aa8'],
+    frozen: ['❄️', '#8fd8f0'], ossuary: ['🦴', '#b9b2a0'], hideout: ['🥷', '#b0684a'], meteor: ['☄️', '#e0664a'],
+  };
   const ugThemeTag = (key) => { const look = UG_THEME_LOOK[key], name = esc(ugThemeName(key)); return look ? `<span class="cc-ugth" style="--th:${look[1]}"><i>${look[0]}</i>${name}</span>` : name; };
   const ugThemeText = (key) => { const look = UG_THEME_LOOK[key], name = esc(ugThemeName(key)); return look ? `${look[0]} ${name}` : name; };
   // A run's tunnel odds ([key, chance] each, the likeliest first) on a line of their own: each tunnel's icon, fainter the
@@ -17476,7 +18842,10 @@ ${prizes}`;
     return team.length === uids.length && uids.every((u) => team.includes(u)) && ugFromOf(st, a.bay) === a.result?.start;
   };
   function ugTenHTML(st) {
-    const t = T(), plan = ugBest.plan, sc = plan.schedules?.scenarios?.[plan.scenario || 0];
+    const t = T(), plan = ugBest.plan, scs = plan.schedules?.scenarios || [];
+    const scIdx = Math.max(0, Math.min(Number(plan.scenario) || 0, Math.max(0, scs.length - 1)));
+    if (plan.scenario !== scIdx) plan.scenario = scIdx;
+    const sc = scs[scIdx];
     if (!sc) return `<div class="cc-empty">${ugBest.pool < 3 ? t.ugNoTeam : t.ugNoBay}</div>`;
     const bays = ugBays(st), candy = ugCandy(), why = (m) => ugOut(st, m, candy);
     // 当前趟的编号必须取实时存档里的下一个编号（出发后会变），不能沿用计划生成时缓存的 currentRunN
@@ -17528,6 +18897,8 @@ ${prizes}`;
       else if (!freeBay) blocked = t.ugTenCollect;
       else if (!canTeam) blocked = t.ugApplyStale;
       const applied = cur && !blocked && ugTenHolds(st, a);
+      const stepOpt = (plan.steps || []).find((x) => x.runN === a.runN && x.mons && x.mons.length === team.length && x.mons.every((m, j) => m?.uid === team[j]?.uid));
+      const startOpts = (a.startOptions || stepOpt?.startOptions || []).filter((o) => o && Number.isFinite(Number(o.start)));
       const sum = ugTenRewardSum(r);
       const hasLoot = sum.geodes.some(Boolean) || sum.shards || sum.money || sum.fossils.length || Object.keys(sum.items).length;
       const about = !seeded || !a.verified;
@@ -17583,10 +18954,15 @@ ${prizes}`;
         + mres
         + (!mst.res && !mst.err && !mst.busy ? `<div class="cc-ugn">${esc(t.ugManualNote)}</div>` : '')
         + `</div>`;
+      const startRow = startOpts.length > 1 ? `<div class="cc-ugstarts"><span class="cc-ugn">${esc(t.ugStartPick)}</span>${startOpts.map((o) => {
+        const s = Math.max(1, Number(o.start) || 1), d = Math.max(0, Number(o.depth) || 0), sel = s === Math.max(1, Number(r.start) || 1);
+        return `<button type="button" class="cc-radd cc-ugstart${sel ? ' cc-sel' : ''}" data-ug-ten-apply="${i}" data-ug-ten-start="${s}" title="${esc(t.ugStartPickTip(s, d))}"${blocked ? ' disabled' : ''}>${s}→${d}</button>`;
+      }).join('')}</div>` : '';
       return `<div class="cc-uga${cur && !spent ? ' cc-ugnow' : ''}"><div class="cc-ugw">
 <div class="cc-ughd"><b>${esc(t.ugTenTrip(a.tripNum || (runN - n0 + 1)))}</b><span class="cc-pill">${esc(t.ugBay(a.bay + 1))}</span>${ugThemeTag(showTh)}<span class="cc-pill${cur && !spent ? ' cc-gold' : ''}">${esc(state)}</span><b class="cc-ugd" title="${esc(about ? t.ugReachLaterTip : t.ugReachTip)}">${t.ugReach(Math.max(1, Number(r.start) || 1), Math.max(0, Number(r.depth) || 0), about)}</b></div>
 <div class="cc-ugsub">${esc(sub)}</div>
 ${ugTeamHTML(team, twins, why, true)}
+${startRow}
 <div class="cc-ugfoot">${hasLoot ? ugChips(sum) : ''}${apply}</div>
 ${blocked && cur ? `<div class="cc-ugn cc-ugy">${esc(blocked)}</div>` : ''}
 ${swapNote}
@@ -17925,7 +19301,256 @@ ${manual}
       + num('floor', t.ugScoreFloor, cfg.floor)
       + `</div><p class="cc-ugn">${esc(t.ugScoreHint)}</p></div></details>`;
   }
+  // ---- 排班：多方案 / 起始层候选 / 时间线 / 模式切换与排除主题 ----
+  function ugScenarioHTML(st) {
+    const t = T(), scs = ugBest?.plan?.schedules?.scenarios || [];
+    if (scs.length <= 1) return '';
+    const cur = Math.max(0, Math.min(Number(ugBest.plan.scenario) || 0, scs.length - 1));
+    return `<div class="cc-ugscens">${scs.map((s, i) => `<button type="button" class="cc-radd cc-ugscen${i === cur ? ' cc-sel' : ''}" data-ug-scenario="${i}" aria-pressed="${i === cur}">${esc(t.ugScenario(i + 1))} · ${esc(t.ugScenarioMeta(s.sent || 0, Math.round(s.worth || 0)))}</button>`).join('')}</div>`;
+  }
+  function ugTimelineHTML(st) {
+    const t = T(), sc = ugBest?.plan?.ten && ugBest.plan.schedules?.scenarios?.[ugBest.plan.scenario || 0];
+    if (!sc || !Array.isArray(sc.actions) || !sc.actions.length) return '';
+    const now = NS.Game.time();
+    const rows = sc.actions.map((a, i) => {
+      const when = a.at ? `+${ugHM(Math.max(0, a.at - now))}` : '';
+      const what = a.kind === 'send'
+        ? `${t.ugTlSend} #${a.runN ?? '?'} · ${t.ugBay((a.bay ?? 0) + 1)} · ${ugThemeText(a.th || '')}`
+        : `${t.ugTlCollect} · ${t.ugBay((a.bay ?? 0) + 1)} · ${ugThemeText(a.th || '')}`;
+      const right = a.kind === 'send' && a.result ? t.ugReach(Math.max(1, Number(a.result.start) || 1), Math.max(0, Number(a.result.depth) || 0), true) : '';
+      return `<div class="cc-kv"><span>${i + 1}. ${esc(what)}</span><b>${esc([right, when].filter(Boolean).join(' · '))}</b></div>`;
+    }).join('');
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugTimeline)}</span><span class="cc-meta">${esc(t.ugScenarioMeta(sc.sent || 0, Math.round(sc.worth || 0)))}</span></div>${rows}</div>`;
+  }
+  function ugFreePlanHTML(st) {
+    const t = T(), plan = ugBest.plan, bays = ugBays(st), live = ugLive(st), go = ugGoNow(st, bays, live), candy = ugCandy(), why = (m) => ugOut(st, m, candy);
+    const steps = (plan.steps || []).filter((x) => x.mons && x.mons.length === 3);
+    if (!steps.length) return `<div class="cc-empty">${st.left ? t.ugTeamsNone : t.ugNoneLeft}</div>`;
+    const twins = ugTwins(steps.flatMap((x) => x.mons || []));
+    return `<div class="cc-ugs">${steps.map((x) => {
+      const b = bays.find((y) => y.bay === x.bay), out = !!b?.slot && !b.prog?.done, first = go.includes(x);
+      const tag = first ? `<span class="cc-pill cc-gold">${t.ugNowTag}</span>` : out ? `<span class="cc-pill">${t.ugBackTag}</span>` : '';
+      const opts = (Array.isArray(x.startOptions) ? x.startOptions : []).filter((o) => o && Number.isFinite(Number(o.start)));
+      const startRow = opts.length > 1 ? `<div class="cc-ugstarts"><span class="cc-ugn">${esc(t.ugStartPick)}</span>${opts.map((o) => {
+        const s = Math.max(1, Number(o.start) || 1), d = Math.max(0, Number(o.depth) || 0), sel = s === x.start;
+        return `<button type="button" class="cc-radd cc-ugstart${sel ? ' cc-sel' : ''}" data-ug-apply="${x.bay}" data-ug-start="${s}" title="${esc(t.ugStartPickTip(s, d))}">${s}→${d}</button>`;
+      }).join('')}</div>` : '';
+      const [apply, note] = x.mons ? ugApplyHTML(st, x, out) : ['', ''];
+      return `<div class="cc-uga${first ? ' cc-ugnow' : ''}"><div class="cc-ugw"><div class="cc-ughd"><b>${esc(t.ugBay((x.bay ?? 0) + 1))}</b>${ugThemeTag(x.th)}${tag}<b class="cc-ugd" title="${esc(t.ugReachAboutTip)}">${t.ugReach(Math.max(1, Number(x.start) || 1), Math.max(0, Number(x.floors) || 0), true)}</b></div>${ugTeamHTML(x.mons, twins, why, true)}${startRow}<div class="cc-ugfoot">${apply}</div>${note}</div></div>`;
+    }).join('')}</div>`;
+  }
+  function ugRecommendHTML(st) {
+    const t = T(), snap = ugSnap;
+    if (!snap) return `<div class="cc-empty">${esc(t.ugLoadingSnap)}</div>`;
+    const rows = snap.teams || [];
+    if (!rows.length) return `<div class="cc-empty">${st.left ? t.ugNoTeam : t.ugNoneLeft}</div>`;
+    const bays = ugBays(st), freeBays = bays.filter((b) => !b.slot);
+    const twins = ugTwins(rows.flatMap((r) => (r.groups || []).flatMap((g) => g.team || [])));
+    return `<div class="cc-ugs">${rows.map((row) => {
+      const freshBay = (row.assigned || []).find((b) => freeBays.some((f) => f.bay === b));
+      const blocks = (row.groups || []).map((g) => {
+        const mons = g.team || [], uids = mons.map((m) => String(m.uid));
+        const bay = freshBay ?? freeBays[0]?.bay ?? null;
+        const apply = bay == null ? `<span class="cc-ugn">${esc(t.ugTenCollect)}</span>`
+          : `<button type="button" class="cc-radd" data-ug-rec-apply="${bay}" data-ug-rec-uids="${esc(uids.join(','))}" data-ug-rec-start="${Math.max(1, Number(g.start) || 1)}">${esc(t.ugRecApply)}</button>`;
+        return `<div class="cc-uga"><div class="cc-ugw"><div class="cc-ughd"><b>${esc(t.ugStart(Math.max(1, Number(g.start) || 1)))}</b><b class="cc-ugd">${t.ugDeep(Math.max(0, Number(g.depth) || 0))}</b></div>${ugTeamHTML(mons, twins, null, true)}${(g.geodes || []).some(Boolean) ? `<div class="cc-ugfoot">${ugGeodeIcons((g.geodes || []).map((n) => Math.round(n)))}</div>` : ''}<div class="cc-ugfoot">${apply}</div></div></div>`;
+      }).join('');
+      const typeNames = (row.types || []).map((tp) => t.typeNames?.[tp] || tp).join('/');
+      const assigned = (row.assigned || []).length ? t.ugBayList((row.assigned || []).map((b) => b + 1)) : '';
+      return `<div class="cc-sec cc-ugrecrow"><div class="cc-label"><span>${row.themeKey ? ugThemeTag(row.themeKey) : esc(row.theme || '')}${typeNames ? `<span class="cc-ugsub">${esc(typeNames)}</span>` : ''}</span><span class="cc-meta">${esc(assigned)}</span></div>${blocks || `<div class="cc-empty">${t.ugNoTeam}</div>`}</div>`;
+    }).join('')}</div>`;
+  }
+  function ugPlanPanelHTML(st) {
+    const t = T(), modes = [['ten', t.ugModeTen], ['free', t.ugModeFree], ['recommend', t.ugModeRecommend]];
+    const themes = UGC().THEMES || [];
+    const themeBtns = themes.map((x) => {
+      const look = UG_THEME_LOOK[x.key], off = ugExcludedThemeList.includes(x.key), color = look ? look[1] : 'var(--line2)';
+      return `<button type="button" class="cc-radd cc-ugtheme${off ? ' cc-off' : ''}" data-ug-exclude-theme="${esc(x.key)}" aria-pressed="${off}" title="${esc(ugThemeName(x.key))}" style="--th:${color}">${look ? `<i>${look[0]}</i>` : ''}${esc(ugThemeName(x.key))}</button>`;
+    }).join('');
+    const depths = [200, 250, 300, 350, 400].map((d) => `<option value="${d}"${d === ugScanDepthOpt ? ' selected' : ''}>${d}</option>`).join('');
+    const mode = ugPlanMode, busy = !!ugJob;
+    const hasResult = mode === 'recommend' ? !!(ugSnap?.teams?.length) : !!ugBest?.plan;
+    const btn = busy ? `<button type="button" class="cc-radd" data-ug="stop">${t.ugStop}</button>`
+      : `<button type="button" class="cc-radd" data-ug="plan" title="${esc(t.ugTeamsNone)}"${st.left || mode === 'recommend' ? '' : ' disabled'}>${hasResult ? t.ugRecalc : t.ugCalc}</button>`;
+    let bar = '';
+    if (busy) {
+      const p = (ugJob.shown = Math.max(ugJob.shown || 0, Math.min(99, Math.round((100 * ugJob.done) / Math.max(1, ugJob.total)))));
+      bar = `<div class="cc-empty">${ugJob.waits ? t.simWaits : !ugJob.workers ? t.ugCalcing(p) : ugJob.workers > 1 ? t.ugTenWorkers(p, ugJob.workers) : t.ugCalcing(p)}</div><div class="cc-bar"><i style="width:${p}%"></i></div>`;
+    }
+    let body = '';
+    if (mode === 'ten') {
+      if (ugBest?.plan?.ten) body = ugScenarioHTML(st) + ugTenHTML(st) + ugTimelineHTML(st);
+      else if (!st.left) body = `<div class="cc-empty">${t.ugNoneLeft}</div>`;
+      else if (busy && ugBest?.plan) body = `<div class="cc-empty">${t.ugTenKeep}</div>` + ugTenHTML(st);
+      else if (!busy) body = `<div class="cc-empty">${ugBest?.failed ? t.ugPlanFail : t.ugTeamsNone}</div>`;
+    } else if (mode === 'free') {
+      if (ugBest?.plan && !ugBest.plan.ten) body = ugFreePlanHTML(st);
+      else if (!st.left) body = `<div class="cc-empty">${t.ugNoneLeft}</div>`;
+      else if (busy && ugBest?.plan) body = `<div class="cc-empty">${t.ugTenKeep}</div>` + ugFreePlanHTML(st);
+      else if (!busy) body = `<div class="cc-empty">${ugBest?.failed ? t.ugPlanFail : t.ugTeamsNone}</div>`;
+    } else {
+      body = ugRecommendHTML(st);
+    }
+    const notices = [
+      ugBest?.day && ugBest.day !== st.day ? t.ugTeamsStale : '',
+      ugTenNote || '',
+      ...((ugBest?.plan?.autoSkippedDeep || []).map((sk) => t.ugTenSkip(sk.bay + 1, sk.theme, sk.reason || ''))),
+    ].filter(Boolean).map((s) => `<div class="cc-ugn cc-ugy cc-ugredo">${esc(s)}</div>`).join('');
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugPlan)}</span><span class="cc-meta">${esc((modes.find(([k]) => k === mode) || [])[1] || '')}</span></div>`
+      + `<div class="cc-ugmodes">${modes.map(([k, label]) => `<button type="button" class="cc-radd cc-ugmode${mode === k ? ' cc-sel' : ''}" data-ug-planmode="${k}" aria-pressed="${mode === k}">${esc(label)}</button>`).join('')}</div>`
+      + `<div class="cc-ugscope"><div class="cc-label"><span>${esc(t.ugExcludeThemes)}</span><span class="cc-meta">${esc(t.ugExcludeHint)}</span></div>`
+      + `<div class="cc-ugthemes">${themeBtns}</div>`
+      + `<div class="cc-ugscope-row"><label><input type="checkbox" data-ug-autoskip${ugAutoSkipOpt ? ' checked' : ''}><span>${esc(t.ugAutoSkip)}</span></label><label>${esc(t.ugScanDepth)}<select class="cc-ugmsel" data-ug-scan-depth>${depths}</select></label></div>`
+      + `<div class="cc-ugn">${esc(t.ugAutoSkipHint)}</div></div>`
+      + `<div class="cc-ugplanbar">${btn}<button type="button" class="cc-radd" data-ug-ten="verify" title="${esc(t.ugTenVerifyTip)}"${busy || !ugBest?.plan?.ten ? ' disabled' : ''}>${esc(t.ugTenVerify)}</button><button type="button" class="cc-radd" data-ug-clear title="${esc(t.ugClearTip)}"${busy ? ' disabled' : ''}>${esc(t.ugClear)}</button></div>`
+      + bar + notices + body + `</div>`;
+  }
+  // ---- 预测 / 搜队 ----
+  function ugSearchExactHTML(t) {
+    if (!ugSearchPick) return '';
+    const runN = Number(ugSearchPick.runN), start = Math.max(1, Number(ugSearchPick.start) || 1);
+    const snap = ugSnap || {}, themes = (UGC().THEMES || []).map((x) => x.key).filter((k) => !ugExcludedThemeList.includes(k));
+    const defaultDepth = Math.max(start, Math.min(400, Number(snap.xray?.scanDepth) || 400, Number(snap.deepest) || 100));
+    const depth = ugLootDepth || defaultDepth;
+    const bayTh = (snap.bays || []).find((b) => b.free && b.nextKey && themes.includes(b.nextKey))?.nextKey;
+    const th = bayTh || themes[0] || (UGC().THEMES?.[0]?.key || 'flooded');
+    let ex = null;
+    try { ex = ugAheadGeodes(runN, start, Math.max(start, depth), th); } catch {}
+    const depthSel = `<select class="cc-ugmsel" data-ug-loot-depth>${[0, 50, 100, 150, 200, 250, 300, 350, 400].map((d) => `<option value="${d}"${d === ugLootDepth ? ' selected' : ''}>${d === 0 ? esc(t.ugSearchDepthAuto(defaultDepth)) : esc(t.ugSearchDepth(d))}</option>`).join('')}</select>`;
+    const top = ex?.top || [];
+    const topHTML = top.length ? `<div class="cc-ugn">${esc(t.ugSearchTop)} ${esc(top.map((x) => `${x.t === 4 ? ugGeodeName(4) : ugGeodeName(3)} ${t.ugFloors(String(x.f), 1)}`).join(' · '))}</div>` : '';
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugSearchExact)}</span><span class="cc-meta">#${runN} · ${esc(t.ugStart(start))} · ${esc(ugThemeText(th))}</span></div>`
+      + `<div class="cc-ugsearchform"><label>${esc(t.ugSearchDepth)} ${depthSel}</label><span class="cc-ugn">${esc(t.ugSearchExactTip)}</span></div>`
+      + (ex?.sum && ugSumHas(ex.sum) ? `<div class="cc-ugfoot">${ugChips(ex.sum, 14)}</div>${topHTML}` : `<div class="cc-ugn">${esc(t.ugIncomeNone)}</div>`)
+      + `</div>`;
+  }
+  function ugSearchHTML(st) {
+    const t = T(), snap = ugSnap;
+    if (!snap) return `<div class="cc-sec cc-empty"><span>${esc(t.ugLoadingSnap)}</span><button type="button" class="cc-radd" data-ug-refresh-snap>${esc(t.ugRefresh)}</button></div>`;
+    const xray = snap.xray || {}, trips = (xray.trips || []).slice(0, ugSearchTrips);
+    const starts = Array.isArray(snap.starts) && snap.starts.length ? snap.starts : [1];
+    const maxVal = Math.max(0, ...trips.map((x) => Number(x.value) || 0));
+    if (!ugSearchPick || !trips.some((x) => (x.runN ?? ((xray.baseRunN || 0) + x.offset)) === ugSearchPick.runN)) {
+      const first = trips[0];
+      if (first) ugSearchPick = { runN: first.runN ?? ((xray.baseRunN || 0) + first.offset), start: first.bestStart || starts[0] };
+    }
+    const startSel = starts.includes(Number(ugSearchPick?.start)) ? Number(ugSearchPick.start) : starts[0];
+    const tripSelect = `<select class="cc-ugmsel" data-ug-search-trips>${[3, 5, 10].map((n) => `<option value="${n}"${n === ugSearchTrips ? ' selected' : ''}>${esc(t.ugSearchTripsN(n))}</option>`).join('')}</select>`;
+    const radarRows = trips.map((tr) => {
+      const runN = tr.runN ?? ((xray.baseRunN || 0) + tr.offset);
+      const low = !tr.value || (maxVal > 0 && tr.value < maxVal * 0.5);
+      const byStart = new Map((tr.byStart || []).map((o) => [o.start, o]));
+      const cells = starts.map((s) => {
+        const o = byStart.get(s), sel = ugSearchPick && ugSearchPick.runN === runN && startSel === s, best = (tr.bestStart ?? null) === s;
+        const val = o ? Number(o.value) || 0 : 0;
+        const tip = o ? `${t.ugSearchBest} ${s} · ${t.ugSearchSupreme(o.supreme || 0)} · ${t.ugSearchLegend(o.legend || 0)} · ${Math.round(val)}` : '';
+        return `<button type="button" class="cc-ugxcell${sel ? ' cc-sel' : ''}${best ? ' cc-best' : ''}" data-ug-xcell="${runN}:${s}" title="${esc(tip)}"><b>${Math.round(val)}</b>${o?.supreme ? `<small>${esc(t.ugSearchSupreme(o.supreme))}</small>` : ''}${o?.legend ? `<small>${esc(t.ugSearchLegend(o.legend))}</small>` : ''}</button>`;
+      }).join('');
+      const supFl = (tr.supremeFloors || []).join(lang === 'zh' ? '、' : ',');
+      const legFl = (tr.legendFloors || []).join(lang === 'zh' ? '、' : ',');
+      return `<div class="cc-uga cc-ugradar${low ? ' cc-low' : ''}"><div class="cc-ugw">`
+        + `<div class="cc-ughd"><b>#${runN}</b>${tr.isToday ? `<span class="cc-pill cc-gold">${esc(t.ugToday)}</span>` : ''}${low ? `<span class="cc-pill cc-uglow">${esc(t.ugSearchLow)}</span>` : ''}<b class="cc-ugd">${Math.round(tr.value || 0)}</b></div>`
+        + `<div class="cc-ugsub">${esc(t.ugSearchBest)} ${esc(String(tr.bestStart ?? '-'))} · ${esc(t.ugSearchSupreme(tr.supreme || 0))} · ${esc(t.ugSearchLegend(tr.legend || 0))}${supFl ? ` · ${esc(t.ugSearchSupFloor)} ${esc(supFl)}` : ''}${legFl ? ` · ${esc(t.ugSearchLegFloor)} ${esc(legFl)}` : ''}</div>`
+        + `<div class="cc-ugxgrid" style="--cols:${starts.length}">${cells}</div>`
+        + `</div></div>`;
+    }).join('');
+    const mons = snap.availableMons || [], exSet = new Set(ugExcludedUids), exCount = ugExcludedUids.length, shownMons = mons.slice(0, 150);
+    const monBtns = shownMons.map((m) => {
+      const off = exSet.has(String(m.uid));
+      return `<button type="button" class="cc-radd cc-ugmon${off ? ' cc-off' : ''}" data-ug-exclude-mon="${esc(String(m.uid))}" aria-pressed="${off}" title="${esc(`Lv.${m.level}${m.rank ? ' · ' + t.rankTip(m.rank) : ''}`)}"><span class="cc-pic">${spr(m.id, 24, 22, !!m.shiny)}</span><span><b>${esc(nameOf(m.id))}</b><small>Lv.${m.level}${m.rank ? ` · ${esc(RANKS[m.rank] || m.rank)}` : ''}</small></span></button>`;
+    }).join('');
+    const exPanel = `<details class="cc-sec cc-ugmonsbox"${exCount ? ' open' : ''}><summary class="cc-label"><span>${esc(t.ugExcludeMons)}</span><span class="cc-meta">${esc(t.ugExcludeMonsCount(exCount))}</span></summary><div class="cc-ugn">${esc(t.ugExcludeMonsHint)}</div>${monBtns ? `<div class="cc-ugmons">${monBtns}</div>` : `<div class="cc-empty">${esc(t.ugNoTeam)}</div>`}${mons.length > shownMons.length ? `<div class="cc-ugn">…</div>` : ''}</details>`;
+    const themes = (UGC().THEMES || []).map((x) => x.key).filter((k) => !ugExcludedThemeList.includes(k));
+    const freeBays = (snap.bays || []).filter((b) => b.free);
+    const defTheme = themes.includes(ugSearchTheme) ? ugSearchTheme : (freeBays.find((b) => b.nextKey && themes.includes(b.nextKey))?.nextKey || themes[0] || '');
+    const defStart = starts.includes(Number(ugSearchStart)) ? Number(ugSearchStart) : starts[0];
+    const defRunN = ugSearchRunN != null && Number.isSafeInteger(Number(ugSearchRunN)) ? Number(ugSearchRunN) : (Number(snap.currentRunN) || 0);
+    const themeOpts = themes.map((k) => `<option value="${esc(k)}"${k === defTheme ? ' selected' : ''}>${esc(ugThemeText(k))}</option>`).join('');
+    const startOpts = starts.map((s) => `<option value="${s}"${s === defStart ? ' selected' : ''}>${s}</option>`).join('');
+    let runHTML = '';
+    if (ugSearchRunBusy) runHTML = `<div class="cc-empty">${esc(t.ugSearchRunBusy)}</div>`;
+    else if (ugSearchRunErr) runHTML = `<div class="cc-ugn cc-ugy">${esc(ugSearchRunErr)}</div>`;
+    else if (ugSearchRunRes) {
+      const r = ugSearchRunRes, team = r.team || [], uids = team.map((m) => String(m.uid));
+      const bayBtns = freeBays.length
+        ? freeBays.map((b) => `<button type="button" class="cc-radd" data-ug-rec-apply="${b.bay}" data-ug-rec-uids="${esc(uids.join(','))}" data-ug-rec-start="${Math.max(1, Number(r.start) || 1)}">${esc(t.ugBay(b.bay + 1))} ${esc(t.ugRecApply)}</button>`).join('')
+        : `<span class="cc-ugn">${esc(t.ugSearchRunNoBay)}</span>`;
+      runHTML = `<div class="cc-uga"><div class="cc-ugw"><div class="cc-ughd"><b>${ugThemeTag(r.themeKey || '')}</b><span class="cc-pill cc-gold">${esc(t.ugSearchRunResult(r.runN, r.start, r.depth))}</span><b class="cc-ugd">${Math.round(r.value || 0)}</b></div>${ugTeamHTML(team, new Map(), null, true)}${r.sum ? `<div class="cc-ugfoot">${ugChips(r.sum, 12)}</div>` : ''}<div class="cc-ugfoot">${bayBtns}</div>${(r.alts || []).length ? `<div class="cc-ugn">${esc(r.alts.map((a) => t.ugSearchRunAlt((a.team || []).map((m) => nameOf(m.id)).join('/'), Math.round(a.value || 0))).join(' · '))}</div>` : ''}</div></div>`;
+    }
+    const runPanel = `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugSearchRunTitle)}</span></div>`
+      + `<div class="cc-ugsearchform"><label>${esc(t.ugSearchRunTheme)}<select class="cc-ugmsel" data-ug-search-theme>${themeOpts}</select></label>`
+      + `<label>${esc(t.ugSearchRunStart)}<select class="cc-ugmsel" data-ug-search-start>${startOpts}</select></label>`
+      + `<label>${esc(t.ugSearchRunN)}<input class="cc-num" type="number" min="0" step="1" data-ug-search-runn value="${defRunN}"></label>`
+      + `<button type="button" class="cc-radd" data-ug-search-run${ugSearchRunBusy ? ' disabled' : ''}>${esc(ugSearchRunBusy ? t.ugSearchRunBusy : t.ugSearchRunBtn)}</button></div>${runHTML}</div>`;
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugSearchRadar)}</span><span class="cc-meta">${esc(t.ugSearchScan(Number(xray.scanDepth) || ugScanDepthOpt))} ${tripSelect}<button type="button" class="cc-radd" data-ug-refresh-snap>${esc(t.ugRefresh)}</button></span></div><div class="cc-ugs">${radarRows || `<div class="cc-empty">${esc(t.unknown)}</div>`}</div></div>`
+      + ugSearchExactHTML(t) + exPanel + runPanel;
+  }
+  // ---- 收益与记录 ----
+  function ugSummaryHTML() {
+    const t = T(), U = NS.Game.S.under || {}, C = UGC() || {}, ms = C.MILESTONES || [], miles = U.miles || {};
+    const best = +(U.best || 0), top = +(U.top || 0), deepest = Math.max(best, top);
+    const msRows = ms.map((m) => {
+      const done = !!miles[m.floor] || deepest >= m.floor;
+      const rewards = [];
+      if (m.geode != null) rewards.push(t.ugMilestoneRewardGeode(m.geode, ugGeodeName(m.geode)));
+      if (m.frame) rewards.push(`${t.ugMilestoneRewardFrame}：${m.frame}`);
+      if (m.look) rewards.push(`${t.ugMilestoneRewardLook}：${m.look}`);
+      return `<div class="cc-kv"><span>${esc(t.ugMilestone(m.floor))}<small>${esc(rewards.join(' · '))}</small></span><b${done ? ' class="cc-okc"' : ''}>${done ? esc(t.ugMilestoneDone) : esc(t.ugMilestoneNext(deepest, m.floor))}</b></div>`;
+    }).join('');
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugStatusTitle)}</span></div>`
+      + `<div class="cc-kv"><span>${esc(t.ugBest(best))}</span><b>${esc(t.ugTop(top))}</b></div>`
+      + msRows + `</div>`;
+  }
+  function ugActiveHTML(st) {
+    const t = T(), snap = ugSnap;
+    if (!snap) return `<div class="cc-sec cc-empty"><span>${esc(t.ugLoadingSnap)}</span><button type="button" class="cc-radd" data-ug-refresh-snap>${esc(t.ugRefresh)}</button></div>`;
+    const active = snap.active || [], bays = ugBays(st), now = NS.Game.time();
+    const doneBays = bays.filter((b) => b.slot && b.prog?.done).sort((a, b) => (+a.slot.end || 0) - (+b.slot.end || 0));
+    const claimOrder = doneBays.length
+      ? `<div class="cc-kv"><span>${esc(t.ugActiveOrder)}</span><b>${doneBays.map((b) => esc(t.ugBay(b.bay + 1))).join(' → ')}</b></div>`
+      : `<div class="cc-ugn">${esc(t.ugActiveNoBack)}</div>`;
+    const claimBtn = `<button type="button" class="cc-radd" data-ug-claim-all${doneBays.length ? '' : ' disabled'}>${esc(t.ugActiveClaim)}${doneBays.length ? `（${doneBays.length}）` : ''}</button>`;
+    const rows = active.map((a) => {
+      const b = bays.find((x) => x.bay === a.bay);
+      const remaining = Math.max(0, (Number(a.depth) || 0) - (Number(a.current) || 0));
+      const valuable = (a.valuable || []).map((v) => `${ugGeodeName(v.tier)}@${v.floor}`).join(' · ');
+      const geodChips = ugGeodeIcons((a.loot?.geodes || [0, 0, 0, 0, 0]).map((n) => Number(n) || 0));
+      const state = a.back ? `<span class="cc-pill cc-gold">${esc(t.ugBack)}</span>` : `<span class="cc-pill">${esc(t.ugFloor(a.current, a.depth))}</span>`;
+      const end = !a.back && b?.slot ? t.ugIn(ugHM(b.slot.end - now)) : a.back ? t.ugBack : '';
+      return `<div class="cc-uga"><div class="cc-ugw"><div class="cc-ughd"><b>${esc(t.ugBay(a.bay + 1))} · ${esc(a.theme || '')}</b>${state}<b class="cc-ugd">${esc(end)}</b></div>`
+        + `<div class="cc-ugsub">${esc(t.ugActiveLeft(remaining))}${valuable ? ` · ${esc(t.ugActiveValuable)} ${esc(valuable)}` : ''}${a.loot?.shinyFossils ? ` · ${esc(t.ugActiveShinyFossils(a.loot.shinyFossils))}` : ''}</div>`
+        + `${ugTeamHTML(a.team || [], null, null, true)}`
+        + `${geodChips || a.loot?.money ? `<div class="cc-ugfoot"><span class="cc-ugn">${a.back ? esc(t.ugGot) : esc(t.ugStill)}</span>${geodChips}${a.loot?.money ? `<span class="cc-ugm">${big(a.loot.money)} ₽</span>` : ''}</div>` : ''}`
+        + `</div></div>`;
+    }).join('');
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugActiveTitle)}</span><span class="cc-meta"><button type="button" class="cc-radd" data-ug-refresh-snap>${esc(t.ugRefresh)}</button></span></div>${claimOrder}<div class="cc-ugfoot">${claimBtn}</div>${rows || `<div class="cc-empty">${esc(t.ugActiveNone)}</div>`}</div>`;
+  }
+  function ugThemeRecordsHTML() {
+    const t = T(), themes = UGC().THEMES || [];
+    let freeBay = null;
+    try { const st = ugState(); freeBay = st ? (ugBays(st).find((b) => !b.slot)?.bay ?? null) : null; } catch {}
+    const blocks = [];
+    for (const th of themes) {
+      let log = null;
+      try { log = NS.Underground.logOf(th.key); } catch {}
+      if (!log || !log.n || !Array.isArray(log.t) || !log.t.length) continue;
+      const rows = log.t.map((e, idx) => {
+        if (!Array.isArray(e) || !Array.isArray(e[3])) return '';
+        const floor = Math.max(0, Number(e[0]) || 0), from = Math.max(1, Number(e[1]) || 1), at = Number(e[2]) || 0;
+        const time = at > 0 ? new Date(at).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
+        const tiles = e[3].map((x) => { const id = +x?.[1] || 0; return id ? `<span class="cc-pic" title="${esc(nameOf(id))}">${spr(id, 30, 26, !!x?.[2])}${x?.[2] ? shinyBadge({ shiny: true }) : ''}</span>` : ''; }).join('');
+        return `<div class="cc-ugtm cc-uglog"><span class="cc-ugsp">${tiles}</span><b class="cc-ugd">${esc(t.ugDeep(floor))}</b><span class="cc-ugnm">${esc(t.ugThemeRecordFloor(floor, from))}</span><small class="cc-ugst">${esc(time)}</small><button type="button" class="cc-radd" data-ug-logapply="${esc(th.key)}|${idx}"${freeBay != null ? '' : ' disabled'}>${esc(t.ugThemeRecordApply)}</button></div>`;
+      }).join('');
+      blocks.push(`<div class="cc-ugs"><div class="cc-ughd">${ugThemeTag(th.key)}<span class="cc-pill">${esc(t.ugRuns(log.n))}</span></div>${rows}</div>`);
+    }
+    if (!blocks.length) return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugThemeRecords)}</span></div><div class="cc-empty">${esc(t.ugThemeRecordsNone)}</div></div>`;
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugThemeRecords)}</span></div>${blocks.join('')}</div>`;
+  }
   function mineHTML() {
+    // 地下通道已迁移为扩展 panel.html 的独立模块，旧工具箱子系统只负责把这个模块嵌进来
+    if (typeof pcgEmbedHTML === 'function') {
+      return pcgEmbedHTML('mine', { group: 'single', fill: true, height: '640px', title: '地下通道' });
+    }
     const t = T();
     if (!ugOpen()) {
       const b = UGC()?.OPEN_BADGE || '';
@@ -17935,14 +19560,7 @@ ${manual}
     }
     const st = ugState();
     if (!st) return `<div class="cc-sec cc-empty">${t.ugNoSave}</div>`;
-    ugEtaSync();
-    // v4.3：保留计算结果——刷新/重进地下时从计算核心已保存的方案恢复推荐队伍
-    if (!ugBest && !ugJob) { try { ugRestorePlan(); } catch {} }
-    let html = '';
-    for (const part of [ugTodayHTML, ugAutoHTML, ugScoreCfgHTML, ugTeamsHTML, ugIncomeHTML, ugFossilHTML, ugGeodeHTML, ugLogHTML]) {
-      try { html += part(st); } catch { html += `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
-    }
-    return html;
+    return `<div class="cc-sec cc-empty">地下通道面板未加载，请刷新页面。</div>`;
   }
 
   // Battles: each fight with the chance of the team the game sends now and of the best team found, worked out on demand
@@ -18353,20 +19971,22 @@ ${manual}
   // roaming legends after the legend zones) and, for legends and Elite legends, for the regions in the game's order,
   // then the fights of the tab picked. A tab holding the fight being worked out carries a dot, as the others wait.
   // Today's draw heads the Events tab, there with it alone before the game has drawn.
-  function battleHTML() {
+  function battleNativeHTML() {
     const t = T(), fights = btFights(), kindOf = (f) => (btHub(f) ? 'raid' : f.kind === 'mch' ? 'mega' : f.kind === 'roam' ? 'zone' : f.kind);
-    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
+    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'train' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
     const lone = mainLone(fights), was = lone ? `<div class="cc-bt"><div class="cc-btg">${btBackRow(lone.team, btBackHTML(''))}</div></div>` : '';
     const autoPanel = castAutoPanelHTML();
     if (!views.length) return `${autoPanel}${was && `<div class="cc-sec">${was}</div>`}<div class="cc-sec cc-empty">${t.btNone}</div>`;
     const view = views.includes(btView) ? btView : views[0], job = btJob ? fights.find((f) => f.key === btJob.key) : null;
-    if (view === 'sweep' || view === 'daily' || view === 'sim' || view === 'loop') {
-      const seg = `<div class="cc-seg cc-wide cc-turns cc-views" role="group">${views.map((v) => `<button type="button" data-bt-view="${v}"${v === view ? ' class="cc-sel"' : ''}>${t.btTabs[v]}</button>`).join('')}</div>`;
+    if (view === 'sweep' || view === 'daily' || view === 'sim' || view === 'train' || view === 'loop') {
+      const seg = `<div class="cc-seg cc-wide cc-turns cc-views" role="group">${views.map((v) => `<button type="button" data-bt-view="${v}"${v === view ? ' class="cc-sel"' : ''}>${t.btTabs[v] || v}</button>`).join('')}</div>`;
       const embed = view === 'sim'
         ? pcgEmbedHTML('elite', { sub: 'all', fill: true, height: '640px', title: '对战模拟' })
-        : view === 'loop'
-          ? pcgEmbedHTML('loop', { group: 'single', fill: true, height: '560px', title: '定点循环' })
-          : pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' });
+        : view === 'train'
+          ? pcgEmbedHTML('train', { group: 'single', fill: true, height: '680px', title: '自定义模拟 / 培养方案' })
+          : view === 'loop'
+            ? pcgEmbedHTML('loop', { group: 'single', fill: true, height: '560px', title: '定点循环' })
+            : pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' });
       return `${autoPanel}<div class="cc-btviews">${seg}${helpBtn('battle')}</div>${embed}`;
     }
     const seg = (cls, attr, items, sel) => `<div class="cc-seg cc-wide cc-turns${cls}" role="group">${items.map(([k, label, busy]) => `<button type="button" ${attr}="${esc(k)}"${k === sel ? ' class="cc-sel"' : ''}${busy ? ' data-busy' : ''}>${label}</button>`).join('')}</div>`;
@@ -18388,8 +20008,9 @@ ${manual}
     }
     // The kind of fight is the one gold choice, "?" beside it; the regions under it are quieter. Work out all shares the
     // card's first row: the regions', else the least share of wins', else the title's
-    const miningToggle = `<button type="button" class="cc-ptog cc-mining-toggle${btIgnoreMining ? ' cc-on' : ''}" data-bt-mining aria-pressed="${btIgnoreMining}"${btJob || btAll ? ' disabled' : ''} title="${esc(t.btIgnoreMiningTip)}">${esc(t.btIgnoreMining)}</button>`;
-    const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${miningToggle}${helpBtn('battle')}</div>` : '';
+    const ptog = (attr, on, label, tip) => `<button type="button" class="cc-ptog${on ? ' cc-on' : ''}" ${attr} aria-pressed="${on}"${btJob || btAll ? ' disabled' : ''} title="${esc(tip)}">${esc(label)}</button>`;
+    const simOpts = `<div class="cc-ptogs">${ptog('data-bt-mining', btIgnoreMining, t.btIgnoreMining, t.btIgnoreMiningTip)}${ptog('data-bt-opt="autoBan"', btAutoBan, t.btAutoBan, t.btAutoBanTip)}${ptog('data-bt-opt="borrowFriend"', btBorrowFriend, t.btBorrowFriend, t.btBorrowFriendTip)}</div>`;
+    const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${helpBtn('battle')}</div>` : '';
     const title = { all: t.btFilterAll, raid: t.btRaids, zone: t.btLegends, elite: t.btElite, mega: t.btMega, league: t.btLeague, gym: t.btGyms }[view];
     // Work out all: the fights of this tab that can be worked out, in the list's order; while it runs, the one at and Stop
     const keys = list.filter((f) => !btOff(f)).map((f) => f.key);
@@ -18406,7 +20027,12 @@ ${manual}
     const card = (f) => (!idle.includes(f) ? btRowHTML(f, fights) : f === idle[0] ? btRaidsIdleHTML(idle.length) : '');
     // Arceus keeps its place after the draw when it has no fight to work out
     const wbIdle = view === 'raid' && !list.some((f) => f.kind === 'wb' || f.kind === 'wbz') ? btWbIdleHTML() : '';
-    return `${autoPanel}${tabs}<div class="cc-sec">${head}${was}${view === 'raid' ? btDrawHTML(draw) : ''}${wbIdle}${list.map(card).join('')}</div>`;
+    return `${autoPanel}${tabs}${simOpts}<div class="cc-sec">${head}${was}${view === 'raid' ? btDrawHTML(draw) : ''}${wbIdle}${list.map(card).join('')}</div>`;
+  }
+  // 对战页已迁移到扩展 panel 的 battle 模块，工具箱只负责嵌入
+  function battleHTML() {
+    if (typeof pcgEmbedHTML === 'function') return pcgEmbedHTML('battle', { group: 'single', fill: true, height: '680px', title: '对战预测' });
+    return battleNativeHTML();
   }
 
   // ---- Training tried out, on a fight's card ----
@@ -18501,14 +20127,16 @@ ${manual}
     if (!F?.list) return '';
     if (!F.list.length) return `<div class="cc-btc">${F.sure ? t.trySure : t.tryNone}</div>`;
     const roman = (r) => RANKS[r] || r, chance = (r) => Math.round((100 * r.wins) / r.n), hour = (r) => (r.wins ? tryHourly(r) : 0), secs = (r) => Math.round(btRunSecs(r.steps));
-    // What it brings, then what that makes; a team that never won before has no time to save
-    const far = (r, b) => [`+${+(tryFarPct(r) - tryFarPct(b)).toFixed(1)}%`, t.tryFarTo(tryFarPct(r))], less = (r, b) => tryPer(r) < tryPer(b);
-    const gain = (r, b) => (!r.wins ? far(r, b)
-      : tryAgain(f) && !b.wins ? [`${t.tryWin} ${chance(r)}%`, tryCatches(f) ? ugHM(tryCatchMs(r)) : t.tryPerHour(hour(r))]
-      : tryCatches(f) && less(r, b) ? [`−${ugHM(tryCatchMs(b) - tryCatchMs(r))}`, ugHM(tryCatchMs(r))]
-      : tryAgain(f) && less(r, b) ? [`+${t.tryWins(+(hour(r) - hour(b)).toFixed(1))}`, t.tryPerHour(hour(r))]
-      : chance(r) > chance(b) ? [`+${chance(r) - chance(b)}%`, `${t.tryWin} ${chance(r)}%`]
-      : r.wins < r.n ? far(r, b) : [`−${t.trySecs(secs(b) - secs(r))}`, t.trySecs(secs(r))]);
+    // v4.1.5：统一显示「胜率提升」，不再显示节省时间/每小时场次等不易理解的指标
+    const gain = (r, b) => {
+      const before = chance(b), after = chance(r), d = after - before;
+      if (d !== 0) return [`${d > 0 ? '+' : ''}${d}%`, `${t.tryWin} ${before}% → ${after}%`];
+      if (before === 0) {
+        const f0 = +(tryFarPct(b) || 0).toFixed(1), f1 = +(tryFarPct(r) || 0).toFixed(1);
+        if (f1 !== f0) return ['+0%', `${t.tryWin} 0% → 0%（${t.tryFar} ${f0}% → ${f1}%）`];
+      }
+      return ['+0%', `${t.tryWin} ${before}% → ${after}%（${t.tryWrSame}）`];
+    };
     const row = (it, n) => {
       const s = it.slots[it.i], m = s && tryMon(s), r = it.r, up = it.ed?.taste?.up[0], on = tryHas(x, it), [more, makes] = gain(r, F.ref);
       const here = tryChange(it).some(([u]) => x.slots.some((z) => z.mon.uid === u));   // none left to change once swapped out
@@ -18521,6 +20149,67 @@ ${manual}
         + `<button type="button" class="cc-radd${on ? ' cc-in' : ''}" data-try="use" data-tv="${n}" aria-pressed="${on}"${here ? '' : ' disabled'}>${on ? ico('check') : ''}${on ? t.tryUsed : t.tryUse}</button></li>`;
     };
     return `<ol class="cc-tryfinds">${F.list.map(row).join('')}</ol>${F.sig === trySig(x.slots) ? '' : `<div class="cc-btc">${t.tryOld}</div>`}`;
+  }
+  // v4.1.5：全图鉴异色推荐——直接给出「胜率队」与「培养最少队（胜率≥65%）」，套用后保留卡片不消失
+  function tryBoxRecHTML(f, x) {
+    const t = T(), B = x.boxrec;
+    if (!B) return '';
+    const pct = (r) => Math.round((100 * r.wins) / Math.max(1, r.n));
+    const basePct = pct(B.ref), curSig = trySig(x.slots);
+    const chipsOf = (c) => {
+      const chips = [];
+      if (c?.need > 0) {
+        const types = [...new Set(c.keys.map((k) => k[0]))];
+        const icons = types.map((ty) => `<img src="${esc(itemSrc(`gem-${ty}`))}" width="16" height="16" alt="">`).join('');
+        const title = c.keys.map(([ty, ti]) => t.puGem(t.typeNames[ty] || ty, ti)).join(t.tryOr);
+        chips.push(`<span class="cc-tryc" title="${esc(title)}">${icons}${esc(t.tryGems(t.typeNames[types[0]] || types[0], c.need, c.have))}</span>`);
+      }
+      if (c?.lvGap > 0) {
+        const ex = c.expOk ? Math.round(c.exp).toLocaleString('zh-CN') : c.lvGap;
+        chips.push(`<span class="cc-tryc">${esc(c.expOk ? t.tryDexExp(ex) : t.tryDexExpLv(c.lvGap))}</span>`);
+      }
+      return chips;
+    };
+    const card = (tm, idx, title, hint, noneText) => {
+      const head = `<div class="cc-tryfindhead"><b>${esc(title)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
+      if (!tm) return `<div class="cc-teamrec">${head}<div class="cc-btc">${esc(noneText)}</div></div>`;
+      const es = tm.entries || tm.es || [], c = tm.cost || { keys: [], need: 0, have: 0, exp: 0, expOk: false, lvGap: 0 };
+      const p = pct(tm.r), gain = p - basePct;
+      const gainTxt = gain === 0 ? '+0%' : `${gain > 0 ? '+' : ''}${gain}%`;
+      const wrTxt = `${t.tryWin} ${basePct}% → ${p}%${gain === 0 ? `（${t.tryWrSame}）` : ''}`;
+      const applied = curSig === trySig(tm.slots), oldUids = B.base || [];
+      const lineup = tm.slots.map((s, j) => {
+        const m = es[j]?.pot || s.mon, changed = !oldUids.includes(m.uid);
+        return `<div class="cc-trym${changed ? ' cc-sel' : ''}" title="${esc([nameOf(m.id), trySays(m)].filter(Boolean).join(' · '))}">${tryPic(m)}<small>${esc(nameOf(m.id))}</small></div>`;
+      }).join('');
+      const train = (tm.train || []).length ? tm.train : [];
+      const names = train.length
+        ? train.map((e, i) => {
+          const fromLv = Math.max(1, +e.startLevel || 1), fromRank = Math.max(0, +e.startRank || 0);
+          const toLv = Math.max(fromLv, +e.targetLevel || tm.cap || 100), toRank = Math.max(fromRank, +e.targetRank || tm.rank || 0);
+          const range = t.tryDexRange(fromLv, RANKS[fromRank] || fromRank, toLv, RANKS[toRank] || toRank);
+          return `<div class="cc-trainline">${i ? '' : `${esc(t.tryBoxRecTrain)}：`}${esc(nameOf(e.pot.id || e.id))}（${esc(t.monShiny)}·${esc(e.own ? t.tryDexOwn : t.tryDexNew)}，${esc(range)}）</div>`;
+        }).join('')
+        : `<span>${esc(t.tryBoxRecNoCost)}</span>`;
+      const meta = train.length ? `<div class="cc-trainplan">${names}</div>` : names;
+      const chips = chipsOf(c);
+      const cost = chips.length ? `<span class="cc-trycost">${chips.join('')}</span>` : '';
+      return `<div class="cc-teamrec">${head}<div class="cc-teamrow">${lineup}</div>`
+        + `<div class="cc-teammeta">${meta}${cost}</div>`
+        + `<div class="cc-teamfoot"><span class="cc-btk"><b class="cc-okc">${esc(gainTxt)}</b><span class="cc-btt">${esc(wrTxt)}</span></span>`
+        + `<button type="button" class="cc-radd" data-try="usebox" data-tv="${idx}">${esc(applied ? t.tryBoxRecApplied : t.tryUse)}</button></div></div>`;
+    };
+    let h = `<div class="cc-boxrec"><div class="cc-tryfindhead"><b>${esc(t.tryBoxRecTitle)}</b><small>${esc(t.tryBoxRecTeam)} · ${esc(t.tryWin)} ${basePct}% · ${esc(t.tryBoxRecTaste)}</small></div>`;
+    if (B.sure) h += `<div class="cc-btc">${esc(t.tryBoxRecSure)}</div>`;
+    else if (!B.teams?.some(Boolean)) h += `<div class="cc-btc">${esc(t.tryBoxRecNone)}</div>`;
+    else {
+      h += card(B.teams?.[0], 0, t.tryBoxRecWin, '', t.tryBoxRecWinNone);
+      h += card(B.teams?.[1], 1, t.tryBoxRecMin, t.tryBoxRecMinHint, t.tryBoxRecMinNone);
+    }
+    // 换过队伍且当前队伍不是推荐的任何一队时，提示旧结果的胜率基准；套用推荐队伍后不再提示
+    const atRec = (B.teams || []).some((tm) => tm && curSig === trySig(tm.slots));
+    if (B.sig && B.sig !== curSig && !atRec) h += `<div class="cc-btc">${esc(t.tryOld)}</div>`;
+    return h + '</div>';
   }
   // The fold under a fight worked out, and the editor in it: the answer, the team to pick a place of, that place or the
   // Pokémon to put there, then Find what to train. The bar keeps its place while nothing is played, so what is below
@@ -18539,8 +20228,8 @@ ${manual}
     const add = x.slots.length < btSize(f) ? `<button type="button" class="cc-trym cc-new${x.sel === x.slots.length ? ' cc-sel' : ''}" data-try="slot" data-tv="${x.slots.length}" aria-label="${esc(t.tryAdd)}" title="${esc(t.tryAdd)}">${ico('plus')}</button>` : '';
     const state = x.update ? t.btUpdWait : x.failed ? t.btFail : on && x.job.waits ? t.simWaits : !on && (btJob || btAll) && tryNext(x) ? t.btQueued : F?.on && F.total ? t.tryFinding(F.done, F.total) : '';
     return `<div class="cc-try">${fold}${tryResultHTML(f, x)}<div class="cc-bar"${on ? '' : ' hidden'}><i style="width:${Math.round(100 * Math.min(1, p))}%"></i></div>`
-      + `<div class="cc-trybar" role="group" aria-label="${esc(t.tryTeam)}">${x.slots.map(tile).join('')}${add}</div>${x.pick || !x.slots[x.sel] ? tryPickHTML(f, x) : tryEditHTML(f, x)}`
-      + `<div class="cc-tryact">${F?.on ? act('stop', t.btStop) : act('find', t.tryFindBtn, !x.slots.length)}${sig === trySig(x.from) ? '' : act('reset', t.tryReset)}${x.slots.length ? act('clear', t.tryClear) : ''}${state ? `<span class="cc-btc">${state}</span>` : ''}</div>${tryFindsHTML(f, x)}</div>`;
+      + `<div class="cc-trybar" role="group" aria-label="${esc(t.tryTeam)}">${x.slots.map(tile).join('')}${add}</div>${x.pick || (x.slots.length && !x.slots[x.sel]) ? tryPickHTML(f, x) : x.slots.length ? tryEditHTML(f, x) : `<div class="cc-btc">${esc(t.tryEmptyHint)}</div>`}`
+      + `<div class="cc-tryact">${F?.on ? act('stop', t.btStop) : act('find', t.tryFindBtn, !x.slots.length) + act('findbox', t.tryFindBoxBtn)}${sig === trySig(x.from) ? '' : act('reset', t.tryReset)}${x.slots.length ? act('clear', t.tryClear) : ''}${state ? `<span class="cc-btc">${state}</span>` : ''}</div>${F?.mode === 'box' ? '' : tryFindsHTML(f, x)}${tryBoxRecHTML(f, x)}</div>`;
   }
   // Eggs: the incubator, the next egg, and the next shiny egg of each tier
   function eggHTML() {
@@ -18624,7 +20313,7 @@ ${manual}
     const context = foldContext();
     const add = (card, head, base) => {
       if (!card || !head || head.querySelector('.cc-fold-toggle')) return;
-      const key = keyOf(base), open = state[key] === true;
+      const key = card.dataset.foldName || keyOf(base), open = state[key] === true;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'cc-fold-toggle';
@@ -18640,8 +20329,10 @@ ${manual}
     };
     root.querySelectorAll('.cc-sec').forEach((card) => {
       if (card.classList.contains('cc-empty')) return;
+      // 原生的 <details>（评分权重、排除宝可梦等）用自己的 summary 展开，不能再套折叠卡片，否则内容会被隐藏
+      if (card.tagName === 'DETAILS') return;
       const head = card.firstElementChild;
-      if (!head || !head.classList.contains('cc-label') || head.querySelector('[data-drops-toggle], .cc-fold-toggle')) return;
+      if (!head || !head.classList.contains('cc-label') || head.querySelector('[data-drops-toggle], .cc-fold-toggle, .cc-foldbtn')) return;
       const title = norm(head.querySelector('span')?.textContent || head.textContent);
       add(card, head, `sec:${context}:${title}`);
     });
@@ -18818,7 +20509,7 @@ ${manual}
     if (!NS) html = `<div class="cc-sec cc-empty">${document.readyState === 'complete' ? t.noHook : t.loading}</div>`;
     else if (!ADV() || !NS.STORY?.CHAPTERS) html = `<div class="cc-sec cc-empty">${t.loading}</div>`;
     else {
-      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? (dexView === 'automega' ? pcgEmbedHTML('mega', { group: 'single', fill: true, height: '560px', title: 'Mega 石自动刷' }) : dexView === 'stones' ? stoneHTML() : dexView === 'shiny' ? shinyDexHTML() : dexHTML()) : tab === 'shiny' ? shinyTabHTML() : tab === 'slots' ? casinoHTML() : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : chapterHTML()))
+      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? pcgEmbedHTML('dex', { group: 'single', fill: true, height: '680px', title: '图鉴' }) : tab === 'shiny' ? pcgEmbedHTML('shiny', { group: 'single', fill: true, height: '680px', title: '异色' }) : tab === 'slots' ? pcgEmbedHTML('casino', { group: 'single', fill: true, height: '680px', title: '游戏城预测' }) : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : pcgEmbedHTML('chapter', { group: 'single', fill: true, height: '680px', title: '章节' })))
         ?? `<div class="cc-sec cc-empty">${t.tabFault}</div>`;
     }
     if (force || html !== lastHtml) { morph(body, html); lastHtml = html; hydrate(body); }
@@ -18835,12 +20526,14 @@ ${manual}
       noteSeen();
       zoneOver();
       part('pace', trackPace);
+      part('shiny chime', shinyChime);
+      part('shiny stats', shinyStatsTick);
       part('market', decorateMarket);
       part('training', tryRun);
       part('drops', trackDrops);
       part('expedition log', ugRecord);
       part('expedition import', ugFromSync);
-      part('auto mining', () => { void ugAutoTick().catch((e) => { try { fault('auto mining', e); } catch {} }); });
+      // 自动挖矿已迁到引擎侧（mine-engine），旧工具箱客户端不再运行 ugAutoTick，避免双自动冲突
       part('main team', mainOut);
       part('coin pusher', pushTick);
       if (!document.hidden && !restoring && store.get(LOOP_KEY, null)) restoreLoops();
@@ -18943,7 +20636,15 @@ ${manual}
     const style = `height:${opts.height || '520px'}`;
     return `<div class="pcg-embed pcg-embed-slot${(opts.group || opts.fill) ? ' pcg-embed-tab' : ''}" data-pcg-embed="${esc(src)}" data-pcg-title="${esc(opts.title || 'Pokémon 模块')}" style="${esc(style)}"></div>`;
   }
+  function pcgEmbedPostVis(live, visible, force = false) {
+    if (!live) return;
+    live.wanted = visible;
+    if (!force && live.vis === visible) return;
+    live.vis = visible;
+    try { live.iframe?.contentWindow?.postMessage({ type: 'pcg-embed-visibility', visible: visible === true }, '*'); } catch (_) {}
+  }
   function pcgEmbedHide(live) {
+    pcgEmbedPostVis(live, false);
     const w = live.wrap;
     w.style.visibility = 'hidden';
     w.style.opacity = '0';
@@ -18990,6 +20691,7 @@ ${manual}
         pcgEmbedLayer.append(wrap);
         live = { wrap, iframe };
         pcgEmbedPool.set(src, live);
+        iframe.addEventListener('load', () => { try { pcgEmbedPostVis(live, live.wanted === true, true); } catch (_) {} });
         pcgEmbedHide(live);
       }
       if (!open) { pcgEmbedHide(live); return; }
@@ -19012,6 +20714,7 @@ ${manual}
       w.style.opacity = '1';
       w.style.pointerEvents = 'auto';
       w.style.clipPath = bodyRect ? `inset(${top}px ${right}px ${bottom}px ${left}px)` : 'none';
+      pcgEmbedPostVis(live, true);
     });
     for (const [key, live] of pcgEmbedPool) if (!seen.has(key)) pcgEmbedHide(live);
   }
@@ -19066,7 +20769,8 @@ ${manual}
     return `<div class="cc-sec"><div class="cc-label"><span>拆超级石（Mega 还原）</span><span class="cc-meta">${items.length ? items.length + ' 只' : ''}</span></div>${tools}${body}</div>`;
   }
   function pcgCultivateHTML() {
-    return pcgSplitHTML(true) + pcgEmbedHTML('pokeblock', { group: 'cultivate', fill: true, height: '520px', title: '培育' });
+    // 拆超级石/存档已并入培育组的子功能，不再单独占顶部一块
+    return pcgEmbedHTML('pokeblock', { group: 'cultivate', fill: true, height: '680px', title: '培育' });
   }
   function pcgBattleExtra() { return ''; }
   (function pcgExtraBind(){
@@ -19174,6 +20878,318 @@ ${manual}
       e.preventDefault(); e.stopPropagation();
       splitAct(el.getAttribute('data-pcg-act'), el);
     }, true);
+  })();
+  // ---- 自定义模拟 / 培养方案：扩展到 MAIN world 的桥（复用工具箱对战引擎，面板 UI 迁移到 panel.html） ----
+  (function () {
+    const TRAIN_GROUPS = { zone: '传说区域', elite: '精英', mraid: '传说团体战', mch: '章节 Mega', league: '联盟', roam: '游荡传说', wbz: '阿尔宙斯', wb: '世界首领', raid: '每日团体战', bloc: '宝可方块首领', candy: '糖果工厂', tower: '对战塔', gym: '道馆' };
+    const pendingOpen = new Set();
+    let selectedKey = null;
+
+    function fightLabel(f) {
+      let name = '', sub = '';
+      try {
+        const tierRoman = (t) => BT_ROMAN[(t || 1) - 1] || String(t || 1);
+        const tierTxt = (t) => t === BT_CHROMA ? '✦' : t === BT_MCAP ? '捕获' : '精英 ' + tierRoman(t);
+        if (f.kind === 'zone') { name = nameOf(f.foe ?? f.id); sub = regionName(f.reg) + (f.state === 'open' ? ' · 可挑战' : f.state === 'closed' ? ' · 已捕获' : ' · 已封印'); }
+        else if (f.kind === 'elite') { name = nameOf(f.foe ?? f.id); sub = regionName(f.reg) + ' · ' + tierTxt(f.tier); }
+        else if (f.kind === 'mraid') { name = nameOf(f.foe ?? f.id); sub = '传说团体战 · ' + tierTxt(f.tier) + (f.ahead ? ' · 下周' : ''); }
+        else if (f.kind === 'mch') { name = nameOf(f.foe ?? f.id); sub = '章节 Mega · ' + chapterName(f.ch) + (f.shiny ? ' ✦' : ''); }
+        else if (f.kind === 'league') { name = regionName(f.reg) + ' 联盟'; sub = '联盟 · ' + tierRoman(f.tier); }
+        else if (f.kind === 'roam') { name = nameOf(f.foe ?? f.id); sub = '游荡传说 · ' + chapterName(f.ch); }
+        else if (f.kind === 'wbz') { name = nameOf(493); sub = '阿尔宙斯 · 捕获'; }
+        else if (f.kind === 'wb') { name = '世界首领'; sub = f.foe != null ? nameOf(f.foe) : ''; }
+        else if (f.kind === 'raid') { name = f.foe != null ? nameOf(f.foe) : '每日团体战'; sub = regionName(f.reg || ''); }
+        else if (f.kind === 'bloc') { name = '宝可方块首领'; sub = f.day?.taste ? String(f.day.taste) : ''; }
+        else if (f.kind === 'candy') { name = '糖果工厂'; sub = f.best ? '最高 ' + f.best + ' 层' : ''; }
+        else if (f.kind === 'tower') { name = '对战塔'; sub = f.floor ? '当前第 ' + f.floor + ' 层' : ''; }
+        else if (f.kind === 'gym') { name = (f.gym?.leader ? tr(f.gym.leader) : f.boss?.trainer ? tr(f.boss.trainer) : '') || chapterName(f.ch) || '道馆战'; sub = (f.gym ? '道馆' : '章节战') + ' · ' + chapterName(f.ch); }
+      } catch (_) {}
+      if (!name) name = f.key;
+      return { key: f.key, kind: f.kind, group: TRAIN_GROUPS[f.kind] || f.kind, label: name, sub: sub || '', ready: !!btRes[f.key] && !btRes[f.key]?.failed };
+    }
+    function findFight(key) {
+      try { return (btFights() || []).find((f) => f.key === key) || null; } catch (_) { return null; }
+    }
+    function listFights() {
+      let fights = [];
+      try { fights = btFights() || []; } catch (e) { return { ok: false, error: '读取对战列表失败：' + String(e?.message || e) }; }
+      const rows = [];
+      for (const f of fights) {
+        try { if (btOff(f)) continue; } catch (_) {}
+        const meta = fightLabel(f);
+        meta.ready = !!btRes[f.key] && !btRes[f.key]?.failed;
+        rows.push(meta);
+      }
+      return { ok: true, fights: rows, busyKey: btJob?.key || null, batch: !!btAll, options: btSimOptions ? btSimOptions() : null };
+    }
+    function stateOf(key) {
+      const f = findFight(key);
+      if (!f) return { ok: false, error: '这场对战当前不可用（可能已结束或未解锁）。' };
+      try { if (btOff(f)) return { ok: false, error: '这场对战当前不可用（可能已结束或未解锁）。' }; } catch (_) {}
+      let r = btRes[key];
+      if (selectedKey === key && (!r || r.update) && !btJob && !btAll) {
+        pendingOpen.add(key);
+        try { void btCompute(key); } catch (_) {}
+        r = btRes[key];
+      }
+      if (r && !r.failed && !r.update && pendingOpen.has(key)) {
+        pendingOpen.delete(key);
+        try { if (btTry?.key !== key) tryToggle(key); } catch (_) {}
+      }
+      const ready = !!r && !r.failed && !r.update;
+      let html = '';
+      if (ready) {
+        try { html = tryHTML(f); } catch (e) { return { ok: false, error: '渲染培养面板失败：' + String(e?.message || e) }; }
+      }
+      const x = btTry && btTry.key === key ? btTry : null;
+      const activeJob = btJob && (btJob.key === key || (x && x.job === btJob)) ? btJob : null;
+      const calcTotal = +activeJob?.total || 0, calcDone = +activeJob?.runs || 0;
+      return {
+        ok: true, key, ready,
+        computing: !!(btJob && (btJob.key === key || (x && x.job === btJob && !x.find?.on && !x.res.size))),
+        busyOther: !!((btJob && !(btJob.key === key || (x && x.job === btJob))) || (btAll && !ready)),
+        busyKey: btJob?.key || null,
+        failed: !!r?.failed,
+        stale: !!(ready && (r.stale || (typeof btChanged === 'function' && btChanged(r, [r.now, r.best])))),
+        waits: !!activeJob?.waits,
+        waitWhy: activeJob?.waitWhy || '',
+        heldMs: +activeJob?.held || 0,
+        calcProgress: activeJob && calcTotal ? { done: calcDone, total: calcTotal } : null,
+        progress: x?.find?.on && x.find.total ? { done: x.find.done || 0, total: x.find.total, mode: x.find.mode || 'find' } : null,
+        options: btSimOptions ? btSimOptions() : null,
+        html,
+      };
+    }
+    function selectFight(key) {
+      const f = findFight(key);
+      if (!f) return { ok: false, error: '这场对战当前不可用（可能已结束或未解锁）。' };
+      try { if (btOff(f)) return { ok: false, error: '这场对战当前不可用（可能已结束或未解锁）。' }; } catch (_) {}
+      selectedKey = key;
+      if (btTry && btTry.key !== key) { try { btTry.job.stop = true; } catch (_) {} btTry = null; }
+      const r = btRes[key];
+      if (!r || r.failed || r.update) {
+        pendingOpen.add(key);
+        if (!btJob && !btAll) { try { void btCompute(key); } catch (e) { return { ok: false, error: '启动计算失败：' + String(e?.message || e) }; } }
+      } else {
+        pendingOpen.delete(key);
+        try { if (btTry?.key !== key) tryToggle(key); else tryRun(); } catch (e) { return { ok: false, error: '打开培养面板失败：' + String(e?.message || e) }; }
+      }
+      return stateOf(key);
+    }
+    function recalc(key) {
+      const f = findFight(key);
+      if (!f) return { ok: false, error: '这场对战当前不可用（可能已结束或未解锁）。' };
+      if (btTry) { try { btTry.job.stop = true; } catch (_) {} btTry = null; }
+      delete btRes[key];
+      pendingOpen.add(key);
+      selectedKey = key;
+      if (!btJob && !btAll) { try { void btCompute(key); } catch (e) { return { ok: false, error: '启动计算失败：' + String(e?.message || e) }; } }
+      return stateOf(key);
+    }
+    function click(key, what, value) {
+      const f = findFight(key);
+      if (!f) return { ok: false, error: '这场对战当前不可用。' };
+      if (what === 'open') {
+        try { tryToggle(key); } catch (e) { return { ok: false, error: '打开培养面板失败：' + String(e?.message || e) }; }
+        return stateOf(key);
+      }
+      if (!btTry || btTry.key !== key) return stateOf(key);
+      try { tryDo(what, value); } catch (e) { return { ok: false, error: '操作失败：' + String(e?.message || e) }; }
+      return stateOf(key);
+    }
+    function ask(key, k, value) {
+      if (!btTry || btTry.key !== key) return stateOf(key);
+      try { tryAsk(k, value); } catch (e) { return { ok: false, error: '筛选失败：' + String(e?.message || e) }; }
+      return stateOf(key);
+    }
+    window.__pcgTrainBridge = {
+      handle(options) {
+        const op = options?.op;
+        try {
+          if (op === 'list') return listFights();
+          if (op === 'select') return selectFight(String(options?.key || ''));
+          if (op === 'recalc') return recalc(String(options?.key || ''));
+          if (op === 'state') return stateOf(String(options?.key || ''));
+          if (op === 'click') return click(String(options?.key || ''), String(options?.what || ''), options?.value);
+          if (op === 'ask') return ask(String(options?.key || ''), String(options?.k || ''), options?.value);
+          if (op === 'option') {
+            const res = typeof btSetOption === 'function' ? btSetOption(String(options?.key || ''), options?.value) : { ok: false, error: '模拟选项不可用' };
+            if (!res || res.ok === false) return { ok: false, error: res?.error || '设置模拟选项失败', options: btSimOptions ? btSimOptions() : null };
+            if (selectedKey) {
+              if (!btJob && !btAll) { pendingOpen.add(selectedKey); try { void btCompute(selectedKey); } catch (_) {} }
+              return Object.assign(stateOf(selectedKey), { ok: true, options: btSimOptions ? btSimOptions() : null });
+            }
+            return { ok: true, options: btSimOptions ? btSimOptions() : null };
+          }
+          return { ok: false, error: '未知的训练操作：' + op };
+        } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+      },
+    };
+  })();
+  // ---- 对战页：扩展到 MAIN world 的桥（复用工具箱对战引擎的 HTML 渲染与操作） ----
+  (function () {
+    const EMBED_VIEWS = ['sweep', 'daily', 'sim', 'train', 'loop'];
+    function progressOf() {
+      if (btJob) {
+        const total = +btJob.total || 0, done = +btJob.runs || 0;
+        return { done, total, waits: !!btJob.waits, waitWhy: btJob.waitWhy || '', pct: total ? Math.min(99, Math.round(100 * done / total)) : null };
+      }
+      if (btAll) {
+        const total = btAll.keys?.length || 0, done = Math.min(btAll.at || 0, total);
+        return { done, total, waits: false, pct: total ? Math.min(99, Math.round(100 * done / total)) : null };
+      }
+      return null;
+    }
+    function renderState() {
+      try {
+        if (EMBED_VIEWS.includes(btView)) btView = 'all';
+        const html = battleNativeHTML();
+        const opts = btSimOptions ? btSimOptions() : null;
+        const m = /data-pcg-embed="([^"]+)"/.exec(html || '');
+        if (m) {
+          try {
+            const u = new URL(m[1]);
+            const mod = u.searchParams.get('mod'), sub = u.searchParams.get('sub');
+            const view = mod === 'train' ? 'train' : mod === 'loop' ? 'loop' : sub === 'sweep' ? 'sweep' : sub === 'daily' ? 'daily' : mod === 'elite' ? 'sim' : null;
+            if (view) return { ok: true, embedView: view, busy: !!(btJob || btAll), options: opts, progress: progressOf() };
+          } catch (_) {}
+        }
+        return { ok: true, html, busy: !!(btJob || btAll), busyKey: btJob?.key || null, batch: !!btAll, options: opts, progress: progressOf() };
+      } catch (e) { return { ok: false, error: '渲染对战页失败：' + String(e?.message || e) }; }
+    }
+    function act(o) {
+      const kind = o.kind, val = o.value;
+      try {
+        if (kind === 'all') { void btComputeAll(String(val || '').split(' ').filter(Boolean)); return renderState(); }
+        if (kind === 'calc') { void btCompute(String(val || '')); return renderState(); }
+        if (kind === 'stop') { if (btJob) btJob.stop = true; return renderState(); }
+        if (kind === 'go') { Promise.resolve(btStartFight(String(val || ''))).catch(() => {}); return renderState(); }
+        if (kind === 'apply') {
+          btNotice = null;
+          const key = String(val || '');
+          const ok = btApply(key, o.which || 'best', o.bans === '1' || o.bans === 1);
+          if (ok && (o.go === '1' || o.go === 1)) Promise.resolve(btStartFight(key)).catch(() => {});
+          return renderState();
+        }
+        if (kind === 'tw-ban') { btTowerBan(String(val || '')); return renderState(); }
+        if (kind === 'unban') { banUndo(String(val || '').split(' ').filter(Boolean)); return renderState(); }
+        if (kind === 'view') {
+          const v = oneOf(String(val || ''), BT_VIEWS, 'raid');
+          if (EMBED_VIEWS.includes(v)) return { ok: true, embedView: v };
+          btView = v; store.set('btView', btView);
+          return renderState();
+        }
+        if (kind === 'reg') { btReg = String(val || 'all'); store.set('btReg', btReg); return renderState(); }
+        if (kind === 'mstep') { const [id, step] = String(val || '').split(':').map(Number); btMegaPick[id] = step; return renderState(); }
+        if (kind === 'etier') { const [id, tier] = String(val || '').split(':').map(Number); btElitePick[id] = tier; return renderState(); }
+        if (kind === 'mining') { btToggleIgnoreMining(); return renderState(); }
+        if (kind === 'opt') {
+          const key = String(o.key || ''), on = o.value === true || o.value === 1 || o.value === '1';
+          const r = typeof btSetOption === 'function' ? btSetOption(key, on) : { ok: false, error: '模拟选项不可用' };
+          if (!r || r.ok === false) return { ok: false, error: r?.error || '设置模拟选项失败', options: btSimOptions ? btSimOptions() : null };
+          return renderState();
+        }
+        if (kind === 'raid-min') { if (val !== '' && val != null) setRaidMin(val); return renderState(); }
+        if (kind === 'try-open') { tryToggle(String(val || '')); return renderState(); }
+        if (kind === 'try') { tryDo(String(o.what || ''), o.value); return renderState(); }
+        if (kind === 'try-ask') { tryAsk(String(o.k || ''), o.value); return renderState(); }
+        return { ok: false, error: '未知对战操作：' + kind };
+      } catch (e) { return { ok: false, error: '对战操作失败：' + String(e?.message || e) }; }
+    }
+    window.__pcgBattleBridge = {
+      handle(options) {
+        try {
+          if (options?.op === 'state') return renderState();
+          if (options?.op === 'act') return act(options);
+          return { ok: false, error: '未知操作' };
+        } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+      },
+    };
+  })();
+  // ---- 章节 / 图鉴 / 异色 / 推币机：扩展到 MAIN world 的通用 UI 桥 ----
+  // 页面 HTML 仍由工具箱原有渲染函数生成；面板把点击/输入通过「DOM 路径」回放到隐藏代理节点，
+  // 让工具箱原有的事件处理逻辑继续生效，从而在扩展面板内完整复用这些页面。
+  (function () {
+    const lastHtml = {};
+    function applyPage(page) {
+      if (page === 'push') { tab = 'slots'; casinoView = 'push'; }
+      else if (page === 'chapter') tab = 'chapter';
+      else if (page === 'dex') tab = 'dex';
+      else if (page === 'shiny') tab = 'shiny';
+    }
+    function buildPage(page) {
+      // 只读渲染：不在轮询时改全局 tab / casinoView，避免隐藏的旧页面轮询把工具箱当前页签抢回去
+      if (page === 'chapter') return { ok: true, html: chapterHTML() };
+      if (page === 'shiny') return { ok: true, html: shinyTabHTML() };
+      if (page === 'dex') {
+        if (dexView === 'automega') return { ok: true, embed: 'mega' };
+        return { ok: true, html: dexView === 'stones' ? stoneHTML() : dexView === 'shiny' ? shinyDexHTML() : dexHTML() };
+      }
+      if (page === 'push') return { ok: true, html: pushHTML() };
+      return { ok: false, error: '未知页面：' + page };
+    }
+    function stateOf(page) {
+      try {
+        const r = buildPage(page);
+        if (r.ok && r.html != null) lastHtml[page] = r.html;
+        return r;
+      } catch (e) { return { ok: false, error: '渲染失败：' + String(e?.message || e) }; }
+    }
+    function replay(page, type, path, value) {
+      try {
+        applyPage(page);
+        if (!lastHtml[page]) {
+          const r = stateOf(page);
+          if (!r.ok) return r;
+        }
+        const container = document.createElement('div');
+        container.style.cssText = 'position:fixed;left:-99999px;top:0;width:8px;height:8px;overflow:hidden;opacity:0;pointer-events:none';
+        container.innerHTML = lastHtml[page];
+        let el = container;
+        for (const i of Array.isArray(path) ? path : []) {
+          el = el && el.childNodes ? el.childNodes[i] : null;
+        }
+        if (!el || el === container || el.nodeType !== 1) return { ok: false, error: '界面元素已变化，请重试。' };
+        const host = (typeof body !== 'undefined' && body) ? body : document.body;
+        host.appendChild(container);
+        try {
+          if (type === 'click') {
+            if (el.disabled) return stateOf(page);
+            if (typeof el.click === 'function') el.click();
+            else el.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true, view: window }));
+          } else {
+            if (el.type === 'checkbox' || el.type === 'radio') el.checked = !!value;
+            else el.value = value == null ? '' : String(value);
+            el.dispatchEvent(new Event(type, { bubbles: true }));
+          }
+        } finally {
+          try { container.remove(); } catch (_) {}
+        }
+        return stateOf(page);
+      } catch (e) { return { ok: false, error: '操作失败：' + String(e?.message || e) }; }
+    }
+    function setView(page, view) {
+      if (page === 'dex' && ['mons', 'stones', 'shiny', 'automega'].includes(view)) {
+        applyPage(page);
+        dexView = view;
+        try { store.set('dexView', view); } catch (_) {}
+        return stateOf(page);
+      }
+      return { ok: false, error: '未知视图' };
+    }
+    window.__pcgUiBridge = {
+      handle(options) {
+        const op = options?.op, page = String(options?.page || '');
+        try {
+          if (op === 'state') return stateOf(page);
+          if (op === 'click') return replay(page, 'click', options.path);
+          if (op === 'input') return replay(page, 'input', options.path, options.value);
+          if (op === 'change') return replay(page, 'change', options.path, options.value);
+          if (op === 'setview') return setView(page, options.view);
+          return { ok: false, error: '未知操作：' + op };
+        } catch (e) { return { ok: false, error: String(e?.message || e) }; }
+      },
+    };
   })();
 })({
   BUILD: 'extension',

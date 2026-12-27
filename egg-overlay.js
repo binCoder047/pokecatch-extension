@@ -1,7 +1,7 @@
 (() => {
   'use strict';
-  // v4.3 共存：检测到独立蛛扩展（页面 data-pcg-spider=1）时让路给蛛的同名模块，避免双份脚本冲突卡死
-  if (document.documentElement?.dataset?.pcgSpider === '1') return;
+  // v4.3 共存：本扩展的孵蛋预测浮层自己绘制（按 ownOverlay 管理，不删别人的同名节点），
+  // 同时保证本扩展面板的「收回到悬浮窗」也有 SpiderEggDock 数据可用。
 
   const STORAGE_KEY = 'spiderEggPredictEnabled';
   const COLS_KEY = 'spiderEggPredictCols';
@@ -32,6 +32,7 @@
   let lastStamp = '';
   let lastData = null;
   let lastSave = null;
+  let ownOverlay = null;
   let pollTimer = null;
   let sideObserver = null;
   let observedRes = null;
@@ -522,8 +523,10 @@
 
   function removeOverlay() {
     disconnectSideObserver();
-    const old = document.getElementById(OVERLAY_ID);
-    if (old) old.remove();
+    if (ownOverlay) {
+      ownOverlay.remove();
+      ownOverlay = null;
+    }
     clearSideHighlights();
     lastStamp = '';
     lastData = null;
@@ -531,7 +534,7 @@
   }
 
   function sync() {
-    if (!enabled || docked) {
+    if (!enabled) {
       removeOverlay();
       return;
     }
@@ -552,12 +555,13 @@
     const colsSig = [colPrefs.c1 !== false, colPrefs.c2 !== false, colPrefs.c3 !== false, colPrefs.c4 !== false].map(Number).join('');
     const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, eggsSig, colsSig].join('|');
 
-    let overlay = document.getElementById(OVERLAY_ID);
+    let overlay = ownOverlay && ownOverlay.isConnected ? ownOverlay : null;
     if (!overlay || overlay.parentElement !== scene) {
       if (overlay) overlay.remove();
       overlay = document.createElement('div');
       overlay.id = OVERLAY_ID;
       scene.appendChild(overlay);
+      ownOverlay = overlay;
       lastStamp = '';
       lastData = null;
     }
@@ -628,4 +632,215 @@
     applyCols(data?.[COLS_KEY]);
     applyEnabled(data?.[STORAGE_KEY]);
   }, () => {});
+
+  // ---- 培育屋：按目标剩余时间自动选树果喂蛋 ----
+  const PEN_MIN = { 'berry-oran': 5, 'berry-pecha': 15, 'berry-sitrus': 30 };
+  const PEN_NAME = { 'berry-oran': '橙橙果', 'berry-pecha': '桃桃果', 'berry-sitrus': '文柚果' };
+  const PEN_UNIT = 5 * 60000;
+  const PEN_INPUT_KEY = 'pcgPenFeedTarget';
+  let penCtl = null, penFeeding = false, penCssDone = false;
+
+  function penRead() {
+    const save = readSave();
+    if (!save?.trainer) return null;
+    const pen = save.pension && typeof save.pension === 'object' ? save.pension : {};
+    const eggs = Array.isArray(pen.eggs) ? pen.eggs : [];
+    const openEggs = Math.max(1, Math.floor(Number(pen.open?.eggs) || 1));
+    const cap = Math.min(4, Math.max(openEggs, eggs.length, 1));
+    let goal = Math.max(0, Number(pen.eggGoal) || 0);
+    // 存档里暂时还没写入 eggGoal 时，按游戏默认 240 分钟兜底（有百变怪且还有别的寄放宝可梦）
+    if (!goal && Array.isArray(pen.mons) && pen.mons.length > 1 && pen.mons.some((x) => x?.mon?.id === 132)) goal = 240 * 60000;
+    const tick = Number(pen.tick) || Date.now();
+    const elapsed = Math.max(0, Date.now() - tick);
+    const progress = Math.min(goal, Math.max(0, Number(pen.egg) || 0) + elapsed);
+    return { save, pen, eggs: eggs.length, cap, full: eggs.length >= cap, goal, remaining: goal ? Math.max(0, goal - progress) : 0 };
+  }
+  function penFmt(ms) {
+    const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+    if (h) return `${h}时${String(m).padStart(2, '0')}分`;
+    return s ? `${m}分${String(s).padStart(2, '0')}秒` : `${m}分`;
+  }
+  function penStock() {
+    const out = {};
+    document.querySelectorAll('#pen-berries button[data-berry]').forEach((b) => {
+      const k = b.dataset.berry;
+      if (!(k in PEN_MIN)) return;
+      const n = Number((b.querySelector('.bag-qty')?.textContent || '').replace(/[^\d]/g, ''));
+      out[k] = Number.isFinite(n) ? n : 0;
+    });
+    return out;
+  }
+  function penBerryName(key) {
+    const b = document.querySelector(`#pen-berries button[data-berry="${key}"]`);
+    const lab = (b?.getAttribute('aria-label') || '').split(/[,，]/)[0].trim();
+    return lab || PEN_NAME[key] || key;
+  }
+  function penParseTarget(raw) {
+    const s = String(raw || '').trim();
+    if (!s) return { error: '先填目标剩余分钟或时间（如 30 / 12:30）' };
+    const m = s.match(/^(\d{1,2}):(\d{2})$/);
+    if (m) {
+      const hh = +m[1], mm = +m[2];
+      if (hh > 23 || mm > 59) return { error: '时间格式应为 HH:MM' };
+      const now = new Date();
+      const at = new Date(now.getFullYear(), now.getMonth(), now.getDate(), hh, mm, 0, 0).getTime();
+      let ms = at - now.getTime();
+      if (ms <= 0) ms += 24 * 3600000;
+      return { ms, clock: `${String(hh).padStart(2, '0')}:${String(mm).padStart(2, '0')}` };
+    }
+    const h = s.match(/^(\d+(?:\.\d+)?)\s*(?:h|小时)\s*(?:(\d+(?:\.\d+)?)\s*(?:m|分|分钟)?)?$/i);
+    if (h) return { ms: (Number(h[1]) * 60 + (Number(h[2]) || 0)) * 60000 };
+    const n = Number(s.replace(/[分分钟mM\s]/g, ''));
+    if (!Number.isFinite(n) || n < 0) return { error: '填剩余分钟（如 30）或时间 HH:MM' };
+    return { ms: n * 60000 };
+  }
+  function penPlan(cur, targetMs, stock) {
+    const maxT = Math.min(96, Math.ceil((cur.remaining || 0) / PEN_UNIT) + 8);
+    const ways = Array(maxT + 1);
+    ways[0] = [];
+    for (const [key, unit] of [['berry-sitrus', 6], ['berry-pecha', 3], ['berry-oran', 1]]) {
+      const lim = Math.min(stock[key] || 0, maxT);
+      for (let i = 0; i < lim; i++) {
+        let changed = false;
+        for (let t = maxT; t >= unit; t--) {
+          const prev = ways[t - unit];
+          if (prev && (!ways[t] || ways[t].length > prev.length + 1)) {
+            ways[t] = [...prev, key];
+            changed = true;
+          }
+        }
+        if (!changed) break;
+      }
+    }
+    let bestU = -1, bestDiff = Infinity, bestCount = Infinity;
+    if (targetMs === 0) {
+      const need = Math.max(1, Math.ceil(cur.remaining / PEN_UNIT));
+      for (let u = need; u <= Math.min(maxT, need + 5); u++) {
+        const w = ways[u];
+        if (!w) continue;
+        if (w.length < bestCount || (w.length === bestCount && u < bestU)) {
+          bestCount = w.length;
+          bestU = u;
+        }
+      }
+    } else {
+      const maxU = Math.min(maxT, Math.floor((cur.remaining - 1) / PEN_UNIT));
+      for (let u = 0; u <= maxU; u++) {
+        const w = ways[u];
+        if (!w) continue;
+        const remainAfter = cur.remaining - u * PEN_UNIT;
+        const diff = Math.abs(remainAfter - targetMs);
+        if (diff < bestDiff - 1e-6 || (Math.abs(diff - bestDiff) <= 1e-6 && (bestU < 0 || u < bestU))) {
+          bestDiff = diff;
+          bestU = u;
+        }
+      }
+    }
+    if (bestU <= 0) return { none: true };
+    return { keys: ways[bestU], remaining: Math.max(0, cur.remaining - bestU * PEN_UNIT) };
+  }
+  function penSay(text, err) {
+    if (!penCtl) return;
+    const m = penCtl.querySelector('.pcg-pen-msg');
+    if (!m) return;
+    m.textContent = text || '';
+    m.classList.toggle('is-err', !!err);
+  }
+  function penEnsureCtl() {
+    if (!penCssDone) {
+      penCssDone = true;
+      const st = document.createElement('style');
+      st.id = 'pcg-pen-time-css';
+      st.textContent = `
+#pcg-pen-time{position:absolute;right:10px;bottom:12px;z-index:211;display:flex;flex-wrap:wrap;align-items:center;gap:5px;max-width:calc(100% - 20px);padding:4px 6px;border:1px solid #7d6348;border-radius:10px;background:rgba(18,15,24,.88);color:#f5ead8;font:12px/1.2 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 2px 8px #0007;box-sizing:border-box}
+#pcg-pen-time *{box-sizing:border-box}
+#pcg-pen-time .pcg-pen-cur{white-space:nowrap;color:#f2c653;font-weight:700}
+#pcg-pen-time .pcg-pen-input{width:88px;height:24px;padding:0 6px;border:1px solid #7d6348;border-radius:7px;background:rgba(20,16,22,.8);color:#f5ead8;font:12px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;outline:none;color-scheme:dark}
+#pcg-pen-time .pcg-pen-input:focus{border-color:#f2c653}
+#pcg-pen-time .pcg-pen-go{height:24px;padding:0 8px;border:1px solid #f4d267;border-radius:7px;background:linear-gradient(180deg,#d8a72f,#b98a22);color:#21170c;font:700 12px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer;white-space:nowrap}
+#pcg-pen-time.is-busy{opacity:.65;pointer-events:none}
+#pcg-pen-time .pcg-pen-msg{flex:1 1 100%;font-size:11px;line-height:1.35;color:#cfc0a6}
+#pcg-pen-time .pcg-pen-msg:empty{display:none}
+#pcg-pen-time .pcg-pen-msg.is-err{color:#ff9a9a}
+@media(max-width:560px){#pcg-pen-time{right:6px;bottom:66px}}`;
+      (document.head || document.documentElement).appendChild(st);
+    }
+    const scene = document.getElementById('pen-scene');
+    if (!scene) return null;
+    if (penCtl && penCtl.isConnected) return penCtl;
+    const box = document.createElement('div');
+    box.id = 'pcg-pen-time';
+    box.innerHTML = '<span class="pcg-pen-cur">剩 —</span><input class="pcg-pen-input" type="text" inputmode="decimal" autocomplete="off" placeholder="剩余分/HH:MM" title="填目标剩余分钟（如 30，0=立刻生蛋）或目标时间 HH:MM"><button class="pcg-pen-go" type="button">自动喂果</button><span class="pcg-pen-msg"></span>';
+    scene.appendChild(box);
+    penCtl = box;
+    const input = box.querySelector('.pcg-pen-input');
+    try { input.value = localStorage.getItem(PEN_INPUT_KEY) || ''; } catch {}
+    input.addEventListener('input', () => { try { localStorage.setItem(PEN_INPUT_KEY, input.value); } catch {} });
+    input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void penAutoFeed(); } });
+    box.querySelector('.pcg-pen-go').addEventListener('click', () => void penAutoFeed());
+    return box;
+  }
+  async function penAutoFeed() {
+    if (penFeeding) return;
+    const ctl = penEnsureCtl();
+    if (!ctl) return;
+    const input = ctl.querySelector('.pcg-pen-input');
+    const parsed = penParseTarget(input.value);
+    if (parsed.error) { penSay(parsed.error, true); return; }
+    const cur = penRead();
+    if (!cur) { penSay('等待游戏存档载入', true); return; }
+    if (!cur.goal) { penSay('当前没有可生蛋的亲代或百变怪', true); return; }
+    if (cur.full) { penSay('孵化器已满，生蛋暂停中', true); return; }
+    if (cur.remaining <= 0) { penSay('下一颗蛋已就绪，无需喂果', true); return; }
+    if (parsed.ms >= cur.remaining) { penSay(`当前还剩 ${penFmt(cur.remaining)}，已不晚于目标`, true); return; }
+    const btnAny = [...document.querySelectorAll('#pen-berries button[data-berry]')].some((b) => !b.disabled);
+    if (!btnAny) { penSay('当前不能喂果（需要百变怪、蛋位未满且有树果）', true); return; }
+    const plan = penPlan(cur, parsed.ms, penStock());
+    if (plan.none) { penSay('现有树果无法达到目标时间', true); return; }
+    const counts = {};
+    plan.keys.forEach((k) => { counts[k] = (counts[k] || 0) + 1; });
+    const planText = Object.entries(counts).map(([k, n]) => `${penBerryName(k)}×${n}`).join(' + ');
+    penFeeding = true;
+    ctl.classList.add('is-busy');
+    penSay(`准备喂 ${planText}，之后剩 ${penFmt(plan.remaining)}`);
+    const before = cur.eggs;
+    let fed = 0;
+    try {
+      for (const key of plan.keys) {
+        const btn = document.querySelector(`#pen-berries button[data-berry="${key}"]`);
+        if (!btn || btn.disabled) break;
+        btn.click();
+        fed++;
+        await new Promise((r) => setTimeout(r, 90));
+        const now = penRead();
+        if (!now) break;
+        if (now.eggs > before) break;
+        if (parsed.ms > 0 && now.remaining <= parsed.ms + 1000) break;
+      }
+    } catch (e) {
+      penSay(String(e?.message || e), true);
+    } finally {
+      penFeeding = false;
+      ctl.classList.remove('is-busy');
+    }
+    const after = penRead();
+    if (after && after.eggs > before) penSay(`已生蛋！喂了 ${planText} · 剩 ${penFmt(after.remaining)}`);
+    else if (after) penSay(`已喂 ${planText}（${fed} 个）· 剩 ${penFmt(after.remaining)}${parsed.clock ? ` · 目标 ${parsed.clock}` : ''}`);
+    else penSay(`已喂 ${fed} 个`, true);
+  }
+  function penTickCtl() {
+    const screen = document.getElementById('screen-pension');
+    if (!screen || !screen.classList.contains('active')) return;
+    if (!document.getElementById('pen-berries')) return;
+    const ctl = penEnsureCtl();
+    if (!ctl) return;
+    const curEl = ctl.querySelector('.pcg-pen-cur');
+    const cur = penRead();
+    if (curEl) curEl.textContent = !cur || !cur.goal ? '剩 —' : cur.full ? '孵化器满' : `剩 ${penFmt(cur.remaining)}`;
+  }
+  if (!globalThis.__pcgPenFeedTimer) {
+    globalThis.__pcgPenFeedTimer = setInterval(penTickCtl, 1000);
+    setTimeout(penTickCtl, 300);
+  }
 })();

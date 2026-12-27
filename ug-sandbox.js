@@ -120,6 +120,7 @@
       const slot = { ns: null };
       let code = String(src || '');
       let hooked = 0;
+      // 旧版 bundle：模块命名空间对象带 __seal:function(){...} 与 get Game(){...}
       code = code.replace(/__seal\s*:\s*function\s*\(\s*\)\s*\{/, () => {
         hooked++;
         return '__seal:function(){__ugSlot.ns=this;return;';
@@ -138,6 +139,17 @@
             code = code.slice(0, pos) + ',' + gt[1] + '=(__ugSlot.ns=' + nsName + ',globalThis),' + code.slice(pos + gt[0].length);
             hooked++;
           }
+        }
+      }
+      // 新版 bundle（v0.6.35+）：模块经 Proxy 表写入，末尾调用 <proxy>.__seal?.() 冻结模块表；
+      // 在调用处把代理对象本身记为 ns，之后通过代理读取 Game/Underground/CONFIG 等模块。
+      if (!hooked) {
+        const sealRe = /([A-Za-z_$][\w$]*)\.__seal(?:\?\.)?\(\)/;
+        const sm = sealRe.exec(code);
+        if (sm && /new Proxy\(Object\.create\(null\)/.test(code)) {
+          const name = sm[1];
+          code = code.replace(sealRe, (all) => '(__ugSlot.ns=' + name + ',' + all + ')');
+          hooked++;
         }
       }
       if (!hooked) throw new Error('无法识别游戏脚本模块入口');

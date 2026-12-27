@@ -1201,7 +1201,8 @@
             for (; at.length < n;) {
               if (at.length + 1 < start) { at.push(0); for (const u of uids) { xp[u].push(0); hp[u].push(1); } continue; }
               const f = at.length, up = uids.filter((u) => (hp[u][f - 1] ?? 1) > 0).length;
-              wall += UC.FLOOR_EXTRA + UG.wallMs(up, start) / UC.STEP_MS; at.push(Math.round(steps + wall));
+              const fl = at.length + 1;
+              wall += UC.FLOOR_EXTRA + UG.wallMs(up, start, fl) / UC.STEP_MS; at.push(Math.round(steps + wall));
               for (const u of uids) xp[u].push(got[u]);
               for (const m of S.mons) hp[m.uid]?.push(Math.round(w.curHp(m) / w.maxHp(m) * 100) / 100);
             }

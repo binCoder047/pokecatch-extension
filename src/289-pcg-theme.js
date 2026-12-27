@@ -12,6 +12,7 @@
 #cc-panel input,#cc-panel select,#cc-panel .cc-search{background:rgba(20,16,22,.6);color:#f5ead8;border-color:#51483d}
 #cc-panel .cc-radd{background:linear-gradient(180deg,#d8a72f,#b98a22);color:#21170c;border:1px solid #f4d267;font-weight:700}
 #cc-panel .cc-radd:hover{filter:brightness(1.08)}
+#cc-panel .cc-tryh>.cc-radd,#cc-panel .cc-trybox .cc-radd{background:linear-gradient(180deg,#d8a72f,#b98a22);color:#21170c;border:1px solid #f4d267}
 /* v4.3：侧边浮动按钮改成 misaka v3.3 的 back1 竖牌样式（去掉文字），整张竖牌图片做背景 */
 #cc-btn{right:var(--pcg-btn-right,6px);top:var(--pcg-btn-top,calc(50% - 108px));bottom:auto;width:var(--pcg-btn-w,86px);height:var(--pcg-btn-h,216px);padding:0;border:0;border-radius:0;background:transparent var(--pcg-btn-image,linear-gradient(180deg,#1d2335,#131826)) center/100% 100% no-repeat;box-shadow:none;filter:drop-shadow(-4px 7px 8px #0008);transition:filter .15s,transform .15s}
 #cc-btn:hover{border-color:transparent;filter:drop-shadow(-5px 8px 10px #0009) brightness(1.06);transform:translateX(-2px)}
@@ -54,11 +55,13 @@ html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:
 #cc-panel .cc-ugmem em.cc-lent-tag{color:#9fd8ff}
 
 .pcg-embed-tab{border-radius:12px}
-#cc-panel .cc-body:has(>.pcg-embed-tab){overflow:hidden;padding-bottom:8px}
+#cc-panel .cc-body:has(>.pcg-embed-tab){overflow:hidden;padding:0!important;gap:8px!important}
 #cc-panel .cc-body>.pcg-embed-tab{flex:1 1 auto!important;height:auto!important;min-height:220px}
 .pcg-embed iframe{display:block;width:100%;height:100%;min-height:180px;border:0;background:transparent;color-scheme:normal}
 #cc-panel .pcg-embed-live{position:fixed;margin:0;z-index:6;pointer-events:auto;box-sizing:border-box}
 #cc-panel .cc-pcg-embed-layer{position:fixed;inset:0;z-index:6;pointer-events:none}
+/* 设置弹层/提示要浮在嵌入式面板 iframe 之上，否则下半部分会被挡住 */
+#cc-panel .cc-pop,#cc-panel .cc-tip{z-index:30!important}
 #cc-panel .pcg-embed-slot{background:rgba(13,17,24,.35)}
 .pcg-split-details>summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:#f4d267;outline:none;list-style:none}
 .pcg-split-details>summary::-webkit-details-marker{display:none}
@@ -87,4 +90,15 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 /* 宝石列表图标左上角显示属性（龙 / 电 / 火…） */
 .pcg-gem-type{position:absolute;left:1px;top:1px;z-index:2;display:block;padding:0 2px;border-radius:3px;background:rgba(10,12,18,.88);box-shadow:inset 0 0 0 1px var(--pcg-gem-color,rgba(255,255,255,.18));color:#fff;font:700 8px/1.35 system-ui,"Microsoft YaHei UI",sans-serif;white-space:nowrap;letter-spacing:0;pointer-events:none}
 @media(max-width:640px){#cc-panel .cc-tabs{flex-direction:row;width:auto;padding:0 6px 6px;border-right:0;border-bottom:1px solid #51402c;overflow:visible}#cc-panel .cc-tabs button{height:44px}}
+/* v4.6：满级宝可梦详情弹窗底部：升阶宝石可合成并选择数量 */
+.pcg-rk-craft{grid-column:1/-1;display:flex;align-items:center;justify-content:center;gap:6px;flex-wrap:wrap;margin-top:2px;padding:5px 8px;border-radius:8px;background:rgba(126,217,87,.12);box-shadow:inset 0 0 0 1px rgba(126,217,87,.42);color:#b9f59b;font:700 12px/1.45 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:12px!important;line-height:1.45!important;text-align:center;white-space:normal;word-break:break-word;letter-spacing:0}
+.pcg-rk-craft.is-lack{background:rgba(255,123,123,.1);box-shadow:inset 0 0 0 1px rgba(255,123,123,.38);color:#ffb3b3}
+.pcg-rk-craft .pcg-rk-txt{min-width:0}
+.pcg-rk-craft .pcg-rk-n{height:26px;padding:0 6px;border:1px solid #9bea7b;border-radius:7px;background:#1d2a18;color:#e9ffe0;font:700 12px/1 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:12px!important;outline:none;cursor:pointer}
+.pcg-rk-craft .pcg-rk-go{flex:none;height:26px;padding:0 10px;border:1px solid #9bea7b;border-radius:7px;background:linear-gradient(180deg,#6fce57,#49a53a);box-shadow:inset 0 1px 0 #ffffff40;color:#10240b;font:800 12px/1 system-ui,"Microsoft YaHei UI",sans-serif!important;font-size:12px!important;line-height:1!important;letter-spacing:0;cursor:pointer;pointer-events:auto;white-space:nowrap;text-shadow:none}
+.pcg-rk-craft .pcg-rk-go:hover{filter:brightness(1.08)}
+.pcg-rk-craft .pcg-rk-go:active{transform:translateY(1px)}
+.pcg-rk-craft .pcg-rk-go:disabled{opacity:.6;cursor:default;filter:none}
+.pcg-rk-craft .pcg-rk-more{flex:1 1 100%;font-size:11px;font-weight:500;color:#cfe9c2;line-height:1.35}
+.pcg-rk-craft.is-lack .pcg-rk-more{color:#ffd1d1}
 `;

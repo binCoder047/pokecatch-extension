@@ -113,7 +113,16 @@
   let shinyFast = store.get('shinyFast', false) === true;
   const savedFastCh = store.get('shinyFastCh', null);
   let shinyFastCh = Number.isInteger(savedFastCh) && savedFastCh >= 0 ? savedFastCh : null;
+  let fastOpenReg = typeof store.get('shinyFastOpen', '') === 'string' ? store.get('shinyFastOpen', '') : '';
   let shLogOpen = store.get('shLogOpen', false) === true;
+  let shListOpen = store.get('shListOpen', false) === true;
+  // 路闪策略：提前多少场开始安排、同一只异色最多重开几次、是否重开清理占野外计数的特殊节点及其上限
+  const clampLead = (v, d) => { const n = Math.floor(+v); return Number.isFinite(n) ? Math.max(5, Math.min(200, n)) : d; };
+  let shinyLead = clampLead(store.get('shinyLead', 40), 40);
+  let shinyTries = clampStep(store.get('shinyTries', 10), 10);
+  let shinyClean = store.get('shinyClean', true) !== false;
+  let shinyCleanMax = clampStep(store.get('shinyCleanMax', 10), 10);
+  let shinySound = store.get('shinySound', false) === true;
   // Picks from what a shiny battle can be, one a battle, for the next few shinies: steering goes for a pick alone with
   // that shiny. id 0 is a pick you cancelled, which the automatic pick leaves alone; auto marks one it made; draws keeps
   // the draw berries a pick counts on (drawsOf drops any that is not one once the game's berry table is there, so a start
@@ -127,7 +136,7 @@
     return { n: v.n, id: v.id, who: v.who, ...(v.auto === true && { auto: true }), ...(draws.length && { draws }), ...(v.hold === true && v.id > 0 && v.auto !== true && { hold: true }) };
   }
   let shinyChoices = [store.get('shinyChoice', null)].flat().map(choiceOf).filter((c, i, all) => c && all.findIndex((x) => x && x.n === c.n && x.who === c.who) === i);
-  let shinyAutoPick = store.get('shinyAutoPick', false) === true, shinyOptN = null, shinyOptPage = 0, shinyOptAll = store.get('shinyOptAll', false) === true;
+  let shinyAutoPick = store.get('shinyAutoPick', false) === true, shinyOptN = null, shinyOptPage = 0, shinyOptView = store.get('shinyOptView', 'heat') === 'all' ? 'all' : 'heat';
   // The switch that eats a shiny berry for a battle only a berry makes shiny, its pending click, tries and state
   let berryAuto = store.get('berryAuto', false) === true, berryQueued = null, berryRun = { n: -1, tries: 0 }, berryState = null;
   let catchQueued = null, catchRun = { n: -1, tries: 0 }, catchState = null;   // the capture berry steering eats
@@ -143,7 +152,6 @@
   const clampKeep = (v) => { const n = Math.floor(+v); return Number.isFinite(n) ? Math.max(0, Math.min(1e9, n)) : 0; };
   let pushAuto = store.get('pushAuto', false) === true, pushKeep = clampKeep(store.get('pushKeep', 0)), pushRound = store.get('pushQty', 10);
   let pushGoals = [...new Set([].concat(store.get('pushGoal', null) ?? []).filter((k) => typeof k === 'string' && k))];
-  let shinyView = 'wild';   // v4.3：路闪只保留野生视图（孵蛋预测在培育/优化里）
   // Up to v2.5.2 a roaming legendary had its own lock; normQueue turns a saved one into a queue entry
   let legacyRoamLock = store.get('roamLock', null);
   const T = () => TEXT[lang];

@@ -32,7 +32,15 @@
     const style = `height:${opts.height || '520px'}`;
     return `<div class="pcg-embed pcg-embed-slot${(opts.group || opts.fill) ? ' pcg-embed-tab' : ''}" data-pcg-embed="${esc(src)}" data-pcg-title="${esc(opts.title || 'Pokémon 模块')}" style="${esc(style)}"></div>`;
   }
+  function pcgEmbedPostVis(live, visible, force = false) {
+    if (!live) return;
+    live.wanted = visible;
+    if (!force && live.vis === visible) return;
+    live.vis = visible;
+    try { live.iframe?.contentWindow?.postMessage({ type: 'pcg-embed-visibility', visible: visible === true }, '*'); } catch (_) {}
+  }
   function pcgEmbedHide(live) {
+    pcgEmbedPostVis(live, false);
     const w = live.wrap;
     w.style.visibility = 'hidden';
     w.style.opacity = '0';
@@ -79,6 +87,7 @@
         pcgEmbedLayer.append(wrap);
         live = { wrap, iframe };
         pcgEmbedPool.set(src, live);
+        iframe.addEventListener('load', () => { try { pcgEmbedPostVis(live, live.wanted === true, true); } catch (_) {} });
         pcgEmbedHide(live);
       }
       if (!open) { pcgEmbedHide(live); return; }
@@ -101,6 +110,7 @@
       w.style.opacity = '1';
       w.style.pointerEvents = 'auto';
       w.style.clipPath = bodyRect ? `inset(${top}px ${right}px ${bottom}px ${left}px)` : 'none';
+      pcgEmbedPostVis(live, true);
     });
     for (const [key, live] of pcgEmbedPool) if (!seen.has(key)) pcgEmbedHide(live);
   }
@@ -155,7 +165,8 @@
     return `<div class="cc-sec"><div class="cc-label"><span>拆超级石（Mega 还原）</span><span class="cc-meta">${items.length ? items.length + ' 只' : ''}</span></div>${tools}${body}</div>`;
   }
   function pcgCultivateHTML() {
-    return pcgSplitHTML(true) + pcgEmbedHTML('pokeblock', { group: 'cultivate', fill: true, height: '520px', title: '培育' });
+    // 拆超级石/存档已并入培育组的子功能，不再单独占顶部一块
+    return pcgEmbedHTML('pokeblock', { group: 'cultivate', fill: true, height: '680px', title: '培育' });
   }
   function pcgBattleExtra() { return ''; }
   (function pcgExtraBind(){

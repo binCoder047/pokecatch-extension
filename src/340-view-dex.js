@@ -158,7 +158,10 @@
     const more = rows.reduce((n, r) => n + (r.way === 'evolve' ? 0 : r.times), 0);   // shinies still to get, past evolving
     // Targets do nothing until steering is on
     const idle = !shinyAuto && rows.some((r) => r.way === 'wild' && shinyPicks.has(r.id));
-    h += `<div class="cc-sec cc-sdlist"><div class="cc-label"><span>${esc(t.sdLeft(reg))}<b class="cc-count">${num(fills(rows))}</b></span><span class="cc-meta">${more ? t.sdToGet(num(more)) : ''}</span></div>${idle ? `<div class="cc-empty"><span>${t.shChoiceOff}</span><button class="cc-link" type="button" data-goto="shiny">${t.sdSteer}</button></div>` : ''}<ol class="cc-q">${list}</ol>${pagerHTML(sdexPage, pages, 'data-sdex-page')}</div>`;
+    const wildIds = [...new Set(rows.filter((r) => r.way === 'wild').map((r) => r.id))];
+    const toAdd = wildIds.filter((id) => !shinyPicks.has(id));
+    const batch = wildIds.length ? `<button class="cc-link cc-sdaddall" type="button" data-sdex-target-all="${esc(key)}"${toAdd.length ? '' : ' disabled'}>${esc(toAdd.length ? t.sdTargetAll(toAdd.length) : t.sdTargetAllDone)}</button>` : '';
+    h += `<div class="cc-sec cc-sdlist"><div class="cc-label"><span>${esc(t.sdLeft(reg))}<b class="cc-count">${num(fills(rows))}</b></span><span class="cc-meta">${more ? t.sdToGet(num(more)) : ''}</span>${batch}</div>${idle ? `<div class="cc-empty"><span>${t.shChoiceOff}</span><button class="cc-link" type="button" data-goto="shiny">${t.sdSteer}</button></div>` : ''}<ol class="cc-q">${list}</ol>${pagerHTML(sdexPage, pages, 'data-sdex-page')}</div>`;
     return h;
   }
   // Every Mega Stone the game has (MEGA_GEMS) of the scope's regions (its Pokémon's, by Pokédex number), in its Pokémon's

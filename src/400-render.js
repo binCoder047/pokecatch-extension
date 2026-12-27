@@ -33,7 +33,7 @@
     const context = foldContext();
     const add = (card, head, base) => {
       if (!card || !head || head.querySelector('.cc-fold-toggle')) return;
-      const key = keyOf(base), open = state[key] === true;
+      const key = card.dataset.foldName || keyOf(base), open = state[key] === true;
       const btn = document.createElement('button');
       btn.type = 'button';
       btn.className = 'cc-fold-toggle';
@@ -49,8 +49,10 @@
     };
     root.querySelectorAll('.cc-sec').forEach((card) => {
       if (card.classList.contains('cc-empty')) return;
+      // 原生的 <details>（评分权重、排除宝可梦等）用自己的 summary 展开，不能再套折叠卡片，否则内容会被隐藏
+      if (card.tagName === 'DETAILS') return;
       const head = card.firstElementChild;
-      if (!head || !head.classList.contains('cc-label') || head.querySelector('[data-drops-toggle], .cc-fold-toggle')) return;
+      if (!head || !head.classList.contains('cc-label') || head.querySelector('[data-drops-toggle], .cc-fold-toggle, .cc-foldbtn')) return;
       const title = norm(head.querySelector('span')?.textContent || head.textContent);
       add(card, head, `sec:${context}:${title}`);
     });
@@ -227,7 +229,7 @@
     if (!NS) html = `<div class="cc-sec cc-empty">${document.readyState === 'complete' ? t.noHook : t.loading}</div>`;
     else if (!ADV() || !NS.STORY?.CHAPTERS) html = `<div class="cc-sec cc-empty">${t.loading}</div>`;
     else {
-      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? (dexView === 'automega' ? pcgEmbedHTML('mega', { group: 'single', fill: true, height: '560px', title: 'Mega 石自动刷' }) : dexView === 'stones' ? stoneHTML() : dexView === 'shiny' ? shinyDexHTML() : dexHTML()) : tab === 'shiny' ? shinyTabHTML() : tab === 'slots' ? casinoHTML() : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : chapterHTML()))
+      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? pcgEmbedHTML('dex', { group: 'single', fill: true, height: '680px', title: '图鉴' }) : tab === 'shiny' ? pcgEmbedHTML('shiny', { group: 'single', fill: true, height: '680px', title: '异色' }) : tab === 'slots' ? pcgEmbedHTML('casino', { group: 'single', fill: true, height: '680px', title: '游戏城预测' }) : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : pcgEmbedHTML('chapter', { group: 'single', fill: true, height: '680px', title: '章节' })))
         ?? `<div class="cc-sec cc-empty">${t.tabFault}</div>`;
     }
     if (force || html !== lastHtml) { morph(body, html); lastHtml = html; hydrate(body); }
@@ -244,12 +246,14 @@
       noteSeen();
       zoneOver();
       part('pace', trackPace);
+      part('shiny chime', shinyChime);
+      part('shiny stats', shinyStatsTick);
       part('market', decorateMarket);
       part('training', tryRun);
       part('drops', trackDrops);
       part('expedition log', ugRecord);
       part('expedition import', ugFromSync);
-      part('auto mining', () => { void ugAutoTick().catch((e) => { try { fault('auto mining', e); } catch {} }); });
+      // 自动挖矿已迁到引擎侧（mine-engine），旧工具箱客户端不再运行 ugAutoTick，避免双自动冲突
       part('main team', mainOut);
       part('coin pusher', pushTick);
       if (!document.hidden && !restoring && store.get(LOOP_KEY, null)) restoreLoops();

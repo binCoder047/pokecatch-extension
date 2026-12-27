@@ -47,6 +47,7 @@
         const again = berryDue(), cell = again && berryCell(again.f.top[0]);
         if (!cell || again.n !== d.n || !again.now) return;
         berryRun = { n: d.n, tries: berryRun.n === d.n ? berryRun.tries + 1 : 1 };
+        shinyStat('shinyBerries');
         cell.click();
       } catch (err) { fault('shiny berry', err); }
     }, randInt(1500, 4000));
@@ -100,6 +101,7 @@
         const cell = again && again.now && !again.after && again.n === due.n && onLandSide(a.o) && berryCell(again.key);
         if (!cell) return;
         catchRun = { n: due.n, tries: catchRun.n === due.n ? catchRun.tries + 1 : 1 };
+        shinyStat('captureBerries');
         cell.click();
       } catch (err) { fault('capture berry', err); }
     }, randInt(1500, 4000));
@@ -137,6 +139,7 @@
         const cell = again && again.now && same(again) && onLandSide(a.o) && berryCell(again.key);
         if (!cell) return;
         drawRun = { n: due.n, key: due.key, tries: same(drawRun) ? drawRun.tries + 1 : 1 };
+        shinyStat('drawBerries');
         cell.click();
       } catch (err) { fault('draw berry', err); }
     }, randInt(1500, 4000));
@@ -295,4 +298,37 @@
     if (on) renewKeys.add(key); else renewKeys.delete(key);
     clearTimeout(renewQueued); renewQueued = null; renewRun = { sig: '', tries: 0 };
     store.set('renew', [...renewKeys]); berriesSet(on); tick(true);
+  }
+  // ---------- 果子库存计划 ----------
+  // 按即将到来的野生异色与当前目标，估算闪果/捕获果/诱导果需要多少、包里够不够
+  function shinyBerryPlan() {
+    if (!shinyPass) return withShiny(shinyBerryPlan);
+    const f = shinyForecast(), pace = pacePerHour(), list = shinyList(f).slice(0, SHINY_LIST);
+    const top = topShinyBerry();
+    let held = 0;
+    try { held = top ? +NS.Game.itemCount(top[0]) || 0 : 0; } catch {}
+    const dur = (+NS.CONFIG?.BUFF_MIN || 60) / 60;   // hours a shiny berry works
+    let cover = f.active ? f.w + (pace ? (f.left / HOUR) * pace : 0) : 0, need = 0;
+    for (const h of list) {
+      if (h.plain) continue;
+      if (berryWhen(h, f, pace).covered) continue;
+      if (pace && h.n <= cover) continue;
+      need++;
+      if (pace) cover = Math.max(cover, h.n + dur * pace);
+    }
+    const plan = (shinyPicks.size || shinyChoices.length) ? landPlan() : null;
+    const n = plan?.n ?? landNext()?.n ?? null;
+    const caps = new Map();
+    const take = (o) => { for (const e of o?.hits || []) if (!e.ok && e.berry) caps.set(e.berry, true); };
+    if (plan) { take(plan.stay); take(plan.move); take(plan.later); }
+    const heldOf = (k) => { try { return Math.max(0, +NS.Game.itemCount(k) || 0); } catch { return 0; } };
+    const capList = [...caps.keys()].map((k) => ({ key: k, name: itemName(k), held: heldOf(k) }));
+    const drawList = n != null ? drawsOf(choiceAt(n)?.draws).map((k) => ({ key: k, name: itemName(k), held: heldOf(k) })) : [];
+    return {
+      top: top ? { key: top[0], name: itemName(top[0]), held, mult: +top[1].mult || 1 } : null,
+      need,
+      active: f.active ? { key: f.active, name: itemName(f.active), left: f.left } : null,
+      caps: capList,
+      draws: drawList,
+    };
   }

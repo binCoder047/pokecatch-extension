@@ -58,14 +58,28 @@
   // catch-up is over (catchUpOwed) and while the game holds the adventure (advParked). Only the title screen's own line
   // is, which plays none of the game's steps (castPlay).
   const simHeld = () => document.hidden || document.body.classList.contains('titled') || catchUpOwed() || advParked();
+  // Why a simulation is on hold, so the panel can tell the player what to do instead of looking stuck
+  function simWaitWhy() {
+    if (document.hidden) return 'hidden';
+    if (document.body.classList.contains('titled')) return 'title';
+    if (catchUpOwed()) return 'catchup';
+    if (advParked()) return 'parked';
+    return '';
+  }
   // Waits that out for a search (its job): the job says so meanwhile (waits) and keeps how long, in ms (held), which its
   // time limits and its progress leave out. Over at once when the search is stopped.
   async function simWait(job) {
-    if (!simHeld()) return;
+    let why = simWaitWhy();
+    if (!why) return;
     const at = Date.now();
     job.waits = true;
-    while (simHeld() && !job.stop) await new Promise((resolve) => setTimeout(resolve, 500));
+    job.waitWhy = why;
+    while ((why = simWaitWhy()) && !job.stop) {
+      job.waitWhy = why;
+      await new Promise((resolve) => setTimeout(resolve, 500));
+    }
     job.waits = false;
+    job.waitWhy = '';
     job.held = (job.held || 0) + Date.now() - at;
   }
   function canAutomate() {
@@ -120,6 +134,8 @@
   }
   function schedule(kind, ch, stillValid) {
     if (queued || !canAutomate()) return;
+    // 异色定位/快速刷运行中，用户正在看其他游戏页面时先不切章或重开，回到冒险地图后再继续
+    if (shinyAuto && !onAdventure()) return;
     const source = ADV(), nodes = source.nodes, chapter = source.chapter, mode = moveMode();
     queued = setTimeout(() => {
       queued = null;
@@ -128,6 +144,7 @@
         checkCatch();
         const adv = ADV();
         if (!canAutomate() || moveMode() !== mode || adv.nodes !== nodes || adv.chapter !== chapter || !stillValid()) return;
+        if (shinyAuto && !onAdventure()) return;
         if (!moveTo(kind, ch)) return;
         noteHome(chapter, mode);
         lastSwitch = Date.now();

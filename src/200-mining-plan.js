@@ -260,10 +260,12 @@
     return true;
   }
   // Puts a bay's planned team in it when the bay is free or back and its three can still go together
-  function ugApply(bay) {
+  function ugApply(bay, startOverride) {
     const G = NS.Game, st = ugState(), x = st && ugLive(st).by.get(bay);
     const b = x?.mons && ugBays(st).find((y) => y.bay === x.bay);
     if (!b || (b.slot && !b.prog?.done) || !ugStepOk(st, x)) return false;
+    const allowedStarts = ugStarts(st);
+    if (Number.isInteger(startOverride) && allowedStarts.includes(startOverride)) x.start = startOverride;
     const uids = x.mons.map((m) => m.uid);
     for (const y of ugBays(st)) {
       const team = y.bay === x.bay ? null : G.S.eventTeams?.[ugTeamKey(y.bay)];
@@ -365,12 +367,17 @@
   }
   const ugSlotId = (s) => (s && (typeof s.id === 'string' || typeof s.id === 'number') ? String(s.id) : null);
   // How deep an expedition's result goes as Underground.collect checks it: its floors, within FLOORS and the floors it
-  // has times for, cut at the first floor from its start one reached sooner after the one before than a wall allows
+  // has times for, cut at the first floor from its start one reached sooner after the one before than a wall allows.
+  // 墙时间按层取（v0.6.35：250 层起 WALL_DEEP 5 秒，其余按出发层 WALL_FROM/WALL_MS）
+  function ugWallGap(from, floor) {
+    const C = UGC();
+    const raw = NS.Underground.wallMs(0, from, floor);
+    return Math.floor(C.FLOOR_EXTRA + (raw / C.WALL_SLOW[0]) * Math.min(...C.WALL_SLOW) / C.STEP_MS);
+  }
   function ugTop(s) {
     const C = UGC(), r = s.res, at = Array.isArray(r.at) ? r.at : [], from = Math.max(1, s.from || 1);
-    const gap = Math.floor(C.FLOOR_EXTRA + (NS.Underground.wallMs(0, from) / C.WALL_SLOW[0]) * Math.min(...C.WALL_SLOW) / C.STEP_MS);
     let top = Math.max(0, Math.min(Math.floor(+r.floors || 0), C.FLOORS, at.length));
-    for (let f = from; f <= top; f++) if (!(at[f - 1] - (f > from ? at[f - 2] : 0) >= gap)) { top = f - 1; break; }
+    for (let f = from; f <= top; f++) if (!(at[f - 1] - (f > from ? at[f - 2] : 0) >= ugWallGap(from, f))) { top = f - 1; break; }
     return top;
   }
   // The floors the game credits an expedition with as it is collected: those reached by the time it was back or

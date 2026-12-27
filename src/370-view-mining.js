@@ -2,10 +2,15 @@
   // sends (worked out on request), the expeditions out now, and the mining record.
   const ugGeodeSrc = (i) => `assets/ui/underground/geode-${UG_GEODES[i]}.png`;
   const ugGeodeName = (i) => tr(UGC().LOOT.GEODES?.[i] || '');
+  let ugLootDepth = (() => { const v = Number(store.get('ugLootDepth', 0)); return [0, 50, 100, 150, 200, 250, 300, 350, 400].includes(v) ? v : 0; })();
   const ugThemeName = (key) => { const x = ugTheme(key); return x ? tr(x.name) : ''; };
   // Each tunnel's icon and colour as the game's Underground screen shows them on its tunnel tags: a tag for headings,
   // the icon before the name in running text
-  const UG_THEME_LOOK = { flooded: ['🌊', '#3b8fe0'], volcanic: ['🌋', '#ff7a3a'], crystal: ['💎', '#7fd4ff'], dark: ['🌑', '#8a6ad8'], ancient: ['🏛️', '#c9a24a'], galleries: ['⛏️', '#c08a4a'] };
+  const UG_THEME_LOOK = {
+    flooded: ['🌊', '#3b8fe0'], volcanic: ['🌋', '#ff7a3a'], crystal: ['💎', '#7fd4ff'], dark: ['🌑', '#8a6ad8'],
+    ancient: ['🏛️', '#c9a24a'], galleries: ['⛏️', '#c08a4a'], lush: ['🌿', '#57b85a'], industrial: ['⚙️', '#8f9aa8'],
+    frozen: ['❄️', '#8fd8f0'], ossuary: ['🦴', '#b9b2a0'], hideout: ['🥷', '#b0684a'], meteor: ['☄️', '#e0664a'],
+  };
   const ugThemeTag = (key) => { const look = UG_THEME_LOOK[key], name = esc(ugThemeName(key)); return look ? `<span class="cc-ugth" style="--th:${look[1]}"><i>${look[0]}</i>${name}</span>` : name; };
   const ugThemeText = (key) => { const look = UG_THEME_LOOK[key], name = esc(ugThemeName(key)); return look ? `${look[0]} ${name}` : name; };
   // A run's tunnel odds ([key, chance] each, the likeliest first) on a line of their own: each tunnel's icon, fainter the
@@ -110,7 +115,10 @@
     return team.length === uids.length && uids.every((u) => team.includes(u)) && ugFromOf(st, a.bay) === a.result?.start;
   };
   function ugTenHTML(st) {
-    const t = T(), plan = ugBest.plan, sc = plan.schedules?.scenarios?.[plan.scenario || 0];
+    const t = T(), plan = ugBest.plan, scs = plan.schedules?.scenarios || [];
+    const scIdx = Math.max(0, Math.min(Number(plan.scenario) || 0, Math.max(0, scs.length - 1)));
+    if (plan.scenario !== scIdx) plan.scenario = scIdx;
+    const sc = scs[scIdx];
     if (!sc) return `<div class="cc-empty">${ugBest.pool < 3 ? t.ugNoTeam : t.ugNoBay}</div>`;
     const bays = ugBays(st), candy = ugCandy(), why = (m) => ugOut(st, m, candy);
     // 当前趟的编号必须取实时存档里的下一个编号（出发后会变），不能沿用计划生成时缓存的 currentRunN
@@ -162,6 +170,8 @@
       else if (!freeBay) blocked = t.ugTenCollect;
       else if (!canTeam) blocked = t.ugApplyStale;
       const applied = cur && !blocked && ugTenHolds(st, a);
+      const stepOpt = (plan.steps || []).find((x) => x.runN === a.runN && x.mons && x.mons.length === team.length && x.mons.every((m, j) => m?.uid === team[j]?.uid));
+      const startOpts = (a.startOptions || stepOpt?.startOptions || []).filter((o) => o && Number.isFinite(Number(o.start)));
       const sum = ugTenRewardSum(r);
       const hasLoot = sum.geodes.some(Boolean) || sum.shards || sum.money || sum.fossils.length || Object.keys(sum.items).length;
       const about = !seeded || !a.verified;
@@ -217,10 +227,15 @@
         + mres
         + (!mst.res && !mst.err && !mst.busy ? `<div class="cc-ugn">${esc(t.ugManualNote)}</div>` : '')
         + `</div>`;
+      const startRow = startOpts.length > 1 ? `<div class="cc-ugstarts"><span class="cc-ugn">${esc(t.ugStartPick)}</span>${startOpts.map((o) => {
+        const s = Math.max(1, Number(o.start) || 1), d = Math.max(0, Number(o.depth) || 0), sel = s === Math.max(1, Number(r.start) || 1);
+        return `<button type="button" class="cc-radd cc-ugstart${sel ? ' cc-sel' : ''}" data-ug-ten-apply="${i}" data-ug-ten-start="${s}" title="${esc(t.ugStartPickTip(s, d))}"${blocked ? ' disabled' : ''}>${s}→${d}</button>`;
+      }).join('')}</div>` : '';
       return `<div class="cc-uga${cur && !spent ? ' cc-ugnow' : ''}"><div class="cc-ugw">
 <div class="cc-ughd"><b>${esc(t.ugTenTrip(a.tripNum || (runN - n0 + 1)))}</b><span class="cc-pill">${esc(t.ugBay(a.bay + 1))}</span>${ugThemeTag(showTh)}<span class="cc-pill${cur && !spent ? ' cc-gold' : ''}">${esc(state)}</span><b class="cc-ugd" title="${esc(about ? t.ugReachLaterTip : t.ugReachTip)}">${t.ugReach(Math.max(1, Number(r.start) || 1), Math.max(0, Number(r.depth) || 0), about)}</b></div>
 <div class="cc-ugsub">${esc(sub)}</div>
 ${ugTeamHTML(team, twins, why, true)}
+${startRow}
 <div class="cc-ugfoot">${hasLoot ? ugChips(sum) : ''}${apply}</div>
 ${blocked && cur ? `<div class="cc-ugn cc-ugy">${esc(blocked)}</div>` : ''}
 ${swapNote}
@@ -559,7 +574,256 @@ ${manual}
       + num('floor', t.ugScoreFloor, cfg.floor)
       + `</div><p class="cc-ugn">${esc(t.ugScoreHint)}</p></div></details>`;
   }
+  // ---- 排班：多方案 / 起始层候选 / 时间线 / 模式切换与排除主题 ----
+  function ugScenarioHTML(st) {
+    const t = T(), scs = ugBest?.plan?.schedules?.scenarios || [];
+    if (scs.length <= 1) return '';
+    const cur = Math.max(0, Math.min(Number(ugBest.plan.scenario) || 0, scs.length - 1));
+    return `<div class="cc-ugscens">${scs.map((s, i) => `<button type="button" class="cc-radd cc-ugscen${i === cur ? ' cc-sel' : ''}" data-ug-scenario="${i}" aria-pressed="${i === cur}">${esc(t.ugScenario(i + 1))} · ${esc(t.ugScenarioMeta(s.sent || 0, Math.round(s.worth || 0)))}</button>`).join('')}</div>`;
+  }
+  function ugTimelineHTML(st) {
+    const t = T(), sc = ugBest?.plan?.ten && ugBest.plan.schedules?.scenarios?.[ugBest.plan.scenario || 0];
+    if (!sc || !Array.isArray(sc.actions) || !sc.actions.length) return '';
+    const now = NS.Game.time();
+    const rows = sc.actions.map((a, i) => {
+      const when = a.at ? `+${ugHM(Math.max(0, a.at - now))}` : '';
+      const what = a.kind === 'send'
+        ? `${t.ugTlSend} #${a.runN ?? '?'} · ${t.ugBay((a.bay ?? 0) + 1)} · ${ugThemeText(a.th || '')}`
+        : `${t.ugTlCollect} · ${t.ugBay((a.bay ?? 0) + 1)} · ${ugThemeText(a.th || '')}`;
+      const right = a.kind === 'send' && a.result ? t.ugReach(Math.max(1, Number(a.result.start) || 1), Math.max(0, Number(a.result.depth) || 0), true) : '';
+      return `<div class="cc-kv"><span>${i + 1}. ${esc(what)}</span><b>${esc([right, when].filter(Boolean).join(' · '))}</b></div>`;
+    }).join('');
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugTimeline)}</span><span class="cc-meta">${esc(t.ugScenarioMeta(sc.sent || 0, Math.round(sc.worth || 0)))}</span></div>${rows}</div>`;
+  }
+  function ugFreePlanHTML(st) {
+    const t = T(), plan = ugBest.plan, bays = ugBays(st), live = ugLive(st), go = ugGoNow(st, bays, live), candy = ugCandy(), why = (m) => ugOut(st, m, candy);
+    const steps = (plan.steps || []).filter((x) => x.mons && x.mons.length === 3);
+    if (!steps.length) return `<div class="cc-empty">${st.left ? t.ugTeamsNone : t.ugNoneLeft}</div>`;
+    const twins = ugTwins(steps.flatMap((x) => x.mons || []));
+    return `<div class="cc-ugs">${steps.map((x) => {
+      const b = bays.find((y) => y.bay === x.bay), out = !!b?.slot && !b.prog?.done, first = go.includes(x);
+      const tag = first ? `<span class="cc-pill cc-gold">${t.ugNowTag}</span>` : out ? `<span class="cc-pill">${t.ugBackTag}</span>` : '';
+      const opts = (Array.isArray(x.startOptions) ? x.startOptions : []).filter((o) => o && Number.isFinite(Number(o.start)));
+      const startRow = opts.length > 1 ? `<div class="cc-ugstarts"><span class="cc-ugn">${esc(t.ugStartPick)}</span>${opts.map((o) => {
+        const s = Math.max(1, Number(o.start) || 1), d = Math.max(0, Number(o.depth) || 0), sel = s === x.start;
+        return `<button type="button" class="cc-radd cc-ugstart${sel ? ' cc-sel' : ''}" data-ug-apply="${x.bay}" data-ug-start="${s}" title="${esc(t.ugStartPickTip(s, d))}">${s}→${d}</button>`;
+      }).join('')}</div>` : '';
+      const [apply, note] = x.mons ? ugApplyHTML(st, x, out) : ['', ''];
+      return `<div class="cc-uga${first ? ' cc-ugnow' : ''}"><div class="cc-ugw"><div class="cc-ughd"><b>${esc(t.ugBay((x.bay ?? 0) + 1))}</b>${ugThemeTag(x.th)}${tag}<b class="cc-ugd" title="${esc(t.ugReachAboutTip)}">${t.ugReach(Math.max(1, Number(x.start) || 1), Math.max(0, Number(x.floors) || 0), true)}</b></div>${ugTeamHTML(x.mons, twins, why, true)}${startRow}<div class="cc-ugfoot">${apply}</div>${note}</div></div>`;
+    }).join('')}</div>`;
+  }
+  function ugRecommendHTML(st) {
+    const t = T(), snap = ugSnap;
+    if (!snap) return `<div class="cc-empty">${esc(t.ugLoadingSnap)}</div>`;
+    const rows = snap.teams || [];
+    if (!rows.length) return `<div class="cc-empty">${st.left ? t.ugNoTeam : t.ugNoneLeft}</div>`;
+    const bays = ugBays(st), freeBays = bays.filter((b) => !b.slot);
+    const twins = ugTwins(rows.flatMap((r) => (r.groups || []).flatMap((g) => g.team || [])));
+    return `<div class="cc-ugs">${rows.map((row) => {
+      const freshBay = (row.assigned || []).find((b) => freeBays.some((f) => f.bay === b));
+      const blocks = (row.groups || []).map((g) => {
+        const mons = g.team || [], uids = mons.map((m) => String(m.uid));
+        const bay = freshBay ?? freeBays[0]?.bay ?? null;
+        const apply = bay == null ? `<span class="cc-ugn">${esc(t.ugTenCollect)}</span>`
+          : `<button type="button" class="cc-radd" data-ug-rec-apply="${bay}" data-ug-rec-uids="${esc(uids.join(','))}" data-ug-rec-start="${Math.max(1, Number(g.start) || 1)}">${esc(t.ugRecApply)}</button>`;
+        return `<div class="cc-uga"><div class="cc-ugw"><div class="cc-ughd"><b>${esc(t.ugStart(Math.max(1, Number(g.start) || 1)))}</b><b class="cc-ugd">${t.ugDeep(Math.max(0, Number(g.depth) || 0))}</b></div>${ugTeamHTML(mons, twins, null, true)}${(g.geodes || []).some(Boolean) ? `<div class="cc-ugfoot">${ugGeodeIcons((g.geodes || []).map((n) => Math.round(n)))}</div>` : ''}<div class="cc-ugfoot">${apply}</div></div></div>`;
+      }).join('');
+      const typeNames = (row.types || []).map((tp) => t.typeNames?.[tp] || tp).join('/');
+      const assigned = (row.assigned || []).length ? t.ugBayList((row.assigned || []).map((b) => b + 1)) : '';
+      return `<div class="cc-sec cc-ugrecrow"><div class="cc-label"><span>${row.themeKey ? ugThemeTag(row.themeKey) : esc(row.theme || '')}${typeNames ? `<span class="cc-ugsub">${esc(typeNames)}</span>` : ''}</span><span class="cc-meta">${esc(assigned)}</span></div>${blocks || `<div class="cc-empty">${t.ugNoTeam}</div>`}</div>`;
+    }).join('')}</div>`;
+  }
+  function ugPlanPanelHTML(st) {
+    const t = T(), modes = [['ten', t.ugModeTen], ['free', t.ugModeFree], ['recommend', t.ugModeRecommend]];
+    const themes = UGC().THEMES || [];
+    const themeBtns = themes.map((x) => {
+      const look = UG_THEME_LOOK[x.key], off = ugExcludedThemeList.includes(x.key), color = look ? look[1] : 'var(--line2)';
+      return `<button type="button" class="cc-radd cc-ugtheme${off ? ' cc-off' : ''}" data-ug-exclude-theme="${esc(x.key)}" aria-pressed="${off}" title="${esc(ugThemeName(x.key))}" style="--th:${color}">${look ? `<i>${look[0]}</i>` : ''}${esc(ugThemeName(x.key))}</button>`;
+    }).join('');
+    const depths = [200, 250, 300, 350, 400].map((d) => `<option value="${d}"${d === ugScanDepthOpt ? ' selected' : ''}>${d}</option>`).join('');
+    const mode = ugPlanMode, busy = !!ugJob;
+    const hasResult = mode === 'recommend' ? !!(ugSnap?.teams?.length) : !!ugBest?.plan;
+    const btn = busy ? `<button type="button" class="cc-radd" data-ug="stop">${t.ugStop}</button>`
+      : `<button type="button" class="cc-radd" data-ug="plan" title="${esc(t.ugTeamsNone)}"${st.left || mode === 'recommend' ? '' : ' disabled'}>${hasResult ? t.ugRecalc : t.ugCalc}</button>`;
+    let bar = '';
+    if (busy) {
+      const p = (ugJob.shown = Math.max(ugJob.shown || 0, Math.min(99, Math.round((100 * ugJob.done) / Math.max(1, ugJob.total)))));
+      bar = `<div class="cc-empty">${ugJob.waits ? t.simWaits : !ugJob.workers ? t.ugCalcing(p) : ugJob.workers > 1 ? t.ugTenWorkers(p, ugJob.workers) : t.ugCalcing(p)}</div><div class="cc-bar"><i style="width:${p}%"></i></div>`;
+    }
+    let body = '';
+    if (mode === 'ten') {
+      if (ugBest?.plan?.ten) body = ugScenarioHTML(st) + ugTenHTML(st) + ugTimelineHTML(st);
+      else if (!st.left) body = `<div class="cc-empty">${t.ugNoneLeft}</div>`;
+      else if (busy && ugBest?.plan) body = `<div class="cc-empty">${t.ugTenKeep}</div>` + ugTenHTML(st);
+      else if (!busy) body = `<div class="cc-empty">${ugBest?.failed ? t.ugPlanFail : t.ugTeamsNone}</div>`;
+    } else if (mode === 'free') {
+      if (ugBest?.plan && !ugBest.plan.ten) body = ugFreePlanHTML(st);
+      else if (!st.left) body = `<div class="cc-empty">${t.ugNoneLeft}</div>`;
+      else if (busy && ugBest?.plan) body = `<div class="cc-empty">${t.ugTenKeep}</div>` + ugFreePlanHTML(st);
+      else if (!busy) body = `<div class="cc-empty">${ugBest?.failed ? t.ugPlanFail : t.ugTeamsNone}</div>`;
+    } else {
+      body = ugRecommendHTML(st);
+    }
+    const notices = [
+      ugBest?.day && ugBest.day !== st.day ? t.ugTeamsStale : '',
+      ugTenNote || '',
+      ...((ugBest?.plan?.autoSkippedDeep || []).map((sk) => t.ugTenSkip(sk.bay + 1, sk.theme, sk.reason || ''))),
+    ].filter(Boolean).map((s) => `<div class="cc-ugn cc-ugy cc-ugredo">${esc(s)}</div>`).join('');
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugPlan)}</span><span class="cc-meta">${esc((modes.find(([k]) => k === mode) || [])[1] || '')}</span></div>`
+      + `<div class="cc-ugmodes">${modes.map(([k, label]) => `<button type="button" class="cc-radd cc-ugmode${mode === k ? ' cc-sel' : ''}" data-ug-planmode="${k}" aria-pressed="${mode === k}">${esc(label)}</button>`).join('')}</div>`
+      + `<div class="cc-ugscope"><div class="cc-label"><span>${esc(t.ugExcludeThemes)}</span><span class="cc-meta">${esc(t.ugExcludeHint)}</span></div>`
+      + `<div class="cc-ugthemes">${themeBtns}</div>`
+      + `<div class="cc-ugscope-row"><label><input type="checkbox" data-ug-autoskip${ugAutoSkipOpt ? ' checked' : ''}><span>${esc(t.ugAutoSkip)}</span></label><label>${esc(t.ugScanDepth)}<select class="cc-ugmsel" data-ug-scan-depth>${depths}</select></label></div>`
+      + `<div class="cc-ugn">${esc(t.ugAutoSkipHint)}</div></div>`
+      + `<div class="cc-ugplanbar">${btn}<button type="button" class="cc-radd" data-ug-ten="verify" title="${esc(t.ugTenVerifyTip)}"${busy || !ugBest?.plan?.ten ? ' disabled' : ''}>${esc(t.ugTenVerify)}</button><button type="button" class="cc-radd" data-ug-clear title="${esc(t.ugClearTip)}"${busy ? ' disabled' : ''}>${esc(t.ugClear)}</button></div>`
+      + bar + notices + body + `</div>`;
+  }
+  // ---- 预测 / 搜队 ----
+  function ugSearchExactHTML(t) {
+    if (!ugSearchPick) return '';
+    const runN = Number(ugSearchPick.runN), start = Math.max(1, Number(ugSearchPick.start) || 1);
+    const snap = ugSnap || {}, themes = (UGC().THEMES || []).map((x) => x.key).filter((k) => !ugExcludedThemeList.includes(k));
+    const defaultDepth = Math.max(start, Math.min(400, Number(snap.xray?.scanDepth) || 400, Number(snap.deepest) || 100));
+    const depth = ugLootDepth || defaultDepth;
+    const bayTh = (snap.bays || []).find((b) => b.free && b.nextKey && themes.includes(b.nextKey))?.nextKey;
+    const th = bayTh || themes[0] || (UGC().THEMES?.[0]?.key || 'flooded');
+    let ex = null;
+    try { ex = ugAheadGeodes(runN, start, Math.max(start, depth), th); } catch {}
+    const depthSel = `<select class="cc-ugmsel" data-ug-loot-depth>${[0, 50, 100, 150, 200, 250, 300, 350, 400].map((d) => `<option value="${d}"${d === ugLootDepth ? ' selected' : ''}>${d === 0 ? esc(t.ugSearchDepthAuto(defaultDepth)) : esc(t.ugSearchDepth(d))}</option>`).join('')}</select>`;
+    const top = ex?.top || [];
+    const topHTML = top.length ? `<div class="cc-ugn">${esc(t.ugSearchTop)} ${esc(top.map((x) => `${x.t === 4 ? ugGeodeName(4) : ugGeodeName(3)} ${t.ugFloors(String(x.f), 1)}`).join(' · '))}</div>` : '';
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugSearchExact)}</span><span class="cc-meta">#${runN} · ${esc(t.ugStart(start))} · ${esc(ugThemeText(th))}</span></div>`
+      + `<div class="cc-ugsearchform"><label>${esc(t.ugSearchDepth)} ${depthSel}</label><span class="cc-ugn">${esc(t.ugSearchExactTip)}</span></div>`
+      + (ex?.sum && ugSumHas(ex.sum) ? `<div class="cc-ugfoot">${ugChips(ex.sum, 14)}</div>${topHTML}` : `<div class="cc-ugn">${esc(t.ugIncomeNone)}</div>`)
+      + `</div>`;
+  }
+  function ugSearchHTML(st) {
+    const t = T(), snap = ugSnap;
+    if (!snap) return `<div class="cc-sec cc-empty"><span>${esc(t.ugLoadingSnap)}</span><button type="button" class="cc-radd" data-ug-refresh-snap>${esc(t.ugRefresh)}</button></div>`;
+    const xray = snap.xray || {}, trips = (xray.trips || []).slice(0, ugSearchTrips);
+    const starts = Array.isArray(snap.starts) && snap.starts.length ? snap.starts : [1];
+    const maxVal = Math.max(0, ...trips.map((x) => Number(x.value) || 0));
+    if (!ugSearchPick || !trips.some((x) => (x.runN ?? ((xray.baseRunN || 0) + x.offset)) === ugSearchPick.runN)) {
+      const first = trips[0];
+      if (first) ugSearchPick = { runN: first.runN ?? ((xray.baseRunN || 0) + first.offset), start: first.bestStart || starts[0] };
+    }
+    const startSel = starts.includes(Number(ugSearchPick?.start)) ? Number(ugSearchPick.start) : starts[0];
+    const tripSelect = `<select class="cc-ugmsel" data-ug-search-trips>${[3, 5, 10].map((n) => `<option value="${n}"${n === ugSearchTrips ? ' selected' : ''}>${esc(t.ugSearchTripsN(n))}</option>`).join('')}</select>`;
+    const radarRows = trips.map((tr) => {
+      const runN = tr.runN ?? ((xray.baseRunN || 0) + tr.offset);
+      const low = !tr.value || (maxVal > 0 && tr.value < maxVal * 0.5);
+      const byStart = new Map((tr.byStart || []).map((o) => [o.start, o]));
+      const cells = starts.map((s) => {
+        const o = byStart.get(s), sel = ugSearchPick && ugSearchPick.runN === runN && startSel === s, best = (tr.bestStart ?? null) === s;
+        const val = o ? Number(o.value) || 0 : 0;
+        const tip = o ? `${t.ugSearchBest} ${s} · ${t.ugSearchSupreme(o.supreme || 0)} · ${t.ugSearchLegend(o.legend || 0)} · ${Math.round(val)}` : '';
+        return `<button type="button" class="cc-ugxcell${sel ? ' cc-sel' : ''}${best ? ' cc-best' : ''}" data-ug-xcell="${runN}:${s}" title="${esc(tip)}"><b>${Math.round(val)}</b>${o?.supreme ? `<small>${esc(t.ugSearchSupreme(o.supreme))}</small>` : ''}${o?.legend ? `<small>${esc(t.ugSearchLegend(o.legend))}</small>` : ''}</button>`;
+      }).join('');
+      const supFl = (tr.supremeFloors || []).join(lang === 'zh' ? '、' : ',');
+      const legFl = (tr.legendFloors || []).join(lang === 'zh' ? '、' : ',');
+      return `<div class="cc-uga cc-ugradar${low ? ' cc-low' : ''}"><div class="cc-ugw">`
+        + `<div class="cc-ughd"><b>#${runN}</b>${tr.isToday ? `<span class="cc-pill cc-gold">${esc(t.ugToday)}</span>` : ''}${low ? `<span class="cc-pill cc-uglow">${esc(t.ugSearchLow)}</span>` : ''}<b class="cc-ugd">${Math.round(tr.value || 0)}</b></div>`
+        + `<div class="cc-ugsub">${esc(t.ugSearchBest)} ${esc(String(tr.bestStart ?? '-'))} · ${esc(t.ugSearchSupreme(tr.supreme || 0))} · ${esc(t.ugSearchLegend(tr.legend || 0))}${supFl ? ` · ${esc(t.ugSearchSupFloor)} ${esc(supFl)}` : ''}${legFl ? ` · ${esc(t.ugSearchLegFloor)} ${esc(legFl)}` : ''}</div>`
+        + `<div class="cc-ugxgrid" style="--cols:${starts.length}">${cells}</div>`
+        + `</div></div>`;
+    }).join('');
+    const mons = snap.availableMons || [], exSet = new Set(ugExcludedUids), exCount = ugExcludedUids.length, shownMons = mons.slice(0, 150);
+    const monBtns = shownMons.map((m) => {
+      const off = exSet.has(String(m.uid));
+      return `<button type="button" class="cc-radd cc-ugmon${off ? ' cc-off' : ''}" data-ug-exclude-mon="${esc(String(m.uid))}" aria-pressed="${off}" title="${esc(`Lv.${m.level}${m.rank ? ' · ' + t.rankTip(m.rank) : ''}`)}"><span class="cc-pic">${spr(m.id, 24, 22, !!m.shiny)}</span><span><b>${esc(nameOf(m.id))}</b><small>Lv.${m.level}${m.rank ? ` · ${esc(RANKS[m.rank] || m.rank)}` : ''}</small></span></button>`;
+    }).join('');
+    const exPanel = `<details class="cc-sec cc-ugmonsbox"${exCount ? ' open' : ''}><summary class="cc-label"><span>${esc(t.ugExcludeMons)}</span><span class="cc-meta">${esc(t.ugExcludeMonsCount(exCount))}</span></summary><div class="cc-ugn">${esc(t.ugExcludeMonsHint)}</div>${monBtns ? `<div class="cc-ugmons">${monBtns}</div>` : `<div class="cc-empty">${esc(t.ugNoTeam)}</div>`}${mons.length > shownMons.length ? `<div class="cc-ugn">…</div>` : ''}</details>`;
+    const themes = (UGC().THEMES || []).map((x) => x.key).filter((k) => !ugExcludedThemeList.includes(k));
+    const freeBays = (snap.bays || []).filter((b) => b.free);
+    const defTheme = themes.includes(ugSearchTheme) ? ugSearchTheme : (freeBays.find((b) => b.nextKey && themes.includes(b.nextKey))?.nextKey || themes[0] || '');
+    const defStart = starts.includes(Number(ugSearchStart)) ? Number(ugSearchStart) : starts[0];
+    const defRunN = ugSearchRunN != null && Number.isSafeInteger(Number(ugSearchRunN)) ? Number(ugSearchRunN) : (Number(snap.currentRunN) || 0);
+    const themeOpts = themes.map((k) => `<option value="${esc(k)}"${k === defTheme ? ' selected' : ''}>${esc(ugThemeText(k))}</option>`).join('');
+    const startOpts = starts.map((s) => `<option value="${s}"${s === defStart ? ' selected' : ''}>${s}</option>`).join('');
+    let runHTML = '';
+    if (ugSearchRunBusy) runHTML = `<div class="cc-empty">${esc(t.ugSearchRunBusy)}</div>`;
+    else if (ugSearchRunErr) runHTML = `<div class="cc-ugn cc-ugy">${esc(ugSearchRunErr)}</div>`;
+    else if (ugSearchRunRes) {
+      const r = ugSearchRunRes, team = r.team || [], uids = team.map((m) => String(m.uid));
+      const bayBtns = freeBays.length
+        ? freeBays.map((b) => `<button type="button" class="cc-radd" data-ug-rec-apply="${b.bay}" data-ug-rec-uids="${esc(uids.join(','))}" data-ug-rec-start="${Math.max(1, Number(r.start) || 1)}">${esc(t.ugBay(b.bay + 1))} ${esc(t.ugRecApply)}</button>`).join('')
+        : `<span class="cc-ugn">${esc(t.ugSearchRunNoBay)}</span>`;
+      runHTML = `<div class="cc-uga"><div class="cc-ugw"><div class="cc-ughd"><b>${ugThemeTag(r.themeKey || '')}</b><span class="cc-pill cc-gold">${esc(t.ugSearchRunResult(r.runN, r.start, r.depth))}</span><b class="cc-ugd">${Math.round(r.value || 0)}</b></div>${ugTeamHTML(team, new Map(), null, true)}${r.sum ? `<div class="cc-ugfoot">${ugChips(r.sum, 12)}</div>` : ''}<div class="cc-ugfoot">${bayBtns}</div>${(r.alts || []).length ? `<div class="cc-ugn">${esc(r.alts.map((a) => t.ugSearchRunAlt((a.team || []).map((m) => nameOf(m.id)).join('/'), Math.round(a.value || 0))).join(' · '))}</div>` : ''}</div></div>`;
+    }
+    const runPanel = `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugSearchRunTitle)}</span></div>`
+      + `<div class="cc-ugsearchform"><label>${esc(t.ugSearchRunTheme)}<select class="cc-ugmsel" data-ug-search-theme>${themeOpts}</select></label>`
+      + `<label>${esc(t.ugSearchRunStart)}<select class="cc-ugmsel" data-ug-search-start>${startOpts}</select></label>`
+      + `<label>${esc(t.ugSearchRunN)}<input class="cc-num" type="number" min="0" step="1" data-ug-search-runn value="${defRunN}"></label>`
+      + `<button type="button" class="cc-radd" data-ug-search-run${ugSearchRunBusy ? ' disabled' : ''}>${esc(ugSearchRunBusy ? t.ugSearchRunBusy : t.ugSearchRunBtn)}</button></div>${runHTML}</div>`;
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugSearchRadar)}</span><span class="cc-meta">${esc(t.ugSearchScan(Number(xray.scanDepth) || ugScanDepthOpt))} ${tripSelect}<button type="button" class="cc-radd" data-ug-refresh-snap>${esc(t.ugRefresh)}</button></span></div><div class="cc-ugs">${radarRows || `<div class="cc-empty">${esc(t.unknown)}</div>`}</div></div>`
+      + ugSearchExactHTML(t) + exPanel + runPanel;
+  }
+  // ---- 收益与记录 ----
+  function ugSummaryHTML() {
+    const t = T(), U = NS.Game.S.under || {}, C = UGC() || {}, ms = C.MILESTONES || [], miles = U.miles || {};
+    const best = +(U.best || 0), top = +(U.top || 0), deepest = Math.max(best, top);
+    const msRows = ms.map((m) => {
+      const done = !!miles[m.floor] || deepest >= m.floor;
+      const rewards = [];
+      if (m.geode != null) rewards.push(t.ugMilestoneRewardGeode(m.geode, ugGeodeName(m.geode)));
+      if (m.frame) rewards.push(`${t.ugMilestoneRewardFrame}：${m.frame}`);
+      if (m.look) rewards.push(`${t.ugMilestoneRewardLook}：${m.look}`);
+      return `<div class="cc-kv"><span>${esc(t.ugMilestone(m.floor))}<small>${esc(rewards.join(' · '))}</small></span><b${done ? ' class="cc-okc"' : ''}>${done ? esc(t.ugMilestoneDone) : esc(t.ugMilestoneNext(deepest, m.floor))}</b></div>`;
+    }).join('');
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugStatusTitle)}</span></div>`
+      + `<div class="cc-kv"><span>${esc(t.ugBest(best))}</span><b>${esc(t.ugTop(top))}</b></div>`
+      + msRows + `</div>`;
+  }
+  function ugActiveHTML(st) {
+    const t = T(), snap = ugSnap;
+    if (!snap) return `<div class="cc-sec cc-empty"><span>${esc(t.ugLoadingSnap)}</span><button type="button" class="cc-radd" data-ug-refresh-snap>${esc(t.ugRefresh)}</button></div>`;
+    const active = snap.active || [], bays = ugBays(st), now = NS.Game.time();
+    const doneBays = bays.filter((b) => b.slot && b.prog?.done).sort((a, b) => (+a.slot.end || 0) - (+b.slot.end || 0));
+    const claimOrder = doneBays.length
+      ? `<div class="cc-kv"><span>${esc(t.ugActiveOrder)}</span><b>${doneBays.map((b) => esc(t.ugBay(b.bay + 1))).join(' → ')}</b></div>`
+      : `<div class="cc-ugn">${esc(t.ugActiveNoBack)}</div>`;
+    const claimBtn = `<button type="button" class="cc-radd" data-ug-claim-all${doneBays.length ? '' : ' disabled'}>${esc(t.ugActiveClaim)}${doneBays.length ? `（${doneBays.length}）` : ''}</button>`;
+    const rows = active.map((a) => {
+      const b = bays.find((x) => x.bay === a.bay);
+      const remaining = Math.max(0, (Number(a.depth) || 0) - (Number(a.current) || 0));
+      const valuable = (a.valuable || []).map((v) => `${ugGeodeName(v.tier)}@${v.floor}`).join(' · ');
+      const geodChips = ugGeodeIcons((a.loot?.geodes || [0, 0, 0, 0, 0]).map((n) => Number(n) || 0));
+      const state = a.back ? `<span class="cc-pill cc-gold">${esc(t.ugBack)}</span>` : `<span class="cc-pill">${esc(t.ugFloor(a.current, a.depth))}</span>`;
+      const end = !a.back && b?.slot ? t.ugIn(ugHM(b.slot.end - now)) : a.back ? t.ugBack : '';
+      return `<div class="cc-uga"><div class="cc-ugw"><div class="cc-ughd"><b>${esc(t.ugBay(a.bay + 1))} · ${esc(a.theme || '')}</b>${state}<b class="cc-ugd">${esc(end)}</b></div>`
+        + `<div class="cc-ugsub">${esc(t.ugActiveLeft(remaining))}${valuable ? ` · ${esc(t.ugActiveValuable)} ${esc(valuable)}` : ''}${a.loot?.shinyFossils ? ` · ${esc(t.ugActiveShinyFossils(a.loot.shinyFossils))}` : ''}</div>`
+        + `${ugTeamHTML(a.team || [], null, null, true)}`
+        + `${geodChips || a.loot?.money ? `<div class="cc-ugfoot"><span class="cc-ugn">${a.back ? esc(t.ugGot) : esc(t.ugStill)}</span>${geodChips}${a.loot?.money ? `<span class="cc-ugm">${big(a.loot.money)} ₽</span>` : ''}</div>` : ''}`
+        + `</div></div>`;
+    }).join('');
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugActiveTitle)}</span><span class="cc-meta"><button type="button" class="cc-radd" data-ug-refresh-snap>${esc(t.ugRefresh)}</button></span></div>${claimOrder}<div class="cc-ugfoot">${claimBtn}</div>${rows || `<div class="cc-empty">${esc(t.ugActiveNone)}</div>`}</div>`;
+  }
+  function ugThemeRecordsHTML() {
+    const t = T(), themes = UGC().THEMES || [];
+    let freeBay = null;
+    try { const st = ugState(); freeBay = st ? (ugBays(st).find((b) => !b.slot)?.bay ?? null) : null; } catch {}
+    const blocks = [];
+    for (const th of themes) {
+      let log = null;
+      try { log = NS.Underground.logOf(th.key); } catch {}
+      if (!log || !log.n || !Array.isArray(log.t) || !log.t.length) continue;
+      const rows = log.t.map((e, idx) => {
+        if (!Array.isArray(e) || !Array.isArray(e[3])) return '';
+        const floor = Math.max(0, Number(e[0]) || 0), from = Math.max(1, Number(e[1]) || 1), at = Number(e[2]) || 0;
+        const time = at > 0 ? new Date(at).toLocaleTimeString(lang === 'zh' ? 'zh-CN' : 'en-US', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
+        const tiles = e[3].map((x) => { const id = +x?.[1] || 0; return id ? `<span class="cc-pic" title="${esc(nameOf(id))}">${spr(id, 30, 26, !!x?.[2])}${x?.[2] ? shinyBadge({ shiny: true }) : ''}</span>` : ''; }).join('');
+        return `<div class="cc-ugtm cc-uglog"><span class="cc-ugsp">${tiles}</span><b class="cc-ugd">${esc(t.ugDeep(floor))}</b><span class="cc-ugnm">${esc(t.ugThemeRecordFloor(floor, from))}</span><small class="cc-ugst">${esc(time)}</small><button type="button" class="cc-radd" data-ug-logapply="${esc(th.key)}|${idx}"${freeBay != null ? '' : ' disabled'}>${esc(t.ugThemeRecordApply)}</button></div>`;
+      }).join('');
+      blocks.push(`<div class="cc-ugs"><div class="cc-ughd">${ugThemeTag(th.key)}<span class="cc-pill">${esc(t.ugRuns(log.n))}</span></div>${rows}</div>`);
+    }
+    if (!blocks.length) return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugThemeRecords)}</span></div><div class="cc-empty">${esc(t.ugThemeRecordsNone)}</div></div>`;
+    return `<div class="cc-sec"><div class="cc-label"><span>${esc(t.ugThemeRecords)}</span></div>${blocks.join('')}</div>`;
+  }
   function mineHTML() {
+    // 地下通道已迁移为扩展 panel.html 的独立模块，旧工具箱子系统只负责把这个模块嵌进来
+    if (typeof pcgEmbedHTML === 'function') {
+      return pcgEmbedHTML('mine', { group: 'single', fill: true, height: '640px', title: '地下通道' });
+    }
     const t = T();
     if (!ugOpen()) {
       const b = UGC()?.OPEN_BADGE || '';
@@ -569,13 +833,6 @@ ${manual}
     }
     const st = ugState();
     if (!st) return `<div class="cc-sec cc-empty">${t.ugNoSave}</div>`;
-    ugEtaSync();
-    // v4.3：保留计算结果——刷新/重进地下时从计算核心已保存的方案恢复推荐队伍
-    if (!ugBest && !ugJob) { try { ugRestorePlan(); } catch {} }
-    let html = '';
-    for (const part of [ugTodayHTML, ugAutoHTML, ugScoreCfgHTML, ugTeamsHTML, ugIncomeHTML, ugFossilHTML, ugGeodeHTML, ugLogHTML]) {
-      try { html += part(st); } catch { html += `<div class="cc-sec cc-empty">${t.unknown}</div>`; }
-    }
-    return html;
+    return `<div class="cc-sec cc-empty">地下通道面板未加载，请刷新页面。</div>`;
   }
 

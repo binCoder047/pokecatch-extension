@@ -250,7 +250,17 @@
     }
     [...shinyPicks].forEach((id, i) => { const b = lineBase(id); if (!target.has(b)) target.set(b, i); });
     try { for (const r of shinyRecs()) { const b = lineBase(r.target); if (!rec.has(b)) rec.set(b, r); } } catch {}
-    return [...best.values()].map((x) => ({ ...x, target: target.has(x.base) ? target.get(x.base) : null, rec: rec.get(x.base) || null, rare: rareTier(x.id), scarce: scarceShare(x.id), form: formOf(x.id), mega: megaReach(x.id) }));
+    return [...best.values()].map((x) => ({
+      ...x,
+      target: target.has(x.base) ? target.get(x.base) : null,
+      rec: rec.get(x.base) || null,
+      rare: rareTier(x.id),
+      tier: (() => { try { return NS.Game.tierOf(x.id)?.key || ''; } catch { return ''; } })(),
+      heat: shinyHeat(x.id),
+      scarce: scarceShare(x.id),
+      form: formOf(x.id),
+      mega: megaReach(x.id),
+    }));
   }
   // The game's own rarity tiers: Rare, Legendary and Unique, those it gives an Ultra or Master Ball
   const rareTier = (id) => { try { return ['rare', 'legendary', 'unique'].includes(NS.Game.tierOf(id)?.key); } catch { return false; } };

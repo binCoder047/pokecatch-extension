@@ -5,7 +5,7 @@
   const pcgEmbed = pcgQuery.has('pcg');
   const pcgGroup = pcgEmbed ? (pcgQuery.get('group') || 'single') : '';
   const pcgMod = pcgEmbed ? (pcgQuery.get('mod') || '') : '';
-  const PCG_GROUPS = { cultivate: ['pokeblock','candy','craft','egg','trade'], optimize: ['filter','ban'] };
+  const PCG_GROUPS = { cultivate: ['pokeblock','candy','craft','egg','trade','split'], optimize: ['filter','ban'] };
   const pcgSub = pcgEmbed ? (pcgQuery.get('sub') || '') : '';
   const pcgAllowed = pcgEmbed ? (pcgGroup === 'single' ? [pcgMod || 'elite'] : (PCG_GROUPS[pcgGroup] || null)) : null;
   const list = byId('list');
@@ -92,7 +92,29 @@
   const targetId=target=>target.key+':'+target.variant;
   const labels = {fixed:'获取固定奖励',raid:'一键挑战',wild:'一键刷取',spot:'一键刷取',geode:'开启至尊晶洞',nursery:'开始孵化',pusher:'开启自动投币',weekly:'挑战本周 Mega',tower:'挑战对战塔'};
   const floating=window.parent!==window;
-  const hostOrigin=floating?(location.ancestorOrigins?.[0]||new URL(document.referrer).origin):'';
+  const referrerOrigin=(()=>{try{return document.referrer?new URL(document.referrer).origin:''}catch{return ''}})();
+  const hostOrigin=floating?((referrerOrigin&&referrerOrigin===location.origin)?referrerOrigin:(location.ancestorOrigins?.[0]||referrerOrigin)):'';
+  const nestedPanel = pcgEmbed && !!referrerOrigin && referrerOrigin === location.origin;
+  let embedVisible = !pcgEmbed || nestedPanel;
+  window.pcgEmbedVisible = () => embedVisible;
+  window.addEventListener('message', event => {
+    if (event.source !== window.parent || !event.data || event.data.type !== 'pcg-embed-visibility') return;
+    const vis = event.data.visible !== false;
+    if (vis === embedVisible) return;
+    embedVisible = vis;
+    // 隐藏/显示嵌套子面板，避免隐藏模块继续轮询
+    try { document.querySelectorAll('iframe').forEach(frame => { try { frame.contentWindow?.postMessage({ type: 'pcg-embed-visibility', visible: vis }, '*'); } catch (_) {} }); } catch (_) {}
+    if (vis) {
+      if (!chapterModule.hidden) chapterPanel?.refresh?.();
+      if (!dexModule.hidden) dexPanel?.refresh?.();
+      if (!shinyModule.hidden) shinyPanel?.refresh?.();
+      if (!battleModule.hidden) battlePanel?.refresh?.();
+      if (!trainModule.hidden) trainPanel?.refresh?.();
+      if (!splitModule.hidden) splitPanel?.refresh?.();
+      if (!mineModule.hidden) mine?.refresh?.();
+      void poll();
+    }
+  });
   const replies=new Map();
   let messageId=0;
   let tab;
@@ -114,10 +136,16 @@
   let panelExposed=true;
   let lastActiveKey=null;
   const megaModule=byId('mega-module');
+  const splitModule=byId('split-module');
   const casinoModule=byId('casino-module');
   const mineModule=byId('mine-module');
   const blockModule=byId('pokeblock-module');
   const eliteModule=byId('elite-module');
+  const trainModule=byId('train-module');
+  const battleModule=byId('battle-module');
+  const chapterModule=byId('chapter-module');
+  const dexModule=byId('dex-module');
+  const shinyModule=byId('shiny-module');
   const craftModule=byId('craft-module');
   const loopModule=byId('loop-module');
   const candyModule=byId('candy-module');
@@ -127,10 +155,6 @@
   const tradeModule=byId('trade-module');
   const updateModule=byId('update-module');
   const railEditModule=byId('rail-edit-module');
-  const panelNotices=window.SpiderPanelNotices.setup({
-    isVisible:()=>panelExposed&&!document.hidden,
-    mineIsOpen:()=>!mineModule.hidden
-  });
   const craft=window.SpiderCraftPanel.setup(send);
   const loop=window.SpiderLoopPanel.setup(send);
   const candy=window.SpiderCandyPanel.setup(send);
@@ -188,6 +212,13 @@
     finally{stopTasks.disabled=false;}
   };
   const block=window.MegaPokeblockPanel.setup(send);
+  const splitPanel=window.PcgSplitPanel.setup(send);
+  const trainPanel=window.PcgTrainPanel.setup(send);
+  const battlePanel=window.PcgBattlePanel.setup(send);
+  const chapterPanel=window.PcgLegacyPanel.mount(send,'chapter',byId('chapter-root'),chapterModule);
+  const dexPanel=window.PcgLegacyPanel.mount(send,'dex',byId('dex-root'),dexModule);
+  const shinyPanel=window.PcgLegacyPanel.mount(send,'shiny',byId('shiny-root'),shinyModule);
+  const mine=window.PcgMinePanel.setup(send);
   let raidRequestedAt=-Infinity;
   async function refreshRaidShinies(){
     if(performance.now()-raidRequestedAt<15000)return;
@@ -199,14 +230,19 @@
     if(strip.textContent!==message)strip.textContent=message;
   }
   const casino=window.MegaCasinoPanel.setup(send);
-  const mine=window.MegaMinePanel.setup(send);
   const updatePanel=window.PcgUpdatePanel.setup({embedded:pcgEmbed});
   const modules=[
     {key:'mega',el:megaModule,button:byId('toggle-mega')},
+    {key:'split',el:splitModule,button:byId('toggle-split')},
+    {key:'chapter',el:chapterModule,button:byId('toggle-chapter')},
+    {key:'dex',el:dexModule,button:byId('toggle-dex')},
+    {key:'shiny',el:shinyModule,button:byId('toggle-shiny')},
     {key:'casino',el:casinoModule,button:byId('toggle-casino')},
     {key:'mine',el:mineModule,button:byId('toggle-mine')},
     {key:'pokeblock',el:blockModule,button:byId('toggle-pokeblock')},
     {key:'elite',el:eliteModule,button:byId('toggle-elite')},
+    {key:'battle',el:battleModule,button:byId('toggle-battle')},
+    {key:'train',el:trainModule,button:byId('toggle-train')},
     {key:'craft',el:craftModule,button:byId('toggle-craft')},
     {key:'loop',el:loopModule,button:byId('toggle-loop')},
     {key:'candy',el:candyModule,button:byId('toggle-candy')},
@@ -248,8 +284,14 @@
       if(modulePosition)applyPosition(modulePosition);
     }
     if(name==='elite')void elitePanel?.onOpen?.();
+    if(name==='split')void splitPanel?.refresh?.();
+    if(name==='chapter')void chapterPanel?.refresh?.();
+    if(name==='dex')void dexPanel?.refresh?.();
+    if(name==='shiny')void shinyPanel?.refresh?.();
+    if(name==='battle')void battlePanel?.refresh?.();
+    if(name==='train')void trainPanel?.refresh?.();
     if(name==='casino')void casino.refresh();
-    if(name==='mine'){void mine.refresh();void panelNotices.check();}
+    if(name==='mine')void mine?.refresh?.();
     if(name==='pokeblock')void block.refresh();
     if(name==='craft')void craft.refresh();
     if(name==='loop')void loop.refresh();
@@ -278,12 +320,21 @@
       if(event.data?.type==='mega-frame-opened'){panelExposed=true;void poll();}
     });
   }
+  // 嵌套面板（例如对战模块内嵌精英/循环/训练模块）的请求转发：统一由外层面板转给页面桥
+  window.addEventListener('message',event=>{
+    if(event.origin!==location.origin||!event.data||event.data.type!=='mega-frame-request'||typeof event.data.id!=='number'||!event.data.request||typeof event.data.request.type!=='string')return;
+    if(event.source===window.parent)return;
+    const req=event.data.request,{type,...rest}=req;
+    Promise.resolve(send(type,rest)).then(state=>{
+      try{event.source?.postMessage({type:'mega-frame-response',id:event.data.id,state},event.origin);}catch(_){}
+    });
+  });
 
   async function send(type,data={}){
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-raid-auto-start'?95000:type==='mega-trade-scan'?15000:type==='mega-trade-prepare'?32000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-raid-auto-start'?95000:type==='mega-trade-scan'?15000:type==='mega-trade-prepare'?32000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type.startsWith('mega-mine-')?(type==='mega-mine-calc-search-run'?185000:(type==='mega-mine-train-op'||type==='mega-mine-battle-op'||type==='mega-mine-ui-op')?15000:8000):1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });
@@ -761,10 +812,17 @@
   }
   byId('verify-build').onclick=()=>{void runVerify(false);};
   async function poll(){
+    if(window.pcgEmbedVisible&&!window.pcgEmbedVisible())return;
     if(busy||document.hidden||!panelExposed)return;
     if(!eggModule.hidden)void eggPanel.refreshDock();
     void casino.refresh();
-    void mine.refresh();
+    if(!splitModule.hidden)void splitPanel?.poll?.();
+    if(!chapterModule.hidden)void chapterPanel?.poll?.();
+    if(!dexModule.hidden)void dexPanel?.poll?.();
+    if(!shinyModule.hidden)void shinyPanel?.poll?.();
+    if(!battleModule.hidden)void battlePanel?.poll?.();
+    if(!trainModule.hidden)void trainPanel?.poll?.();
+    if(!mineModule.hidden)void mine?.poll?.();
     void block.refresh();
     if(!craftModule.hidden)void craft.refresh();
     if(!loopModule.hidden)void loop.refresh();
@@ -894,7 +952,8 @@
         const title=byId('mega-title'); if(title) title.textContent='Mega 石自动刷';
       }
       if(pcgMod==='casino'){
-        const title=byId('casino-title'); if(title) title.textContent='老虎机';
+        const title=byId('casino-title'); if(title) title.textContent=pcgSub==='pachi'?'弹珠台':pcgSub==='pusher'?'推币机':'老虎机';
+        if(pcgSub==='pachi'||pcgSub==='pusher')requestAnimationFrame(()=>{const tab=byId('casino-'+pcgSub+'-tab');if(tab)tab.click();});
       }
       if(pcgSub==='all'){
         const title=byId('elite-title'); if(title) title.textContent='对战模拟';

@@ -90,14 +90,16 @@
     if (!F?.list) return '';
     if (!F.list.length) return `<div class="cc-btc">${F.sure ? t.trySure : t.tryNone}</div>`;
     const roman = (r) => RANKS[r] || r, chance = (r) => Math.round((100 * r.wins) / r.n), hour = (r) => (r.wins ? tryHourly(r) : 0), secs = (r) => Math.round(btRunSecs(r.steps));
-    // What it brings, then what that makes; a team that never won before has no time to save
-    const far = (r, b) => [`+${+(tryFarPct(r) - tryFarPct(b)).toFixed(1)}%`, t.tryFarTo(tryFarPct(r))], less = (r, b) => tryPer(r) < tryPer(b);
-    const gain = (r, b) => (!r.wins ? far(r, b)
-      : tryAgain(f) && !b.wins ? [`${t.tryWin} ${chance(r)}%`, tryCatches(f) ? ugHM(tryCatchMs(r)) : t.tryPerHour(hour(r))]
-      : tryCatches(f) && less(r, b) ? [`−${ugHM(tryCatchMs(b) - tryCatchMs(r))}`, ugHM(tryCatchMs(r))]
-      : tryAgain(f) && less(r, b) ? [`+${t.tryWins(+(hour(r) - hour(b)).toFixed(1))}`, t.tryPerHour(hour(r))]
-      : chance(r) > chance(b) ? [`+${chance(r) - chance(b)}%`, `${t.tryWin} ${chance(r)}%`]
-      : r.wins < r.n ? far(r, b) : [`−${t.trySecs(secs(b) - secs(r))}`, t.trySecs(secs(r))]);
+    // v4.1.5：统一显示「胜率提升」，不再显示节省时间/每小时场次等不易理解的指标
+    const gain = (r, b) => {
+      const before = chance(b), after = chance(r), d = after - before;
+      if (d !== 0) return [`${d > 0 ? '+' : ''}${d}%`, `${t.tryWin} ${before}% → ${after}%`];
+      if (before === 0) {
+        const f0 = +(tryFarPct(b) || 0).toFixed(1), f1 = +(tryFarPct(r) || 0).toFixed(1);
+        if (f1 !== f0) return ['+0%', `${t.tryWin} 0% → 0%（${t.tryFar} ${f0}% → ${f1}%）`];
+      }
+      return ['+0%', `${t.tryWin} ${before}% → ${after}%（${t.tryWrSame}）`];
+    };
     const row = (it, n) => {
       const s = it.slots[it.i], m = s && tryMon(s), r = it.r, up = it.ed?.taste?.up[0], on = tryHas(x, it), [more, makes] = gain(r, F.ref);
       const here = tryChange(it).some(([u]) => x.slots.some((z) => z.mon.uid === u));   // none left to change once swapped out
@@ -110,6 +112,67 @@
         + `<button type="button" class="cc-radd${on ? ' cc-in' : ''}" data-try="use" data-tv="${n}" aria-pressed="${on}"${here ? '' : ' disabled'}>${on ? ico('check') : ''}${on ? t.tryUsed : t.tryUse}</button></li>`;
     };
     return `<ol class="cc-tryfinds">${F.list.map(row).join('')}</ol>${F.sig === trySig(x.slots) ? '' : `<div class="cc-btc">${t.tryOld}</div>`}`;
+  }
+  // v4.1.5：全图鉴异色推荐——直接给出「胜率队」与「培养最少队（胜率≥65%）」，套用后保留卡片不消失
+  function tryBoxRecHTML(f, x) {
+    const t = T(), B = x.boxrec;
+    if (!B) return '';
+    const pct = (r) => Math.round((100 * r.wins) / Math.max(1, r.n));
+    const basePct = pct(B.ref), curSig = trySig(x.slots);
+    const chipsOf = (c) => {
+      const chips = [];
+      if (c?.need > 0) {
+        const types = [...new Set(c.keys.map((k) => k[0]))];
+        const icons = types.map((ty) => `<img src="${esc(itemSrc(`gem-${ty}`))}" width="16" height="16" alt="">`).join('');
+        const title = c.keys.map(([ty, ti]) => t.puGem(t.typeNames[ty] || ty, ti)).join(t.tryOr);
+        chips.push(`<span class="cc-tryc" title="${esc(title)}">${icons}${esc(t.tryGems(t.typeNames[types[0]] || types[0], c.need, c.have))}</span>`);
+      }
+      if (c?.lvGap > 0) {
+        const ex = c.expOk ? Math.round(c.exp).toLocaleString('zh-CN') : c.lvGap;
+        chips.push(`<span class="cc-tryc">${esc(c.expOk ? t.tryDexExp(ex) : t.tryDexExpLv(c.lvGap))}</span>`);
+      }
+      return chips;
+    };
+    const card = (tm, idx, title, hint, noneText) => {
+      const head = `<div class="cc-tryfindhead"><b>${esc(title)}</b>${hint ? `<small>${esc(hint)}</small>` : ''}</div>`;
+      if (!tm) return `<div class="cc-teamrec">${head}<div class="cc-btc">${esc(noneText)}</div></div>`;
+      const es = tm.entries || tm.es || [], c = tm.cost || { keys: [], need: 0, have: 0, exp: 0, expOk: false, lvGap: 0 };
+      const p = pct(tm.r), gain = p - basePct;
+      const gainTxt = gain === 0 ? '+0%' : `${gain > 0 ? '+' : ''}${gain}%`;
+      const wrTxt = `${t.tryWin} ${basePct}% → ${p}%${gain === 0 ? `（${t.tryWrSame}）` : ''}`;
+      const applied = curSig === trySig(tm.slots), oldUids = B.base || [];
+      const lineup = tm.slots.map((s, j) => {
+        const m = es[j]?.pot || s.mon, changed = !oldUids.includes(m.uid);
+        return `<div class="cc-trym${changed ? ' cc-sel' : ''}" title="${esc([nameOf(m.id), trySays(m)].filter(Boolean).join(' · '))}">${tryPic(m)}<small>${esc(nameOf(m.id))}</small></div>`;
+      }).join('');
+      const train = (tm.train || []).length ? tm.train : [];
+      const names = train.length
+        ? train.map((e, i) => {
+          const fromLv = Math.max(1, +e.startLevel || 1), fromRank = Math.max(0, +e.startRank || 0);
+          const toLv = Math.max(fromLv, +e.targetLevel || tm.cap || 100), toRank = Math.max(fromRank, +e.targetRank || tm.rank || 0);
+          const range = t.tryDexRange(fromLv, RANKS[fromRank] || fromRank, toLv, RANKS[toRank] || toRank);
+          return `<div class="cc-trainline">${i ? '' : `${esc(t.tryBoxRecTrain)}：`}${esc(nameOf(e.pot.id || e.id))}（${esc(t.monShiny)}·${esc(e.own ? t.tryDexOwn : t.tryDexNew)}，${esc(range)}）</div>`;
+        }).join('')
+        : `<span>${esc(t.tryBoxRecNoCost)}</span>`;
+      const meta = train.length ? `<div class="cc-trainplan">${names}</div>` : names;
+      const chips = chipsOf(c);
+      const cost = chips.length ? `<span class="cc-trycost">${chips.join('')}</span>` : '';
+      return `<div class="cc-teamrec">${head}<div class="cc-teamrow">${lineup}</div>`
+        + `<div class="cc-teammeta">${meta}${cost}</div>`
+        + `<div class="cc-teamfoot"><span class="cc-btk"><b class="cc-okc">${esc(gainTxt)}</b><span class="cc-btt">${esc(wrTxt)}</span></span>`
+        + `<button type="button" class="cc-radd" data-try="usebox" data-tv="${idx}">${esc(applied ? t.tryBoxRecApplied : t.tryUse)}</button></div></div>`;
+    };
+    let h = `<div class="cc-boxrec"><div class="cc-tryfindhead"><b>${esc(t.tryBoxRecTitle)}</b><small>${esc(t.tryBoxRecTeam)} · ${esc(t.tryWin)} ${basePct}% · ${esc(t.tryBoxRecTaste)}</small></div>`;
+    if (B.sure) h += `<div class="cc-btc">${esc(t.tryBoxRecSure)}</div>`;
+    else if (!B.teams?.some(Boolean)) h += `<div class="cc-btc">${esc(t.tryBoxRecNone)}</div>`;
+    else {
+      h += card(B.teams?.[0], 0, t.tryBoxRecWin, '', t.tryBoxRecWinNone);
+      h += card(B.teams?.[1], 1, t.tryBoxRecMin, t.tryBoxRecMinHint, t.tryBoxRecMinNone);
+    }
+    // 换过队伍且当前队伍不是推荐的任何一队时，提示旧结果的胜率基准；套用推荐队伍后不再提示
+    const atRec = (B.teams || []).some((tm) => tm && curSig === trySig(tm.slots));
+    if (B.sig && B.sig !== curSig && !atRec) h += `<div class="cc-btc">${esc(t.tryOld)}</div>`;
+    return h + '</div>';
   }
   // The fold under a fight worked out, and the editor in it: the answer, the team to pick a place of, that place or the
   // Pokémon to put there, then Find what to train. The bar keeps its place while nothing is played, so what is below
@@ -128,6 +191,6 @@
     const add = x.slots.length < btSize(f) ? `<button type="button" class="cc-trym cc-new${x.sel === x.slots.length ? ' cc-sel' : ''}" data-try="slot" data-tv="${x.slots.length}" aria-label="${esc(t.tryAdd)}" title="${esc(t.tryAdd)}">${ico('plus')}</button>` : '';
     const state = x.update ? t.btUpdWait : x.failed ? t.btFail : on && x.job.waits ? t.simWaits : !on && (btJob || btAll) && tryNext(x) ? t.btQueued : F?.on && F.total ? t.tryFinding(F.done, F.total) : '';
     return `<div class="cc-try">${fold}${tryResultHTML(f, x)}<div class="cc-bar"${on ? '' : ' hidden'}><i style="width:${Math.round(100 * Math.min(1, p))}%"></i></div>`
-      + `<div class="cc-trybar" role="group" aria-label="${esc(t.tryTeam)}">${x.slots.map(tile).join('')}${add}</div>${x.pick || !x.slots[x.sel] ? tryPickHTML(f, x) : tryEditHTML(f, x)}`
-      + `<div class="cc-tryact">${F?.on ? act('stop', t.btStop) : act('find', t.tryFindBtn, !x.slots.length)}${sig === trySig(x.from) ? '' : act('reset', t.tryReset)}${x.slots.length ? act('clear', t.tryClear) : ''}${state ? `<span class="cc-btc">${state}</span>` : ''}</div>${tryFindsHTML(f, x)}</div>`;
+      + `<div class="cc-trybar" role="group" aria-label="${esc(t.tryTeam)}">${x.slots.map(tile).join('')}${add}</div>${x.pick || (x.slots.length && !x.slots[x.sel]) ? tryPickHTML(f, x) : x.slots.length ? tryEditHTML(f, x) : `<div class="cc-btc">${esc(t.tryEmptyHint)}</div>`}`
+      + `<div class="cc-tryact">${F?.on ? act('stop', t.btStop) : act('find', t.tryFindBtn, !x.slots.length) + act('findbox', t.tryFindBoxBtn)}${sig === trySig(x.from) ? '' : act('reset', t.tryReset)}${x.slots.length ? act('clear', t.tryClear) : ''}${state ? `<span class="cc-btc">${state}</span>` : ''}</div>${F?.mode === 'box' ? '' : tryFindsHTML(f, x)}${tryBoxRecHTML(f, x)}</div>`;
   }

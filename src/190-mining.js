@@ -39,8 +39,8 @@
     ugTenNote = '';
     ugManualState.clear();
     ugRestoreOff = true;
-    try { void ugSpiderReq('stop', UG_TEN_SCOPE, 3000); } catch {}
-    try { void ugSpiderReq('clear-ten', UG_TEN_SCOPE, 3000); } catch {}
+    try { void ugSpiderReq('stop', ugScopeNow(), 3000); } catch {}
+    try { void ugSpiderReq('clear-ten', ugScopeNow(), 3000); } catch {}
     try { showToast(T().ugScoreChanged); } catch {}
     render(true);
   }
@@ -102,7 +102,7 @@
     const perDay = C.PER_BOUGHT.reduce((sum, x, i) => sum + (i < extra ? x : 0), C.PER_DAY), sent = fresh ? 0 : Math.max(0, +U.sent || 0);
     return {
       C, U, day, slots, perDay, sent, left: Math.max(0, perDay - sent), used: fresh ? {} : U.used || {},
-      best: +U.best || 0, miles: U.miles || {},
+      best: +U.best || 0, top: +U.top || 0, deepest: Math.max(+U.top || 0, +U.best || 0), miles: U.miles || {},
       bayCount: Math.max(C.SLOTS + extra, slots.length, ...slots.map((s) => (Number.isInteger(s.bay) ? s.bay : -1) + 1)),
     };
   }
@@ -110,7 +110,7 @@
   // leave from now with the number S.under.n + k, as send reads it (0 unless a whole number)
   const ugSeeded = () => !serverRolls();
   const ugSeedNext = (st) => (Number.isInteger(st.U.n) && st.U.n >= 0 ? st.U.n : 0);
-  const ugStarts = (st) => [1, ...(st.C.START_FLOORS || []).filter((f) => st.best >= f)];
+  const ugStarts = (st) => [1, ...(st.C.START_FLOORS || []).filter((f) => (st.deepest ?? Math.max(st.best || 0, st.top || 0)) >= f)];
   const ugTheme = (key) => UGC().THEMES.find((x) => x.key === key) || null;
   // Each bay with its expedition and the tunnel its next one gets when that is known: the game draws again a free bay's
   // tunnel that a busy bay, or a free one before it, already shows
@@ -638,10 +638,194 @@
     }
     return planned(await ugPlanBays(bays, searches, job, one));
   }
-  // ---- 扩展版：地下通道计算改用蛛的多核计算核心（ug-sandbox Web Worker 池） ----
-  // v4.3：走蛛的「十次排班」＋「幽暗/远古自动判断」流程（plan-ten + deepMode:auto），
+  // ---- 扩展版：地下通道计算改用多核计算核心（ug-sandbox Web Worker 池） ----
+  // v0.6.35：12 种主题一视同仁，按用户勾选的排除主题（excludedThemes）+ 可选通用自动跳过（autoSkip）；
   // 计分按全部掉落的实际价值（不给至尊/传说额外加权），界面仍由工具箱展示。
-  const UG_TEN_SCOPE = { scanDepth: 400, deepMode: 'auto', corePct: 100, excludedUids: [], ten: true, legendPriority: false };
+  const UG_TEN_SCOPE = { scanDepth: 400, excludedThemes: [], autoSkip: false, corePct: 100, excludedUids: [], ten: true, legendPriority: false };
+  // ---- 地下页 UI 状态（3 个分页：排班 / 预测搜队 / 收益记录） ----
+  const ugUiTabOk = (v) => (['plan', 'search', 'income'].includes(v) ? v : 'plan');
+  const ugUiPlanModeOk = (v) => (['ten', 'free', 'recommend'].includes(v) ? v : 'ten');
+  let ugMineTab = ugUiTabOk(store.get('ugMineTab', 'plan'));
+  let ugPlanMode = ugUiPlanModeOk(store.get('ugPlanMode', 'ten'));
+  let ugExcludedThemeList = (() => { const v = store.get('ugExcludedThemes', []); return Array.isArray(v) ? v.filter((x) => typeof x === 'string') : []; })();
+  let ugAutoSkipOpt = store.get('ugAutoSkip', false) === true;
+  let ugScanDepthOpt = [200, 250, 300, 350, 400].includes(Number(store.get('ugScanDepth', 400))) ? Number(store.get('ugScanDepth', 400)) : 400;
+  let ugExcludedUids = (() => { const v = store.get('ugExcludedMons', []); return Array.isArray(v) ? v.map(String) : []; })();
+  let ugScenario = 0;
+  let ugSearchTrips = [3, 5, 10].includes(Number(store.get('ugSearchTrips', 10))) ? Number(store.get('ugSearchTrips', 10)) : 10;
+  let ugSearchPick = null;   // { runN, start }
+  let ugSearchTheme = '';
+  let ugSearchStart = 1;
+  let ugSearchRunN = null;
+  let ugSearchRunRes = null, ugSearchRunBusy = false, ugSearchRunErr = '';
+  let ugSnap = null, ugSnapAt = 0, ugSnapBusy = false;
+  function ugScopeNow(extra = {}) {
+    return {
+      ...UG_TEN_SCOPE,
+      scanDepth: ugScanDepthOpt,
+      excludedThemes: ugExcludedThemeList.slice(),
+      excludedUids: ugExcludedUids.slice(),
+      autoSkip: ugAutoSkipOpt,
+      ten: ugPlanMode === 'ten',
+      ...extra,
+    };
+  }
+  function ugScopeChanged(msg = '') {
+    if (ugJob) ugJob.stop = true;
+    if (ugAuto?.on) { ugAuto.on = false; ugAuto.status = T().ugAutoStopped; ugAutoPersist(); }
+    ugBest = null;
+    ugTenNote = msg;
+    ugManualState.clear();
+    ugRestoreOff = true;
+    ugSnap = null;
+    ugSearchRunRes = null;
+    ugSearchRunErr = '';
+    try { void ugSpiderReq('stop', ugScopeNow(), 3000); } catch {}
+    render(true);
+  }
+  function ugSetTab(k) {
+    ugMineTab = ugUiTabOk(k);
+    store.set('ugMineTab', ugMineTab);
+    if (ugMineTab !== 'plan') { ugSnapAt = 0; void ugLoadSnap(); }
+    render(true);
+  }
+  function ugSetPlanMode(m) {
+    const next = ugUiPlanModeOk(m);
+    if (next === ugPlanMode) return;
+    ugPlanMode = next;
+    store.set('ugPlanMode', ugPlanMode);
+    if (ugAuto?.on) { ugAuto.on = false; ugAuto.status = T().ugAutoStopped; ugAutoPersist(); }
+    ugMineTab = 'plan';
+    store.set('ugMineTab', 'plan');
+    ugBest = null;
+    ugTenNote = '';
+    ugSnap = null;
+    ugRestoreOff = false;
+    ugSearchRunRes = null;
+    render(true);
+  }
+  function ugToggleExcludedTheme(key) {
+    if (!key) return;
+    const set = new Set(ugExcludedThemeList);
+    if (set.has(key)) set.delete(key); else set.add(key);
+    ugExcludedThemeList = [...set];
+    store.set('ugExcludedThemes', ugExcludedThemeList);
+    ugScopeChanged();
+  }
+  function ugToggleAutoSkip() {
+    ugAutoSkipOpt = !ugAutoSkipOpt;
+    store.set('ugAutoSkip', ugAutoSkipOpt);
+    ugScopeChanged();
+  }
+  function ugSetScanDepth(depth) {
+    const d = Number(depth);
+    if (![200, 250, 300, 350, 400].includes(d) || d === ugScanDepthOpt) return;
+    ugScanDepthOpt = d;
+    store.set('ugScanDepth', d);
+    ugScopeChanged();
+  }
+  function ugToggleExcludedMon(uid) {
+    if (!uid) return;
+    const set = new Set(ugExcludedUids);
+    if (set.has(uid)) set.delete(uid); else set.add(uid);
+    ugExcludedUids = [...set];
+    store.set('ugExcludedMons', ugExcludedUids);
+    ugScopeChanged();
+  }
+  function ugSetSearchTrips(n) {
+    const v = [3, 5, 10].includes(Number(n)) ? Number(n) : 10;
+    ugSearchTrips = v;
+    store.set('ugSearchTrips', v);
+    render(true);
+  }
+  function ugSetScenario(i) {
+    const n = Math.max(0, Number(i) || 0);
+    ugScenario = n;
+    if (ugBest?.plan) ugBest.plan.scenario = n;
+    render(true);
+  }
+  async function ugClearPlan() {
+    try {
+      const r = await ugSpiderReq(ugPlanMode === 'ten' ? 'clear-ten' : 'clear-slots', ugScopeNow(), 4000);
+      if (r?.error) ugTenNote = r.error;
+    } catch {}
+    ugBest = null;
+    ugSnap = null;
+    ugRestoreOff = true;
+    ugTenNote = ugTenNote || '已清空保存的方案。';
+    render(true);
+  }
+  async function ugLoadSnap(force = false) {
+    if (ugSnapBusy || (!force && ugSnap && Date.now() - ugSnapAt < 4000)) return;
+    ugSnapAt = Date.now();
+    ugSnapBusy = true;
+    try {
+      const snap = await ugSpiderReq('status', ugScopeNow(), 8000);
+      if (snap && !snap.error) { ugSnap = snap; ugSnapAt = Date.now(); if (tab === 'mine') render(); }
+    } catch {} finally { ugSnapBusy = false; }
+  }
+  async function ugApplyTeamPreset(bay, uids, start) {
+    if (!Array.isArray(uids) || uids.length !== 3) return;
+    try {
+      const r = await ugSpiderReq('apply-preset', { ...ugScopeNow(), bay: Number(bay), options: { uids: uids.slice(), start: Math.max(1, Number(start) || 1) } }, 8000);
+      ugTenNote = r?.notice || r?.error || '';
+    } catch { ugTenNote = '一键应用失败，请重试。'; }
+    render(true);
+  }
+  function ugClaimAll() {
+    const st = ugState();
+    if (!st) return;
+    const U = NS?.Underground, G = NS?.Game;
+    if (!U || typeof U.collect !== 'function') return;
+    const done = ugBays(st).filter((b) => b.slot && b.prog?.done).sort((a, b) => (+a.slot.end || 0) - (+b.slot.end || 0));
+    let n = 0;
+    for (const b of done) {
+      const id = b.slot.id;
+      try { U.collect(id); } catch {}
+      const after = ugState();
+      if (after && !after.slots.some((s) => s.id === id)) n++;
+    }
+    if (n) {
+      try { G?.save?.(); } catch {}
+      try { ugRecord(); } catch {}
+      try { NS.App?.refresh?.(); } catch {}
+    }
+    ugTenNote = n ? `已按归来顺序领取 ${n} 支队伍。` : '没有可领取的队伍。';
+    render(true);
+  }
+  async function ugApplyLogTeam(themeKey, idx) {
+    const st = ugState();
+    if (!st || !themeKey) return;
+    let entry = null;
+    try { entry = NS.Underground.logOf(themeKey)?.t?.[Number(idx)]; } catch {}
+    if (!entry) { ugTenNote = '找不到这条主题纪录。'; render(true); return; }
+    const ids = [...new Set((entry[3] || []).map((x) => String(x?.[0])))].filter((u) => { try { return !!NS.Game.getMon(u); } catch { return false; } }).slice(0, 3);
+    if (ids.length !== 3) { ugTenNote = '这组纪录队伍有成员已不在电脑里，无法套用。'; render(true); return; }
+    const free = ugBays(st).find((b) => !b.slot);
+    if (!free) { ugTenNote = '没有空闲栏位可套用。'; render(true); return; }
+    await ugApplyTeamPreset(free.bay, ids, Math.max(1, Number(entry[1]) || 1));
+  }
+  async function ugRunSearchRun() {
+    if (ugSearchRunBusy) return;
+    const st = ugState();
+    if (!st) return;
+    const snap = ugSnap;
+    const themes = UGC().THEMES.map((x) => x.key).filter((k) => !ugExcludedThemeList.includes(k));
+    const themeKey = themes.includes(ugSearchTheme) ? ugSearchTheme : (snap?.bays?.find((b) => !b.slot && b.nextKey && themes.includes(b.nextKey))?.nextKey || themes[0] || UGC().THEMES[0]?.key || 'flooded');
+    const starts = snap?.starts || ugStarts(st);
+    const start = starts.includes(Number(ugSearchStart)) ? Number(ugSearchStart) : (starts[0] || 1);
+    const runNRaw = Number(ugSearchRunN);
+    const runN = Number.isSafeInteger(runNRaw) && runNRaw >= 0 ? runNRaw : ugSeedNext(st);
+    ugSearchRunBusy = true; ugSearchRunErr = ''; ugSearchRunRes = null;
+    render(true);
+    try {
+      const res = await ugSpiderReq('search-run', { ...ugScopeNow({ ten: false }), options: { themeKey, start, runN } }, 180000);
+      if (res?.error) { ugSearchRunErr = res.error; ugSearchRunRes = null; }
+      else if (res?.ok) { ugSearchRunRes = res; ugSearchTheme = themeKey; ugSearchStart = start; ugSearchRunN = runN; }
+      else { ugSearchRunErr = '模拟搜队没有返回结果。'; }
+    } catch (e) { ugSearchRunErr = '模拟搜队失败：' + String(e?.message || e); }
+    finally { ugSearchRunBusy = false; render(true); }
+  }
   let ugTenNote = '', ugTenBusy = false;
   // v4.4：游戏内地下通道「召回」按钮左侧的归来剩余时间（蛛的功能），默认开启
   let ugEtaOn = store.get('ugEta', true) !== false, ugEtaSent = null;
@@ -668,9 +852,9 @@
       window.postMessage({ ...extra, type: 'pc-ch:r', id, op, calculation: true }, location.origin);
     });
   }
-  // 发起 plan-ten / verify-ten 并轮询到计算结束；返回最终快照（停止时 { stopped: true }）
-  async function ugSpiderRun(op, job) {
-    let snap = await ugSpiderReq(op, UG_TEN_SCOPE, 8000);
+  // 发起 plan / plan-ten / recommend / search-run 并轮询到计算结束；返回最终快照（停止时 { stopped: true }）
+  async function ugSpiderRun(op, job, scope = ugScopeNow()) {
+    let snap = await ugSpiderReq(op, scope, 8000);
     if (snap?.error) throw new Error(snap.error);
     if (snap?.notice) ugTenNote = snap.notice;
     while (!job.stop && snap && !snap.error && snap.progress != null) {
@@ -679,9 +863,9 @@
       if (snap.workers) job.workers = snap.workers;
       await new Promise((r) => setTimeout(r, 250));
       if (job.stop) break;
-      snap = await ugSpiderReq('status', UG_TEN_SCOPE, 8000);
+      snap = await ugSpiderReq('status', scope, 8000);
     }
-    if (job.stop) { await ugSpiderReq('stop', UG_TEN_SCOPE, 4000); return { stopped: true }; }
+    if (job.stop) { await ugSpiderReq('stop', scope, 4000); return { stopped: true }; }
     if (!snap || snap.error) throw new Error(snap?.error || '地下通道计算核心未返回结果');
     if (snap.notice) ugTenNote = snap.notice;
     return snap;
@@ -704,17 +888,18 @@
     }
     return out;
   };
-  // 把蛛快照（plans / schedules）转成工具箱的 ugBest
+  // 把计算核心快照（plans / schedules）转成工具箱的 ugBest
   function ugSpiderPlan(st, snap) {
-    const teamMons = ugSpiderMons;
+    const teamMons = ugSpiderMons, isTen = snap.planTen === true;
     const steps = (snap.plans || []).map((p, i) => {
       const th = p.themeKey || (UGC().THEMES.find((x) => ugThemeName(x.key) === p.theme)?.key) || '';
       const mons = teamMons(p.team), start = Math.max(1, Number(p.start) || 1), floors = Math.max(0, Number(p.depth) || 0);
-      const seed = Number.isInteger(p.runN) ? p.runN : ugSeedNext(st) + i;
+      const seed = Number.isInteger(p.runN) ? p.runN : (isTen ? ugSeedNext(st) + i : null);
       let sum = null;
-      try { sum = th && floors >= start ? (ugAheadGeodes(seed, start, floors, th)?.sum || null) : null; } catch {}
+      try { sum = isTen && th && floors >= start && seed != null ? (ugAheadGeodes(seed, start, floors, th)?.sum || null) : null; } catch {}
       return { bay: Number.isInteger(p.bay) ? p.bay : null, th, k: 0, mons, start, floors, seed, runN: seed,
-        tripNum: p.tripNum, verified: !!p.verified, current: !!p.current, spent: !!p.spent, verify: !!p.verify, sum };
+        tripNum: p.tripNum, verified: !!p.verified, current: !!p.current, spent: !!p.spent, verify: !!p.verify, sum,
+        startOptions: Array.isArray(p.startOptions) ? p.startOptions : [], samples: Array.isArray(p.samples) ? p.samples : [] };
     }).filter((x) => x.th && x.mons.length === 3);
     const later = (snap.laterPlans || []).map((h) => {
       const th = h.themeKey || h.odds?.[0]?.[0] || '';
@@ -734,12 +919,13 @@
     for (const team of tenTeams.values()) for (const m of team) keys.set(m.uid, ugMonKey(m));
     const pool = Math.max(0, Number((snap.availableMons || []).length));
     const plan = steps.length || scenarios.length ? {
-      ten: true, steps, later,
+      ten: isTen, steps, later,
       schedules: scenarios.length ? { scenarios } : null,
       autoSkippedDeep: Array.isArray(snap.autoSkippedDeep) ? snap.autoSkippedDeep : [],
-      scenario: 0,
+      scenario: Math.max(0, Math.min(ugScenario, Math.max(0, scenarios.length - 1))),
     } : null;
-    return { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool, plan, n: ugSeeded() ? ugSeedNext(st) : null, keys,
+    return { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool, plan, n: isTen && ugSeeded() ? ugSeedNext(st) : null, keys,
+      rulesSig: snap.rulesSig || '',
       currentRunN: Number.isInteger(snap.currentRunN) ? snap.currentRunN : ugSeedNext(st) };
   }
   // 保存的推荐队伍是否仍和当前存档对得上：天数、出发序号一致，且当前空闲栏位的矿道主题与计划一致
@@ -764,11 +950,14 @@
     if (!st) return;
     ugRestoreBusy = true; ugRestoreAt = Date.now();
     try {
-      const snap = await ugSpiderReq('status', UG_TEN_SCOPE, 8000);
+      const scope = ugScopeNow();
+      const snap = await ugSpiderReq('status', scope, 8000);
       if (!ugBest && !ugJob && snap && !snap.error) {
+        ugSnap = snap;
         if (snap.planCalculated && snap.day === st.day) {
           const best = ugSpiderPlan(st, snap);
-          if (best.plan && ugTenFresh(best, st)) { ugBest = best; if (snap.notice) ugTenNote = snap.notice; if (tab === 'mine') render(true); }
+          const fresh = best.plan && (best.plan.ten ? ugTenFresh(best, st) : true);
+          if (fresh) { ugBest = best; if (snap.notice) ugTenNote = snap.notice; if (tab === 'mine') render(true); }
           else { ugTenNote = T().ugSavedStale; ugRestoreOff = true; if (tab === 'mine') render(true); }
         } else ugRestoreOff = true;   // 没有当天保存的方案：本次打开不再反复查询
       }
@@ -778,20 +967,29 @@
   // TODO(后续实测): 同一存档快照对拍 plan-ten 与本地 ugDayPlan 的总收益/每趟层数，再评估是否合并顺序枚举与主题概率。
   async function ugFind() {
     const st = ugState();
-    if (ugJob || !st || !st.left) return;
+    if (ugJob || !st || (ugPlanMode !== 'recommend' && !st.left)) return;
     const job = ugJob = { done: 0, total: 100, stop: false };
+    const mode = ugPlanMode, scope = ugScopeNow({ ten: mode === 'ten' });
+    const op = mode === 'ten' ? 'plan-ten' : mode === 'free' ? 'plan' : 'recommend';
     ugTenNote = '';
+    ugSnapAt = 0;
     // The progress bar drawn twice a second while the Underground tab shows
     const beat = setInterval(() => { if (tab === 'mine') render(); }, 400);
     try {
       let core = null, coreOk = false;
-      try { core = await ugSpiderRun('plan-ten', job); coreOk = true; } catch (e) { if (!job.stop) fault('expedition core', e); }
-      if (coreOk) { if (core && !core.stopped) ugBest = ugSpiderPlan(st, core); }
-      else if (!job.stop) {
+      try { core = await ugSpiderRun(op, job, scope); coreOk = true; } catch (e) { if (!job.stop) fault('expedition core', e); }
+      if (coreOk) {
+        if (core && !core.stopped) {
+          ugSnap = core; ugSnapAt = Date.now();
+          if (mode !== 'recommend') ugBest = ugSpiderPlan(st, core);
+          else ugBest = null;
+        }
+      }
+      else if (!job.stop && mode !== 'recommend') {
         // 计算核心不可用时退回工具箱自己的计划；失败也不清掉已经算出的结果
         try { const fb = await ugFindTeams(st, job); if (fb?.plan || !ugBest?.plan) ugBest = fb; } catch (e2) { fault('expedition plan', e2); }
       }
-    } catch (e) { if (!job.stop) { fault('expedition plan', e); if (!ugBest?.plan) ugBest = { day: st.day, plan: null, failed: true }; } }
+    } catch (e) { if (!job.stop) { fault('expedition plan', e); if (mode !== 'recommend' && !ugBest?.plan) ugBest = { day: st.day, plan: null, failed: true }; } }
     finally { clearInterval(beat); ugJob = null; render(true); }
   }
   // 核验本趟：矿道抽取变化后按当前实际矿道与出发序号重新计算（直接走全新一次十次排班，结果一定反映当前存档）
@@ -983,23 +1181,24 @@
     if (!a) return;
     ugManualApplying = true;
     try {
-      const r = await ugSpiderReq('apply-preset', { ...UG_TEN_SCOPE, bay: a.bay, options: { uids: stt.res.team.slice(), start: stt.res.start } }, 8000);
+      const r = await ugSpiderReq('apply-preset', { ...ugScopeNow(), bay: a.bay, options: { uids: stt.res.team.slice(), start: stt.res.start } }, 8000);
       ugTenNote = r?.notice || r?.error || '';
     } catch (e) { ugTenNote = '一键应用失败，请重试。'; fault('manual apply', e); }
     finally { ugManualApplying = false; render(true); }
   }
-  // 一键应用某一趟：写入队伍和起始层（不会派出）。矿道主题以游戏里该空闲栏位当前实际显示的主题为准，
-  // 所以这里直接用 apply-preset（队伍 uid + 起始层），不再要求计划分支里的主题与存档一致
-  async function ugTenApply(idx) {
+  // 一键应用某一趟：写入队伍和起始层（不会派出）。可传入起始层候选（startOptions）覆盖默认起点
+  async function ugTenApply(idx, startOverride) {
     if (ugTenBusy) return;
     const sc = ugBest?.plan?.ten && ugBest.plan.schedules?.scenarios?.[ugBest.plan.scenario || 0];
     const a = sc?.actions?.[idx];
     if (!a || a.kind !== 'send') return;
     const uids = (a.mons || []).map((m) => m.uid);
     if (uids.length !== 3) return;
+    const override = Number(startOverride);
+    const start = Number.isInteger(override) && override > 0 ? override : a.result?.start;
     ugTenBusy = true;
     try {
-      const r = await ugSpiderReq('apply-preset', { ...UG_TEN_SCOPE, bay: a.bay, options: { uids, start: a.result?.start } }, 8000);
+      const r = await ugSpiderReq('apply-preset', { ...ugScopeNow(), bay: a.bay, options: { uids, start } }, 8000);
       ugTenNote = r?.notice || r?.error || '';
     } catch (e) { ugTenNote = '一键应用失败，请重试。'; fault('expedition apply', e); }
     finally { ugTenBusy = false; render(true); }
@@ -1023,6 +1222,11 @@
   function ugAutoStart() {
     const st = ugState(), t = T();
     if (!st) return;
+    if (ugPlanMode !== 'ten') {
+      ugPlanMode = 'ten'; store.set('ugPlanMode', 'ten');
+      ugMineTab = 'plan'; store.set('ugMineTab', 'plan');
+      ugBest = null; ugTenNote = ''; ugSnap = null;
+    }
     if (st.left <= 0 && !st.slots.length) { ugAuto.status = t.ugAutoDone; ugAutoPersist(); render(true); return; }
     if (NS?.TabLock?.mine?.() === false) {
       ugAuto.on = false; ugAuto.status = t.ugAutoStoppedError(t.ugAutoTabLock); ugAutoPersist(); render(true); return;

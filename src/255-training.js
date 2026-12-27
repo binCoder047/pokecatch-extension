@@ -10,6 +10,7 @@
   // (tryClear), with what each takes.
   const TRY_KINDS = ['zone', 'elite', 'mraid', 'mch', 'league', 'roam', 'wbz'];
   const TRY_PARTS = [10, 30, BT_FINAL], TRY_FEW = 12, TRY_KEEP = 6, TRY_ROOM = 0.03;
+  const TRY_BOX_MIN_RATE = 0.65, TRY_BOX_FEW = 6;
   // The box a place is filled from, a page of it at a time: the strongest in the fight first (here), or one of the orders
   // the game's boxes have; the order chosen is kept in the browser
   const TRY_PAGE = 25, TRY_SORTS = ['here', 'rank', 'stats', 'level', 'dex', 'recent'];
@@ -70,7 +71,8 @@
 
   // An editor on a fight's result: its best team, on the save as it is now
   function tryStart(key, of) {
-    const from = of.best.uids.map(btMon).filter(Boolean).map(trySlot);
+    // 计算出的最佳队伍一场都赢不了时，不必把这支打不过的队伍带进来：从空队伍开始，直接用全图鉴异色推荐
+    const from = of.best.wins === 0 ? [] : of.best.uids.map(btMon).filter(Boolean).map(trySlot);
     return {
       key, of, clock: of.clock, base: JSON.parse(JSON.stringify(NS.Game.S)), job: { key: `try ${key}`, runs: 0, stop: false },
       from, slots: tryCopy(from), sel: 0, pick: false, box: { q: '', shiny: false, fav: false, neu: false, type: '', page: 0 }, pool: null,
@@ -91,7 +93,11 @@
     if (!of?.best?.uids?.some(btMon) || of === x.of) return;
     const y = btTry = tryStart(x.key, of);
     x.job.stop = true;
-    if (trySig(x.slots) === trySig(x.from)) return;
+    Object.assign(y, { sel: x.sel, pick: x.pick, box: x.box });
+    // 对战重新算完后保留已完成的推荐结果（换人后不消失，只在列表下方提示按旧队伍计算）
+    if (x.find && !x.find.on) y.find = x.find;
+    if (x.boxrec) y.boxrec = x.boxrec;
+    if (trySig(x.slots) === trySig(x.from)) { if (y.pick) tryRate(y); return; }
     y.slots = x.slots.map(({ mon, ed, old }) => {
       const s = trySlot(btMon(mon.uid) || mon, old && (btMon(old.uid) || old)), m = s.mon, e = s.ed = { ...ed };
       if (m.level >= NS.CONFIG.MAX_LEVEL) delete e.full;
@@ -100,19 +106,18 @@
       if ('taste' in e && (e.taste ? tryFed(m, e.taste) : !m.taste?.h)) delete e.taste;
       return s;
     });
-    Object.assign(y, { sel: x.sel, pick: x.pick, box: x.box });
     if (y.pick) tryRate(y);
   }
 
   // A team of the editor on n runs from one on: the runs won and which, the steps each took, won or lost (btTrialRun),
   // those of a won one on average, how far they got (far: the share of the foes' health and the steps to them), and how
   // a search weighs each run (as: a loss counts half of how far it got)
-  async function tryPlay(f, x, slots, from, n) {
-    const sig = trySig(slots);
-    let p = x.plays.get(sig);
+  async function tryPlay(f, x, slots, from, n, base = null) {
+    const sig = trySig(slots), ck = base?.__tag ? `${sig}|${base.__tag}` : sig;
+    let p = x.plays.get(ck);
     if (!p) {
       const mons = slots.map(tryMon);
-      x.plays.set(sig, (p = { team: mons.map((m) => m.uid), play: btPlayer(f, x.job, x.base, new Map(mons.map((m) => [m.uid, m])), x.clock).play }));
+      x.plays.set(ck, (p = { team: mons.map((m) => m.uid), play: btPlayer(f, x.job, base || x.base, new Map(mons.map((m) => [m.uid, m])), x.clock).play }));
     }
     const rs = await p.play(p.team, from, n), mean = (list) => list.reduce((s, v) => s + v, 0) / n, won = rs.map((r) => +r.win), took = rs.map((r) => r.steps), as = rs.map((r) => (r.win ? 1 : r.prog / 2));
     return { n, won, took, as, wins: won.filter(Boolean).length, steps: btWonSteps(rs), all: mean(took), far: mean(rs.map((r) => r.prog)), s: mean(as) };
@@ -158,7 +163,8 @@
         if (next.team) {
           const sig = trySig(next.team), at = x.res.get(sig)?.n || 0;
           x.res.set(sig, await tryPlay(f, x, next.team, 1000, TRY_PARTS.find((n) => n > at)));
-        } else await tryFind(f, x);
+        } else if (x.find?.mode === 'box') await tryFindBox(f, x);
+        else await tryFind(f, x);
         render();
       }
     } catch (e) { if (!job.stop) { fault(`training ${x.key}`, e); x.failed = true; } }
@@ -212,6 +218,319 @@
     Object.assign(F, { list: [...better(last), ...better(all)], from: now, on: false });
     // Kept, so one tried on shows its result at once
     for (const it of F.list) x.res.set(trySig(it.slots), it.r);
+  }
+  // ---- v4.1.5：全 BOX 最佳养成推荐（按胜率提升排序） ----
+  // 用已有的全 BOX 战力评估 x.pool.own 组成多支候选队（当前最佳队 + 贪心最佳队 + 换位队），
+  // 先分阶段模拟选出胜率最高的基准队伍，再对该队伍逐只试算升阶/练满级/推荐口味，按胜率提升从高到低输出。
+  const tryBoxTeamSlots = (mons) => (mons || []).map((m) => trySlot(m));
+  const tryBoxFits = (f, mons) => {
+    if (!mons?.length) return false;
+    const uids = mons.map((m) => m.uid);
+    if (uids.length > btSize(f) || new Set(uids).size !== uids.length) return false;
+    return btFits(f, uids, mons);
+  };
+  // 全图鉴异色养成成本：只统计两类最耗时的资源——升阶宝石、练级经验
+  function tryDexCost(e) {
+    const raw = (() => { try { return NS.Underground.rankKeys(e.pot.id || e.start.id) || []; } catch { return []; } })();
+    let need = 0, have = 0;
+    for (let r = e.startRank + 1; r <= e.targetRank; r++) need += r;
+    try { const gems = NS.Game.S.under?.gems || {}; have = raw.reduce((n, k) => n + (gems[k] || 0), 0); } catch {}
+    let exp = 0, expOk = false;
+    try {
+      const G = NS.Game;
+      if (e.startLevel < e.targetLevel && typeof G.xpForNext === 'function') {
+        expOk = true;
+        let v = -Math.max(0, +(e.start.xp || 0));
+        for (let L = e.startLevel; L < e.targetLevel; L++) v += +G.xpForNext(L, e.start) || 0;
+        exp = Math.max(0, Math.round(v));
+      }
+    } catch {}
+    return { keys: raw.map((k) => String(k).split(':')), need, have, exp, expOk, lvGap: Math.max(0, e.targetLevel - e.startLevel) };
+  }
+  // 全图鉴异色推荐：候选练到满级时沿等级进化的最终形态与形态链（和 btTrain 的进化判定一致，用存档副本试算）
+  function tryTrainCands(starts, cap, base) {
+    const G = NS.Game, EV = NS.EVOLUTIONS || {}, flip = NS.CONFIG.FLIP_EVOLUTIONS || {};
+    const out = starts.map((s) => {
+      const m = { ...s, shiny: true };
+      delete m.hp; delete m.status;
+      const up = (+m.level || 1) < cap;
+      if (up) { m.level = cap; m.xp = 0; }
+      return { ids: [m.id], m, up };
+    });
+    const ups = out.filter((o) => o.up);
+    if (ups.length) {
+      try {
+        const all = out.map((o) => o.m), have = new Set(all.map((m) => m.uid));
+        const state = { ...(base || G.S), mons: [...((base || G.S).mons || []).filter((m) => m && !have.has(m.uid)), ...all] };
+        G.sandbox(state, () => {
+          for (const o of ups) {
+            const m = o.m;
+            for (let k = 0; k < 3; k++) {
+              const ways = (EV[m.id] || []).filter((e) => !flip[e.to]);
+              if (ways.length !== 1 || !ways[0].level) break;
+              let ev = [];
+              try { ev = G.levelEvolutions(m) || []; } catch {}
+              if (ev.length !== 1 || !Number.isInteger(ev[0]?.to)) break;
+              m.id = ev[0].to;
+              o.ids.push(m.id);
+            }
+          }
+        });
+      } catch {}
+    }
+    return out.map((o) => ({ ids: o.ids, mon: o.m }));
+  }
+  // 候选异色登记进对应地区异色图鉴后带来的额外加成：把它的形态链写入本次模拟用的存档副本
+  function tryShinyBase(x, esOrE, by) {
+    const base = x.base, G = NS.Game, es = Array.isArray(esOrE) ? esOrE : [esOrE];
+    let dex = null, seenShiny = null, changed = false;
+    const reg = (id) => {
+      if (!Number.isInteger(id) || id <= 0) return;
+      let b = id;
+      try { b = NS.FORMS?.baseOf?.(id) ?? id; } catch {}
+      const info = shinyDexOf(b, by);
+      if (!info?.d) return;   // 传说、幻之宝可梦和交换任务不计入异色图鉴
+      let got = false;
+      try { got = !!G.shinyGot(b); } catch {}
+      if (got) return;
+      if (!dex) { dex = { ...(base.dex || {}) }; seenShiny = { ...(base.seenShiny || {}) }; }
+      for (const sid of new Set([id, b])) {
+        const cur = dex[sid];
+        if (!cur) dex[sid] = { caught: 1, n: 1, firstAt: Date.now(), shiny: 1 };
+        else if (!cur.shiny) dex[sid] = { ...cur, shiny: 1 };
+        else continue;
+        seenShiny[sid] = true;
+        changed = true;
+      }
+    };
+    for (const e of es) for (const id of (e.chain?.length ? e.chain : [e.start.id])) reg(id);
+    return changed ? { ...base, dex, seenShiny, __tag: es.map((e) => e.pot.uid).join(',') } : null;
+  }
+  async function tryFindBox(f, x) {
+    const F = x.find, check = () => { if (x.job.stop) throw new Error('stopped'); };
+    const wrOf = (r) => r.wins / Math.max(1, r.n);
+    try {
+      const C = NS.CONFIG, zone = btZone(f) && !btElite(f) ? NS.LegendZones.get(f.id)?.level : 0;
+      const cap = Math.min(C.MAX_LEVEL, zone || C.MAX_LEVEL);
+      const tier = btElite(f) ? btFightTier(f) : f.kind === 'league' ? f.tier : 0;
+      const maxRank = tryRanks() ? Math.min(C.UNDERGROUND.RANK_MAX, tier || C.UNDERGROUND.RANK_MAX) : 0;
+      // v4.1.5：以编辑区里当前这套队伍作为胜率基准（之前误用旧的自动最优队，导致用户手动组的强队被当成 0%）
+      const baseSlots = tryCopy(x.slots);
+      const baseMons = baseSlots.map((s) => tryMon(s));
+      const ref = baseSlots.length ? await tryPlay(f, x, baseSlots, 1000, BT_FINAL)
+        : { n: BT_FINAL, wins: 0, won: Array(BT_FINAL).fill(0), took: Array(BT_FINAL).fill(0), as: Array(BT_FINAL).fill(0), s: 0, steps: Infinity, all: 0, far: 0 };
+      if (!tryAgain(f) && ref.wins === ref.n) {
+        x.boxrec = { list: [], sure: true, ref, base: baseMons, sig: F.sig, teams: [null, null] };
+        Object.assign(F, { list: null, boxrec: x.boxrec, on: false });
+        return;
+      }
+      // 全图鉴异色候选：已有异色按当前等级/等阶算起点；没有的异色按新获得 Lv.1、0 阶估算（抓/换方式不计）
+      const ownedShiny = new Map();
+      for (const m of [...NS.Game.allMons(), ...btAwayMons()]) {
+        if (!m || !m.id || !m.shiny) continue;
+        const cur = ownedShiny.get(m.id), better = !cur
+          || (m.rank || 0) > (cur.rank || 0)
+          || ((m.rank || 0) === (cur.rank || 0) && (m.level || 1) > (cur.level || 1));
+        if (better) ownedShiny.set(m.id, m);
+      }
+      const entries = [], seen = new Set();
+      for (const d of NS.POKEDEX || []) {
+        if (!Number.isInteger(d?.id) || !d.stats || seen.has(d.id)) continue;
+        seen.add(d.id);
+        const own = ownedShiny.get(d.id);
+        const start = own ? { ...own, shiny: true } : { ...btHypo(d.id, ADV().chapter), shiny: true, level: 1, rank: 0 };
+        const startLevel = Math.max(1, +start.level || 1), startRank = Math.max(0, +start.rank || 0);
+        const targetLevel = Math.max(startLevel, cap), targetRank = Math.max(startRank, maxRank);
+        entries.push({ id: d.id, start, own: !!own, startLevel, startRank, targetLevel, targetRank });
+      }
+      // 练到满级会沿等级进化：先批量算出最终形态与形态链，既用于模拟最终战力，也用于计算新登记异色图鉴的加成
+      const trained = tryTrainCands(entries.map((e) => e.start), cap, x.base);
+      // v4.1.5：推荐队伍补上性格加成——已有口味按原方向喂满，没有的按攻略推荐口味喂满（口味不列入宝石/经验成本）
+      const fullTasteOf = (m) => {
+        if (!NS.TASTES) return null;
+        const cur = m.taste;
+        const up = cur && cur.h && cur.up && typeof cur.up === 'object'
+          ? Object.keys(cur.up).filter((k) => Number(cur.up[k]) > 0 && k !== cur.h)
+          : [];
+        if (up.length) return tryTaste({ up, dn: cur.h });
+        const rec = tasteRecOf(m.id);
+        return rec ? tryTaste({ up: [rec.up], dn: rec.dn }) : null;
+      };
+      for (let i = 0; i < entries.length; i++) {
+        const e = entries[i], tr = trained[i] || { ids: [e.start.id], mon: { ...e.start } };
+        e.chain = tr.ids;
+        const pot = { ...tr.mon, level: e.targetLevel, rank: e.targetRank, xp: 0, shiny: true };
+        delete pot.hp; delete pot.status;
+        const ft = fullTasteOf(pot);
+        if (ft) pot.taste = ft;
+        e.pot = pot;
+      }
+      F.total = entries.length; F.done = 0;
+      const rated = await btRated(f, btFoes(f), x.job, entries.map((e) => e.pot));
+      const byUid = new Map(entries.map((e) => [e.pot.uid, e])), byId = new Map(entries.map((e) => [e.id, e]));
+      const ratedEntries = rated.map((r) => byUid.get(r.mon.uid)).filter(Boolean);
+      const ratedVal = new Map(rated.map((r) => [r.mon.uid, r]));
+      const costCache = new Map();
+      const costOf = (e) => { if (!costCache.has(e)) costCache.set(e, tryDexCost(e)); return costCache.get(e); };
+      const costScore = (c) => (c ? (c.exp || 0) + (c.need || 0) * 1e5 : Infinity);
+      const size = Math.max(1, btSize(f)), shinyBy = shinyDexBy();
+      const teamCost = (es) => {
+        let need = 0, have = 0, exp = 0, lvGap = 0, expOk = true, hasLv = false;
+        for (const e of es) {
+          const c = costOf(e);
+          need += c.need || 0; have += c.have || 0; exp += c.exp || 0; lvGap += c.lvGap || 0;
+          if (c.lvGap > 0) { hasLv = true; expOk = expOk && !!c.expOk; }
+        }
+        return { score: es.reduce((s, e) => s + costScore(costOf(e)), 0), need, have, exp, expOk: hasLv && expOk, lvGap };
+      };
+      // 以编辑区当前队伍建立全异色种子；同时按克制评分/counterTeam/零成本各建一支种子队
+      const oldEntries = baseMons.map((m) => m.shiny ? (byUid.get(m.uid) || byId.get(m.id)) : null).filter(Boolean);
+      const uniqEs = (list) => [...new Map(list.filter(Boolean).map((e) => [e.pot.uid, e])).values()];
+      const seedCur = baseMons.length === size && oldEntries.length === baseMons.length ? uniqEs(oldEntries) : null;
+      const fillTeam = (ordered) => {
+        const t = [];
+        for (const e of uniqEs(ordered)) {
+          if (t.length >= size) break;
+          if (tryBoxFits(f, [...t.map((x) => x.pot), e.pot])) t.push(e);
+        }
+        return t.length === size ? t : null;
+      };
+      const byCostRated = [...ratedEntries].sort((a, b) => costScore(costOf(a)) - costScore(costOf(b)));
+      const seeds = [], addSeed = (es) => {
+        if (!es || es.length !== size) return;
+        const k = es.map((e) => e.pot.uid).slice().sort().join('|');
+        if (!seeds.some((s) => s.map((e) => e.pot.uid).slice().sort().join('|') === k)) seeds.push(es);
+      };
+      addSeed(seedCur);
+      addSeed(fillTeam(ratedEntries));
+      try {
+        const c = NS.Adventure.counterTeam(ratedEntries.map((e) => {
+          const q = ratedVal.get(e.pot.uid) || {};
+          return { uid: e.pot.uid, value: +q.value || 0, dot: +q.dot || 0, para: +q.para || 0, legend: !!NS.Game.isLegend(e.pot.id) };
+        }), size, btElite(f) || f.kind === 'league' ? NS.CONFIG.ELITE.LEGENDS : Infinity) || [];
+        addSeed(fillTeam([...c.map((u) => byUid.get(u)), ...ratedEntries]));
+      } catch {}
+      addSeed(fillTeam([...ratedEntries.filter((e) => costScore(costOf(e)) <= 0), ...ratedEntries]));
+      addSeed(fillTeam(byCostRated));
+      // 可换入的候选池：克制评分前列 + 神兽/MEGA 形态 + 当前队伍已有异色（只留少量精选，避免全量两两换人模拟）
+      const swapPool = new Map();
+      for (const e of ratedEntries.slice(0, 8)) swapPool.set(e.pot.uid, e);
+      const fancy = ratedEntries.filter((e) => { try { return !!NS.FORMS?.isMega?.(e.pot.id) || !!NS.Game.isLegend(e.pot.id); } catch { return false; } });
+      for (const e of fancy.slice(0, 4)) swapPool.set(e.pot.uid, e);
+      for (const e of oldEntries) swapPool.set(e.pot.uid, e);
+      const pool = [...swapPool.values()];
+      const teamKey = (es) => es.map((e) => e.pot.uid).slice().sort().join('|');
+      const evalCache = new Map(), store = new Map();
+      const evalTeam = async (es, n) => {
+        if (!es || es.length > size) return null;
+        const mons = es.map((e) => e.pot);
+        if (!tryBoxFits(f, mons)) return null;
+        const k = `${teamKey(es)}:${n}`;
+        if (evalCache.has(k)) return evalCache.get(k);
+        const slots = tryBoxTeamSlots(mons), base = tryShinyBase(x, es, shinyBy);
+        const r = await tryPlay(f, x, slots, n >= BT_FINAL ? 1000 : 0, n, base);
+        const out = { es, slots, r, base };
+        evalCache.set(k, out);
+        return out;
+      };
+      const consider = (t) => {
+        if (!t) return;
+        const k = teamKey(t.es), prev = store.get(k);
+        if (!prev || wrOf(t.r) > wrOf(prev.r) || (wrOf(t.r) === wrOf(prev.r) && teamCost(t.es).score < teamCost(prev.es).score)) store.set(k, t);
+      };
+      // 初筛统一用 TRY_BOX_FEW 场，只有最后的候选队做 60 场复测
+      F.total = entries.length + seeds.length + size * pool.length + size * 5 * 2 + 3; F.done = entries.length;
+      // 先试种子队，再做一轮贪心换人：精选候选池里每个位置只试一次，不再两轮全量穷举
+      let winBest = null;
+      for (const es of seeds) {
+        check();
+        const t = await evalTeam(es, TRY_BOX_FEW); F.done++;
+        if (!t) continue;
+        consider(t);
+        if (!winBest || wrOf(t.r) > wrOf(winBest.r) || (wrOf(t.r) === wrOf(winBest.r) && tryWorth(f, t.r) > tryWorth(f, winBest.r))) winBest = t;
+      }
+      if (winBest) {
+        let move = null;
+        const curUids = new Set(winBest.es.map((e) => e.pot.uid));
+        for (let i = 0; i < winBest.es.length; i++) for (const cand of pool) {
+          if (curUids.has(cand.pot.uid)) continue;
+          check();
+          const t = await evalTeam(winBest.es.map((x, j) => (j === i ? cand : x)), TRY_BOX_FEW); F.done++;
+          if (!t) continue;
+          consider(t);
+          if (wrOf(t.r) > wrOf(winBest.r) - 1e-9 && (!move || wrOf(t.r) > wrOf(move.r) || (wrOf(t.r) === wrOf(move.r) && tryWorth(f, t.r) > tryWorth(f, move.r)))) move = t;
+        }
+        if (move && wrOf(move.r) > wrOf(winBest.r) + 1e-9) winBest = move;
+      }
+      // 培养最少队：从已达 65% 的队伍里最便宜的一支出发，精简候选
+      const starts = [];
+      const cheapQual = [...store.values()].filter((t) => wrOf(t.r) >= TRY_BOX_MIN_RATE)
+        .sort((a, b) => teamCost(a.es).score - teamCost(b.es).score || wrOf(b.r) - wrOf(a.r));
+      if (cheapQual[0]) starts.push(cheapQual[0]);
+      for (const start of starts) {
+        let cur = start;
+        for (let round = 0; round < 2; round++) {
+          const curCost = teamCost(cur.es).score;
+          const curUids = new Set(cur.es.map((e) => e.pot.uid));
+          let bestMove = null;
+          for (let i = 0; i < cur.es.length; i++) {
+            const cs = costScore(costOf(cur.es[i]));
+            if (!(cs > 0)) continue;
+            const cheaper = byCostRated.filter((c) => !curUids.has(c.pot.uid) && costScore(costOf(c)) < cs);
+            if (!cheaper.length) continue;
+            const picks = new Map();
+            for (const c of cheaper.slice(0, 3)) picks.set(c.pot.uid, c);
+            for (const c of [...cheaper].sort((a, b) => (+ratedVal.get(b.pot.uid)?.value || 0) - (+ratedVal.get(a.pot.uid)?.value || 0)).slice(0, 2)) picks.set(c.pot.uid, c);
+            for (const cand of picks.values()) {
+              check();
+              const t = await evalTeam(cur.es.map((x, j) => (j === i ? cand : x)), TRY_BOX_FEW); F.done++;
+              if (!t || wrOf(t.r) < TRY_BOX_MIN_RATE) continue;
+              consider(t);
+              const tc = teamCost(t.es).score;
+              if (tc < curCost - 1e-9 && (!bestMove || tc < teamCost(bestMove.es).score - 1e-9 || (Math.abs(tc - teamCost(bestMove.es).score) < 1e-9 && wrOf(t.r) > wrOf(bestMove.r)))) bestMove = t;
+            }
+          }
+          if (!bestMove) break;
+          cur = bestMove;
+        }
+      }
+      // 最终按 60 场复测：胜率队取最高且优于当前队伍；培养最少队取 ≥65% 里培养成本最低
+      const finalMap = new Map();
+      const addFinal = (t) => { if (t) { const k = teamKey(t.es); if (!finalMap.has(k)) finalMap.set(k, t); } };
+      addFinal(winBest);
+      [...store.values()].filter((t) => wrOf(t.r) >= TRY_BOX_MIN_RATE)
+        .sort((a, b) => teamCost(a.es).score - teamCost(b.es).score || wrOf(b.r) - wrOf(a.r))
+        .slice(0, 2).forEach(addFinal);
+      const finalized = [];
+      for (const t of finalMap.values()) {
+        check();
+        const fin = await evalTeam(t.es, BT_FINAL); F.done++;
+        if (fin) { consider(fin); finalized.push(fin); }
+      }
+      const win = finalized
+        .filter((t) => tryClear(f, t.r, ref) && (wrOf(t.r) > wrOf(ref) || tryAgain(f)))
+        .sort((a, b) => (wrOf(b.r) - wrOf(a.r)) || (tryWorth(f, b.r) - tryWorth(f, a.r)) || (teamCost(a.es).score - teamCost(b.es).score))[0] || null;
+      const min = finalized
+        .filter((t) => wrOf(t.r) >= TRY_BOX_MIN_RATE)
+        .sort((a, b) => (teamCost(a.es).score - teamCost(b.es).score) || (wrOf(b.r) - wrOf(a.r)) || (tryWorth(f, b.r) - tryWorth(f, a.r)))[0] || null;
+      const mk = (t, kind) => {
+        if (!t) return null;
+        const c = teamCost(t.es);
+        const keys = [];
+        for (const e of t.es) for (const k of costOf(e).keys || []) if (!keys.some((x) => x.join() === k.join())) keys.push(k);
+        const train = t.es.filter((e) => { const q = costOf(e); return q.need > 0 || q.lvGap > 0; });
+        return { kind, es: t.es, entries: t.es, slots: t.slots, r: t.r, ref, sig: F.sig, cost: { ...c, keys }, train,
+          cap: Math.max(...t.es.map((e) => e.targetLevel)), rank: Math.max(...t.es.map((e) => e.targetRank)) };
+      };
+      const teams = [mk(win, 'win'), mk(min, 'min')];
+      x.boxrec = { sure: false, ref, base: baseMons.map((m) => m.uid), sig: F.sig, teams };
+      Object.assign(F, { list: null, boxrec: x.boxrec, on: false });
+      for (const tm of teams) if (tm) x.res.set(trySig(tm.slots), tm.r);
+    } catch (e) {
+      if (x.job.stop) { F.on = false; return; }
+      fault(`dex training ${x.key}`, e);
+      F.on = false; F.failed = true;
+    }
   }
   // What a change found sets on each Pokémon it is of, by uid; and whether the team as it is now has all of it. Trying
   // one on adds it to what is changed by then, and pressed again it goes back to what was there.
@@ -286,10 +605,11 @@
   function tryList(f, x) {
     const b = x.box, key = JSON.stringify([x.sel, { ...b, page: 0 }, trySort, trySig(x.slots)]);
     if (x.list?.key === key) return x.list.items;
-    const q = b.q.trim(), hits = q && new Set(searchHits(q, formsByBase(), Infinity)), rest = x.slots.filter((_, i) => i !== x.sel).map(tryMon), out = new Set([...rest.map((m) => m.uid), x.slots[x.sel]?.mon.uid]);
-    const asked = (m) => !out.has(m.uid) && (!q || hits.has(m.id)) && (!b.type || !!NS.Game.DEX[m.id]?.types.includes(b.type)) && btFits(f, [...rest.map((o) => o.uid), m.uid], [...rest, m]);
-    const own = b.neu ? [] : x.pool.own.filter((m) => (!b.shiny || m.shiny) && (!b.fav || m.fav) && asked(m));
-    const neu = b.neu || (q && !b.shiny && !b.fav) ? x.pool.neu.filter(asked) : [];
+    const q = b.q.trim(), searching = !!q, hits = searching && new Set(searchHits(q, formsByBase(), Infinity)), rest = x.slots.filter((_, i) => i !== x.sel).map(tryMon), out = new Set([...rest.map((m) => m.uid), x.slots[x.sel]?.mon.uid]);
+    const asked = (m) => !out.has(m.uid) && (!searching || hits.has(m.id)) && (!b.type || !!NS.Game.DEX[m.id]?.types.includes(b.type)) && btFits(f, [...rest.map((o) => o.uid), m.uid], [...rest, m]);
+    // 搜索时直接同时列出已有和没有的，不必再点「没有的」筛选
+    const own = !searching && b.neu ? [] : x.pool.own.filter((m) => (!b.shiny || m.shiny) && (!b.fav || m.fav) && asked(m));
+    const neu = searching || b.neu ? x.pool.neu.filter(asked) : [];
     x.list = { key, items: [...tryOrder(own).map((m) => ({ m, neu: false })), ...tryOrder(neu, true).map((m) => ({ m, neu: true }))] };
     return x.list.items;
   }
@@ -330,9 +650,17 @@
     else if (what === 'full') set('full', true, s.ed.full);
     else if (what === 'shiny') set('shiny', true, s.ed.shiny);
     else if (what === 'up' || what === 'dn') tryFeed(s, what, v);
-    else if (what === 'find' && x.slots.length) x.find = { sig: before, on: true, done: 0, total: 0, list: null };
+    else if (what === 'find' && x.slots.length) { x.find = { sig: before, on: true, done: 0, total: 0, list: null }; x.boxrec = null; }
+    else if (what === 'findbox') { x.find = { sig: before, on: true, done: 0, total: 0, list: null, mode: 'box' }; x.boxrec = null; }
     else if (what === 'stop') { x.find = null; x.job.stop = true; }
     else if (what === 'use' && x.find?.list?.[+v]) tryUse(x, x.find.list[+v]);
+    else if (what === 'usebox' && x.boxrec?.teams?.[+v]) {
+      const it = x.boxrec.teams[+v];
+      x.slots = tryCopy(it.slots);
+      x.sel = Math.max(0, Math.min(it.i ?? 0, x.slots.length - 1));
+      x.pick = false; x.find = null;
+      // 保留推荐队伍卡片：套用后仍显示，方便对比「胜率队 / 培养最少队」并再次切换
+    }
     x.failed = false;
     if (trySig(x.slots) !== before) {
       if (x.find?.on) x.find = null;   // it was finding for the team as it was

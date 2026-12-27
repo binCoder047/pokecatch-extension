@@ -27,7 +27,7 @@
   async function btRated(f, foes, job, box = null) {
     const G = NS.Game, away = new Set(btAwayMons().map((m) => m?.uid)), uids = new Set(), out = [];
     let slice = Date.now();
-    for (const m of box || [...G.allMons(), ...btAwayMons(), ...btLent(f)]) {
+    for (const m of box || [...G.allMons(), ...btAwayMons(), ...(btBorrowFriend ? btLent(f) : [])]) {
       if (job.stop) throw new Error('stopped');
       if (!m || uids.has(m.uid) || !btCan(f, m) || (!btIgnoreMining && away.has(m.uid))) continue;
       uids.add(m.uid);
@@ -258,7 +258,7 @@
     // Moves set aside for the best (btBanTry): a fight with one foe, played with your box as it is; not for the queue,
     // which puts teams in without them. Offered, the team shows its chance without them on the same fresh runs as the
     // one with them, and so does the team in place; the runs shown to begin with stay to compare by (won)
-    if (base && !box && !cost && !use.home && btBanFight(f) && top.wins < nf) {
+    if (btAutoBan && base && !box && !cost && !use.home && btBanFight(f) && top.wins < nf) {
       const x = await btBanTry(f, job, base, mons, top.uids, nf, clock, top.wins);
       if (x) {
         if (cur) cur = { ...(cur.uids.join() === top.uids.join() ? x.plain : await play.final(cur.uids, x.plain.n, BT_BAN_FRESH)), won: cur.won, held };

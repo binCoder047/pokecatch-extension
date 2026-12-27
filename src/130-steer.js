@@ -3,8 +3,7 @@
   // step, and so the table, the shiny number draws from. A shiny met on the wrong species can be met again: leaving during
   // its battle hands the number back. Moves are the map's own buttons, paced like every other move. A phenomenon, roamer
   // or item step can still shift a fresh run, so every tick plans again from the run the game actually built.
-  const LAND_AHEAD = 40;     // more wild battles than a fresh run of any chapter holds
-  const LAND_TRIES = 10;     // moves for one shiny number before leaving it be
+  // 提前量（shinyLead）、重开上限（shinyTries）和清场上限（shinyCleanMax）都在「路闪策略」里可调（默认 40 / 10 / 10）
   const LAND_MARGIN = 0.05;  // the run in progress keeps a shiny unless a move gives a target this much more often
   let landing = null;        // the plan holding the run or moving for a shiny this tick
   let landRun = { n: -1, moves: 0 };
@@ -19,33 +18,49 @@
       return Array.isArray(a) ? a.filter((x) => x && typeof x.tag === 'string' && typeof x.text === 'string').slice(-SH_LOG_MAX) : [];
     } catch { return []; }
   })();
+  let shinyLogWho = null;
+  // 日志按存档隔离：切换存档后只保留当前存档的记录
+  function syncShinyLog() {
+    let who = '';
+    try { who = trainerKey(); } catch {}
+    if (!who || shinyLogWho === who) { shinyLogWho ||= who; return; }
+    shinyLogWho = who;
+    const keep = shinyLog.filter((x) => !x.who || x.who === who);
+    if (keep.length !== shinyLog.length) { shinyLog = keep; store.set('shinyLog', shinyLog); }
+  }
   function shinyLogAdd(tag, text) {
     if (!text) return;
+    syncShinyLog();
     const line = String(text).slice(0, 300);
     const last = shinyLog.at(-1);
     if (last && last.tag === tag && last.text === line) { last.t = Date.now(); last.n = (last.n || 1) + 1; }
-    else shinyLog.push({ t: Date.now(), tag, text: line, n: 1 });
+    else shinyLog.push({ t: Date.now(), tag, text: line, n: 1, ...(shinyLogWho ? { who: shinyLogWho } : {}) });
     if (shinyLog.length > SH_LOG_MAX) shinyLog.splice(0, shinyLog.length - SH_LOG_MAX);
     store.set('shinyLog', shinyLog);
   }
   function shinyLogClear() { shinyLog = []; store.del('shinyLog'); }
   function shinyLogText() {
+    syncShinyLog();
     const f = (n) => String(n).padStart(2, '0');
     return shinyLog.map((x) => {
       const d = new Date(x.t);
       return `[${f(d.getHours())}:${f(d.getMinutes())}:${f(d.getSeconds())}] ${x.tag}${x.n > 1 ? `×${x.n}` : ''} ${x.text}`;
     }).join('\n');
   }
-  // 快速刷等待：异色还远（> LAND_AHEAD 场）时在选定章节反复重开刷草丛，进入 LAND_AHEAD 场以内交回落点追踪。
+  // 快速刷等待：异色还远（> shinyLead 场）时在选定章节反复重开刷草丛，进入 shinyLead 场以内交回落点追踪。
   const FAST_NODE_STOP = new Set(['trainer', 'gym', 'elite', 'boss', 'legend', 'raid', 'mega', 'megaRaid', 'tower', 'league']);
   const FAST_NODE_PASS = /(shop|store|mart|market|merchant|boutique|question|unknown|item|find|gift|trade|egg|unlock)/;
   let fastWasActive = false, fastSig = '', landLastAct = '';
   let cleanWatch = null;   // { ch, fromNodes, tries, pendingUntil, cleaning, status }
-  const CLEAN_MAX = 10, FAST_RESTART_GRACE = 8000;
+  const FAST_RESTART_GRACE = 8000;
 
-  function specialWildCount(nodes) {
-    let n = 0;
-    for (const node of Array.isArray(nodes) ? nodes : []) if (node?.type === 'wild' && node.phenom) n++;
+  // 只数落点及之前的特殊节点：落在后面的节点不影响这一只异色，不必为它们重开
+  function specialWildCount(nodes, until = Infinity) {
+    let n = 0, i = 0;
+    for (const node of Array.isArray(nodes) ? nodes : []) {
+      if (i++ > until) break;
+      if (node?.type === 'wild' && node.phenom) n++;
+    }
     return n;
   }
   function fastNodeKind(node) {
@@ -54,6 +69,7 @@
     const t = String(raw).trim().toLowerCase();
     if (t === 'wild') return node.special ? 'stop' : 'grass';
     if (t === 'heal') return 'pass';
+    if (FAST_NODE_STOP.has(t)) return 'stop';
     if (FAST_NODE_PASS.test(t)) return 'pass';
     const label = String(node.name || node.label || '').toLowerCase();
     if (FAST_NODE_PASS.test(label) || /(商店|超市|市场)/.test(label)) return 'pass';
@@ -67,12 +83,8 @@
     const list = fastChapterList(adv);
     if (!list.length) return null;
     if (shinyFastCh != null && list.includes(shinyFastCh)) return shinyFastCh;
-    let best = list[0], score = -1;
-    for (const ch of list) {
-      const n = freshWilds(ch).length;
-      if (n > score || (n === score && ch === adv?.chapter)) { score = n; best = ch; }
-    }
-    return best;
+    const cur = (adv?.chapter | 0);
+    return list.includes(cur) ? cur : list[0];
   }
   function fastSetStatus(sig, text, logText = null) {
     status = text;
@@ -85,7 +97,7 @@
     const adv = ADV(), t = T();
     if (!adv || special(adv)) return false;
     const need = plan.n - wildNext();
-    if (!(need > LAND_AHEAD)) return false;
+    if (!(need > shinyLead)) return false;
     landing = plan;
     fastWasActive = true;
     if (adv.paused) { fastSetStatus('paused', t.gamePaused); return true; }
@@ -99,7 +111,7 @@
         const want = plan.n;
         schedule('restart', ch, () => {
           const a = ADV(), n = landNext();
-          return !!(shinyAuto && shinyFast && a && !special(a) && a.chapter !== ch && fastChapter(a) === ch && n && n.n === want && n.n - wildNext() > LAND_AHEAD);
+          return !!(shinyAuto && shinyFast && a && !special(a) && a.chapter !== ch && fastChapter(a) === ch && n && n.n === want && n.n - wildNext() > shinyLead);
         });
       } else status = t.shFastGo(place, num(need));
       return true;
@@ -129,7 +141,7 @@
     const want = plan.n;
     schedule('restart', ch, () => {
       const a = ADV(), n = landNext();
-      return !!(shinyAuto && shinyFast && a && !special(a) && a.chapter === ch && a.nodes === nodes && fastChapter(a) === ch && n && n.n === want && n.n - wildNext() > LAND_AHEAD);
+      return !!(shinyAuto && shinyFast && a && !special(a) && a.chapter === ch && a.nodes === nodes && fastChapter(a) === ch && n && n.n === want && n.n - wildNext() > shinyLead);
     });
   }
   function setShinyFast(on) {
@@ -147,6 +159,58 @@
     const pick = fastChapter();
     shinyLogAdd('快速刷', `快速刷章节改为 ${pick == null ? '无' : placeName(pick)}`);
     cancelQueued(); tick(true);
+  }
+  function setShinyLead(v) {
+    shinyLead = clampLead(v, shinyLead);
+    store.set('shinyLead', shinyLead);
+    cancelQueued(); tick(true);
+  }
+  function setShinyTries(v) {
+    shinyTries = clampStep(v, shinyTries);
+    store.set('shinyTries', shinyTries);
+    cancelQueued(); tick(true);
+  }
+  function setShinyClean(on) {
+    shinyClean = on === true;
+    store.set('shinyClean', shinyClean);
+    if (!shinyClean) cleanWatch = null;
+    cancelQueued(); tick(true);
+  }
+  function setShinyCleanMax(v) {
+    shinyCleanMax = clampStep(v, shinyCleanMax);
+    store.set('shinyCleanMax', shinyCleanMax);
+    cancelQueued(); tick(true);
+  }
+  function setShinySound(on) {
+    shinySound = on === true;
+    store.set('shinySound', shinySound);
+    if (shinySound) shinyChime();
+    tick(true);
+  }
+  // 野生异色进入对战时响一声短提示（默认关）
+  let shinyChimeN = -1;
+  function shinyChime() {
+    if (!shinySound) return;
+    const b = ADV()?.battle, s = liveShiny(b);
+    if (!s) { shinyChimeN = -1; return; }
+    if (shinyChimeN === b.wk) return;
+    shinyChimeN = b.wk;
+    try {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return;
+      const ac = (shinyChime.ac ||= new AC());
+      if (ac.state === 'suspended') void ac.resume();
+      const now = ac.currentTime;
+      [880, 1174.66].forEach((f, i) => {
+        const o = ac.createOscillator(), g = ac.createGain();
+        o.type = 'sine'; o.frequency.value = f;
+        g.gain.setValueAtTime(0.0001, now + i * 0.16);
+        g.gain.exponentialRampToValueAtTime(0.22, now + i * 0.16 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.16 + 0.15);
+        o.connect(g).connect(ac.destination);
+        o.start(now + i * 0.16); o.stop(now + i * 0.16 + 0.16);
+      });
+    } catch {}
   }
   // The species steering goes for at battle n: the pick made for it, or the targets. A pick is over once its battle has
   // passed, or on another trainer's save.
@@ -393,7 +457,7 @@
     return draws.length && ![plan.stay, plan.move, plan.later].some((o) => o?.g > 0) ? landWith(adv, w, live, next, ids, draws) : plan;
   }
   function landWith(adv, w, live, next, ids, draws) {
-    const n = next.n, plan = { n, w, live, ids, draws, berry: next.berry, mult: next.mult, far: n - w > LAND_AHEAD, stay: null, move: null, later: null, goal: new Set(ids) };
+    const n = next.n, plan = { n, w, live, ids, draws, berry: next.berry, mult: next.mult, far: n - w > shinyLead, stay: null, move: null, later: null, goal: new Set(ids) };
     const at = live || plan.far ? null : numberedAhead(adv).find((x) => x.n === n);
     if (at && shinyAt(n, regionOfCh(adv.chapter), next.mult)) plan.stay = { i: at.i, ...landOdds(adv.nodes[at.i], adv.chapter, n, draws) };
     // A move now puts the shiny at index d of the fresh run, a restart once j battles are left at index j
@@ -407,7 +471,7 @@
         if (o.p > 0) (j === d ? moves : later).push({ ch, step: list[j].step, j, ...o });
       }
     }
-    plan.goal = landGoal([...(plan.stay ? [plan.stay] : []), ...moves, ...later], ids, Math.max(1, LAND_TRIES - (landRun.n === n ? landRun.moves : 0)));
+    plan.goal = landGoal([...(plan.stay ? [plan.stay] : []), ...moves, ...later], ids, Math.max(1, shinyTries - (landRun.n === n ? landRun.moves : 0)));
     if (plan.stay) plan.stay.g = goalP(plan.stay, plan.goal);
     for (const o of moves) {
       const g = goalP(o, plan.goal), best = plan.move;
@@ -446,7 +510,7 @@
     return move ? { kind: 'move', ch: move.ch, o: move } : { kind: 'none' };
   }
   // ---------- Holding a shiny ----------
-  // A pick of yours you hold (Wait for its time) keeps its shiny for it whatever it takes. Further than LAND_AHEAD
+  // A pick of yours you hold (Wait for its time) keeps its shiny for it whatever it takes. Further than shinyLead
   // battles off, steering plays the chapter you set to pass battles in (idleWild; none leaves you be). Within them, while
   // no place lands the pick now but a time ahead in the next 24 hours does (shinyLater), it idles in a League, whose
   // rooms hold only trainers and so take no wild number: the one you are in, else the one you set (idleLeague), else the
@@ -501,7 +565,7 @@
     const { n, far } = plan;
     schedule('go', a.ch, () => {
       const p = landPlan();
-      if (!p || p.n !== n || p.far !== far || (!far && landRun.moves < LAND_TRIES && landAct(p).kind !== 'none')) return false;
+      if (!p || p.n !== n || p.far !== far || (!far && landRun.moves < shinyTries && landAct(p).kind !== 'none')) return false;
       const b = holdFor(p);
       return b?.kind === a.kind && b.ch === a.ch;
     });
@@ -534,7 +598,16 @@
       landRun = { n: -1, moves: 0 };
       const mon = NS.Game.S.mons?.find((m) => m?.wk === done && m.shiny), picked = choiceFor(done);
       normChoice();
-      if (mon && shinyPicks.delete(mon.id)) { store.set('shinyPicks', [...shinyPicks]); announce(t.shGot(rawName(mon.id))); return; }
+      const gone = mon ? [...shinyPicks].filter((id) => {
+        if (id === mon.id) return true;
+        try { return familyOf(id).includes(mon.id); } catch { return false; }
+      }) : [];
+      if (mon && gone.length) {
+        for (const id of gone) shinyPicks.delete(id);
+        store.set('shinyPicks', [...shinyPicks]);
+        announce(t.shGot(rawName(mon.id)));
+        return;
+      }
       if (mon && mon.id === picked) { announce(t.shGotPick(rawName(mon.id))); return; }
     }
     normChoice();
@@ -542,10 +615,11 @@
     pickOff = -1;
     let plan = landPlan();
     if (!plan) { cleanWatch = null; fastWasActive = false; fastSig = ''; return; }
+    if (cleanWatch && !shinyClean) cleanWatch = null;
     if (landRun.n !== plan.n) landRun = { n: plan.n, moves: 0 };
     if (fastWasActive && !(shinyFast && shinyAuto && plan.far && !plan.live)) {
       fastWasActive = false; fastSig = '';
-      if (shinyFast && shinyAuto && !plan.far) shinyLogAdd('快速刷', t.shFastHandoff(LAND_AHEAD));
+      if (shinyFast && shinyAuto && !plan.far) shinyLogAdd('快速刷', t.shFastHandoff(shinyLead));
     }
     if (cleanWatch) {
       if (cleanWatch.cleaning) {
@@ -560,12 +634,14 @@
       if (cleanWatch && adv.chapter === cleanWatch.ch && adv.nodes !== cleanWatch.fromNodes) {
         const fresh = Array.isArray(adv.nodes) ? adv.nodes : [];
         cleanWatch.fromNodes = fresh;
-        const specials = specialWildCount(fresh);
+        // 只看落点及之前的特殊节点；落点还没出现在本轮里时按整张图算
+        const hit = !plan.live ? numberedAhead(adv).find((x) => x.n === plan.n) : null;
+        const specials = specialWildCount(fresh, hit ? hit.i : Infinity);
         if (!specials) {
           if (cleanWatch.tries) shinyLogAdd('清场', `第 ${adv.chapter + 1} 章重开 ${cleanWatch.tries} 次后已无占野外计数的特殊节点`);
           cleanWatch = null;
-        } else if (cleanWatch.tries >= CLEAN_MAX) {
-          shinyLogAdd('清场', `第 ${adv.chapter + 1} 章连续重开 ${CLEAN_MAX} 次仍有 ${specials} 个占野外计数的特殊节点，按当前地图继续`);
+        } else if (cleanWatch.tries >= shinyCleanMax) {
+          shinyLogAdd('清场', `第 ${adv.chapter + 1} 章连续重开 ${shinyCleanMax} 次仍有 ${specials} 个占野外计数的特殊节点，按当前地图继续`);
           cleanWatch = null;
         } else if (!plan.live && !shinyOnRun(adv)) {
           const attempt = ++cleanWatch.tries;
@@ -590,13 +666,13 @@
     }
     if (plan.far) {
       if (shinyAuto && shinyFast && fastTick(plan)) return;
-      // A held pick no place lands now waits in the League within LAND_AHEAD, named here with when; far off, battles
+      // A held pick no place lands now waits in the League within shinyLead, named here with when; far off, battles
       // pass in the chapter set for it, the other modes waiting
       const held = !plan.live && heldAt(plan.n), L = held ? holdLeague() : null;
       if (L) holding = { n: plan.n, league: NS.Adventure.loopKey(L[0]), steer: false };
       const later = L && ![plan.move, plan.later].some((o) => o?.g > 0) ? pickLater(plan.n, plan.mult) : null;
-      const then = later ? t.shFarPark(LAND_AHEAD, leagueName(L[0]), fmtAt(later.at))
-        : plan.later && plan.later.ch !== adv.chapter ? t.shFarGo(LAND_AHEAD, placeName(plan.later.ch)) : t.shFarAt(LAND_AHEAD);
+      const then = later ? t.shFarPark(shinyLead, leagueName(L[0]), fmtAt(later.at))
+        : plan.later && plan.later.ch !== adv.chapter ? t.shFarGo(shinyLead, placeName(plan.later.ch)) : t.shFarAt(shinyLead);
       status = plan.berry ? t.shFarBerry(plan.n - plan.w, itemName(plan.berry), then) : t.shFar(plan.n - plan.w, then);
       const h = L ? holdFor(plan) : null;
       if (!h) return;
@@ -611,7 +687,7 @@
     // landing it as well; any other gives way to the targets, and takes over again as soon as it can be caught. Held,
     // its shiny stays its own meanwhile: a hidden tab loops the League (onHide) and no berry is eaten for it early
     // (berryTick).
-    const spent = landRun.moves >= LAND_TRIES;
+    const spent = landRun.moves >= shinyTries;
     let a = spent ? { kind: 'none' } : landAct(plan);
     const held = heldAt(plan.n), L = held ? holdLeague() : null, lk = L ? NS.Adventure.loopKey(L[0]) : null;
     let hold = L && a.kind !== 'none' ? { n: plan.n, league: lk, steer: true } : null;
@@ -628,7 +704,7 @@
     const actSig = `${a.kind}|${a.ch ?? ''}|${plan.n}|${landRun.moves}`;
     if (actSig !== landLastAct) {
       landLastAct = actSig;
-      shinyLogAdd('定位', `${a.kind}${a.ch != null ? ` → 第 ${a.ch + 1} 章` : ''} · 异色 n=${plan.n}（还差 ${plan.n - plan.w} 场）· 已重开 ${landRun.moves}/${LAND_TRIES} 次`);
+      shinyLogAdd('定位', `${a.kind}${a.ch != null ? ` → 第 ${a.ch + 1} 章` : ''} · 异色 n=${plan.n}（还差 ${plan.n - plan.w} 场）· 已重开 ${landRun.moves}/${shinyTries} 次`);
     }
     landing = plan; holding = hold;
     if (a.kind === 'park' || a.kind === 'parked') {
@@ -656,14 +732,14 @@
   function landMove(plan, a) {
     const { n } = plan, { kind, ch } = a;
     if (!cleanWatch || cleanWatch.ch !== ch) {
-      if (!cleanWatch || !cleanWatch.cleaning) cleanWatch = { ch, fromNodes: ADV()?.nodes || null, tries: 0, pendingUntil: Date.now() + 12000, cleaning: false, status: status || '' };
+      if (shinyClean && (!cleanWatch || !cleanWatch.cleaning)) cleanWatch = { ch, fromNodes: ADV()?.nodes || null, tries: 0, pendingUntil: Date.now() + 12000, cleaning: false, status: status || '' };
     } else if (!cleanWatch.cleaning) cleanWatch.status = status || cleanWatch.status;
     schedule(ch === ADV().chapter ? 'restart' : 'go', ch, () => {
       const p = landPlan();
-      if (!p || p.far || p.n !== n || landRun.n !== n || landRun.moves >= LAND_TRIES) return false;
+      if (!p || p.far || p.n !== n || landRun.n !== n || landRun.moves >= shinyTries) return false;
       const b = landAct(p);
       if (b.kind !== kind || b.ch !== ch) return false;
-      if (kind === 'move' || kind === 'reroll') landRun.moves++;
+      if (kind === 'move' || kind === 'reroll') { landRun.moves++; shinyStat('restarts'); }
       return true;
     });
   }
@@ -675,6 +751,35 @@
     landRun = { n: -1, moves: 0 };
     cancelQueued();
     tick(true);
+  }
+  // 批量加入目标（异色图鉴缺口）：去重并跳过不能野生遇到的目标
+  function addShinyPicks(ids) {
+    let added = 0;
+    for (const raw of Array.isArray(ids) ? ids : []) {
+      const id = +raw;
+      if (!Number.isInteger(id) || id <= 0 || shinyPicks.has(id) || noHunt(id)) continue;
+      shinyPicks.add(id); added++;
+    }
+    if (!added) return 0;
+    store.set('shinyPicks', [...shinyPicks]);
+    landRun = { n: -1, moves: 0 };
+    cancelQueued(); tick(true);
+    return added;
+  }
+  // 目标拖拽排序：按传入顺序重排已有目标，未传入的保持原顺序排在后面
+  function setShinyPickOrder(ids) {
+    const order = [];
+    for (const raw of Array.isArray(ids) ? ids : []) {
+      const id = +raw;
+      if (shinyPicks.has(id) && !order.includes(id)) order.push(id);
+    }
+    for (const id of shinyPicks) if (!order.includes(id)) order.push(id);
+    const before = [...shinyPicks];
+    if (order.length === before.length && order.every((id, i) => id === before[i])) return;
+    shinyPicks = new Set(order);
+    store.set('shinyPicks', [...shinyPicks]);
+    landRun = { n: -1, moves: 0 };
+    cancelQueued(); tick(true);
   }
   // Picking a species from what a shiny can be steers for it alone with that shiny, counting on the draw berries its row
   // needs (draws), which steering eats in time; picking it again cancels it. Another species picked for a held battle
@@ -704,17 +809,33 @@
     cancelQueued();
     tick(true);
   }
-  // With the switch on, the next shiny within LAND_AHEAD battles that has no pick and lands on no target gets one: of
-  // what it can be in reach whose one ball holds, or holds after a capture berry in the bag, the guide's best-ranked
-  // recommendation, never one only draw berries give. It stays while it stays in reach; you can change or cancel it.
+  // 交换热度：游戏按异色在世界交换里的价值给的评分（越高越容易换到好东西）
+  let shinyHeatCache = { hour: -1, map: new Map() };
+  function shinyHeat(id) {
+    try {
+      const W = NS.WorldTrade;
+      if (typeof W?.shinyScore !== 'function') return 0;
+      const hour = Math.floor(Date.now() / 3600000);
+      if (shinyHeatCache.hour !== hour) shinyHeatCache = { hour, map: new Map() };
+      if (!shinyHeatCache.map.has(id)) shinyHeatCache.map.set(id, Number(W.shinyScore(id)) || 0);
+      return shinyHeatCache.map.get(id);
+    } catch { return 0; }
+  }
+  // With the switch on, the next shiny within shinyLead battles that has no pick and lands on no target gets one: of
+  // what it can be in reach whose one ball holds, or holds after a capture berry in the bag, the one not owned yet and
+  // with the highest world-trade heat, never one only draw berries give. It stays while it stays in reach; you can
+  // change or cancel it.
   function autoChoose() {
     const next = shinyAutoPick ? landNext() : null;
-    if (!next || next.n - wildNext() > LAND_AHEAD) return;
+    if (!next || next.n - wildNext() > shinyLead) return;
     const c = choiceAt(next.n);
     if (c && !c.auto) return;
-    const r = shinyRows(next.n, next.mult), can = r.rows.filter((o) => (o.ok || o.eat) && !o.draws);
+    const r = shinyRows(next.n, next.mult, true), can = r.rows.filter((o) => (o.ok || o.eat) && !o.draws);
     if (c && can.some((o) => o.base === r.pick)) return;
-    const best = can.some((o) => o.target != null) ? null : can.filter((o) => o.rec).sort((a, b) => a.rec.rank - b.rec.rank)[0];
+    const best = can.some((o) => o.target != null) ? null : can.slice().sort((a, b) => {
+      const oa = shinyHeld(a.id) ? 1 : 0, ob = shinyHeld(b.id) ? 1 : 0;
+      return oa - ob || shinyHeat(b.id) - shinyHeat(a.id) || (b.p || 0) - (a.p || 0) || a.id - b.id;
+    })[0] || null;
     if (best || c) {
       setChoice(next.n, best ? { n: next.n, id: best.id, who: trainerKey(), auto: true } : null);
       if (best) shinyLogAdd('定位', `自动选定 ${rawName(best.id)}（第 ${next.n} 场异色）`);
@@ -733,4 +854,129 @@
     if (on) { setResting(false); unpause('shiny'); }
     shinyLogAdd('定位', shinyAuto ? '开启异色定位' : '关闭异色定位');
     store.set('shinyAuto', shinyAuto); syncControls(); tick(true);
+  }
+
+  // ---------- 路闪统计 ----------
+  // 自统计起记录：野外场次、定位重开、自动吃果与抓到的野生异色；按存档隔离
+  let shinyStats = (() => {
+    try {
+      const s = store.get('shinyStats', null);
+      return s && typeof s === 'object' && typeof s.who === 'string' ? s : null;
+    } catch { return null; }
+  })();
+  let statWildN = null;
+  function shinyStatsBase() {
+    let who = '';
+    try { who = trainerKey(); } catch {}
+    if (!who) return null;
+    if (!shinyStats || shinyStats.who !== who) {
+      shinyStats = { who, ready: false, battles: 0, restarts: 0, shinyBerries: 0, captureBerries: 0, drawBerries: 0, caughtTotal: 0, caught: [] };
+      statWildN = null;
+      store.set('shinyStats', shinyStats);
+    }
+    return shinyStats;
+  }
+  function shinyStat(key, n = 1) {
+    const st = shinyStatsBase();
+    if (!st || !n) return;
+    st[key] = (st[key] || 0) + n;
+    store.set('shinyStats', st);
+  }
+  function shinyStatsTick() {
+    const st = shinyStatsBase();
+    if (!st || !NS?.Game?.S) return;
+    const w = wildNext(), mons = Array.isArray(NS.Game.S.mons) ? NS.Game.S.mons : [];
+    // 第一次建立基准：已有异色与当前场次不计入，避免把历史背包算成新抓到
+    if (!st.ready) {
+      st.ready = true;
+      statWildN = w;
+      st.caught = mons.filter((m) => m?.shiny && Number.isInteger(m.wk)).map((m) => ({ key: m.uid ?? m.wk, id: m.id, wk: m.wk, t: 0 }));
+      if (st.caught.length > 30) st.caught = st.caught.slice(-30);
+      store.set('shinyStats', st);
+      return;
+    }
+    let changed = false;
+    if (statWildN == null) statWildN = w;
+    else if (w !== statWildN) {
+      const d = w - statWildN;
+      if (d > 0 && d <= 5000) { st.battles = (st.battles || 0) + d; changed = true; }
+      statWildN = w;
+    }
+    for (const m of mons) {
+      if (!m?.shiny || !Number.isInteger(m.wk)) continue;
+      const key = m.uid ?? m.wk;
+      if (st.caught.some((c) => c.key === key)) continue;
+      st.caught.push({ key, id: m.id, wk: m.wk, t: Date.now() });
+      st.caughtTotal = (st.caughtTotal || 0) + 1;
+      changed = true;
+    }
+    if (st.caught.length > 30) st.caught = st.caught.slice(-30);
+    if (changed) store.set('shinyStats', st);
+  }
+  function shinyStatsClear() {
+    shinyStats = null; statWildN = null;
+    store.del('shinyStats');
+    tick(true);
+  }
+
+  // ---------- 计划预览 ----------
+  // 当前下一只异色的安排：距离、原地/换章各自命中概率、预计尝试次数
+  function shinyPlanInfo() {
+    if (!shinyPass) return withShiny(shinyPlanInfo);
+    const adv = ADV();
+    if (!adv || special(adv)) return { none: 'plan' };
+    if (!shinyPicks.size && !shinyChoices.length) return { none: 'target' };
+    const plan = landPlan();
+    if (!plan) return { none: 'plan' };
+    const act = landRun.n === plan.n && landRun.moves >= shinyTries ? { kind: 'none' } : landAct(plan);
+    const pick = (o) => (o ? { p: +o.p || 0, g: +o.g || 0, ch: o.ch, j: o.j, i: o.i, step: o.step?.name || '' } : null);
+    return {
+      n: plan.n, k: Math.max(0, plan.n - plan.w), far: plan.far, live: plan.live?.id ?? null, berry: plan.berry,
+      kind: act.kind, ch: act.ch, who: act.o ? whoText(act.o) : '',
+      stay: pick(plan.stay), move: pick(plan.move), later: pick(plan.later),
+    };
+  }
+
+  // ---------- 版本公式自检 ----------
+  const formulaHash = (s) => {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) h = Math.imul(h ^ s.charCodeAt(i), 16777619);
+    return (h >>> 0).toString(16);
+  };
+  function shinyFormulaCheck() {
+    const out = { checks: [], sig: '', prev: null, drift: false };
+    try {
+      const G = NS.Game, C = NS.CONFIG;
+      const w = wildNext(), fr = G?.fixedRoll;
+      const vals = typeof fr === 'function' ? Array.from({ length: 32 }, (_, i) => fr('wild', w + i)) : [];
+      out.checks.push({ k: 'fixed', ok: typeof fr === 'function' && vals.every((v) => Number.isFinite(v) && v >= 0 && v < 1) && vals[0] === fr('wild', w) && new Set(vals).size >= 8 });
+      const reg = curRegion(), base = reg ? shinyBase(reg) : 0;
+      out.checks.push({ k: 'rate', ok: Number.isFinite(base) && base > 0 && base <= 1 });
+      let catchOk = false;
+      try {
+        const id = Object.keys(G?.DEX || {}).map(Number).find((x) => G.DEX[x] && !G.DEX[x].legendary && !G.DEX[x].mythical && +G.DEX[x].captureRate > 0);
+        const p = id != null ? catchChance(id, 1) : 0;
+        catchOk = Number.isFinite(p) && p > 0 && p <= 1;
+      } catch {}
+      out.checks.push({ k: 'catch', ok: catchOk });
+      out.checks.push({ k: 'trade', ok: typeof NS.WorldTrade?.shinyScore === 'function' });
+      out.checks.push({ k: 'berry', ok: !!topBerry('shiny') && captureBerries().length > 0 });
+      out.checks.push({ k: 'save', ok: !!ADV() && Array.isArray(ADV().nodes) && typeof w === 'number' });
+      const sig = formulaHash([C?.LEGENDARY_CAPTURE_RATE, C?.CAPTURE_BONUS, C?.CAPTURE_MAX, C?.BUFF_MIN, JSON.stringify(C?.BUFF_BERRIES || {}), JSON.stringify(C?.WORLD_TRADE || {})].join('|'));
+      let prev = null;
+      try { prev = store.get('shinyFormulaSig', null); } catch {}
+      if (!prev?.sig) {
+        prev = { sig, at: Date.now() };
+        try { store.set('shinyFormulaSig', prev); } catch {}
+      }
+      out.sig = sig; out.prev = prev; out.drift = prev.sig !== sig;
+    } catch { out.checks.push({ k: 'exception', ok: false }); }
+    return out;
+  }
+  function shinyFormulaAck() {
+    try {
+      const c = shinyFormulaCheck();
+      if (c.sig) store.set('shinyFormulaSig', { sig: c.sig, at: Date.now() });
+    } catch {}
+    tick(true);
   }

@@ -8,10 +8,16 @@
   <nav class="module-rail" aria-label="插件模块">
     <button id="toggle-total-plan" class="module-shortcut" type="button" aria-expanded="false" aria-controls="total-plan-module" aria-label="总计划" title="总计划"><span aria-hidden="true">总</span></button>
     <button id="toggle-mega" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mega-module" aria-label="Mega 石自动刷" title="Mega 石自动刷"><img src="icons/spider-128.png" alt=""></button>
+    <button id="toggle-split" class="module-shortcut" type="button" aria-expanded="false" aria-controls="split-module" aria-label="拆超级石 / 存档" title="拆超级石 / 存档"><span aria-hidden="true">⚒</span></button>
+    <button id="toggle-chapter" class="module-shortcut" type="button" aria-expanded="false" aria-controls="chapter-module" aria-label="章节" title="章节"><span aria-hidden="true">章</span></button>
+    <button id="toggle-dex" class="module-shortcut" type="button" aria-expanded="false" aria-controls="dex-module" aria-label="图鉴" title="图鉴"><span aria-hidden="true">鉴</span></button>
+    <button id="toggle-shiny" class="module-shortcut" type="button" aria-expanded="false" aria-controls="shiny-module" aria-label="异色" title="异色"><span aria-hidden="true">闪</span></button>
     <button id="toggle-casino" class="module-shortcut" type="button" aria-expanded="false" aria-controls="casino-module" aria-label="游戏城预测" title="游戏城预测"><span aria-hidden="true">7</span></button>
     <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
     <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英联盟模拟" title="传说精英联盟模拟"><span aria-hidden="true">模</span></button>
+    <button id="toggle-train" class="module-shortcut" type="button" aria-expanded="false" aria-controls="train-module" aria-label="自定义模拟 / 培养方案" title="自定义模拟 / 培养方案"><span aria-hidden="true">练</span></button>
+    <button id="toggle-battle" class="module-shortcut" type="button" aria-expanded="false" aria-controls="battle-module" aria-label="对战预测" title="对战预测"><span aria-hidden="true">战</span></button>
     <button id="toggle-craft" class="module-shortcut" type="button" aria-expanded="false" aria-controls="craft-module" aria-label="宝石自动合成" title="宝石自动合成"><svg class="craft-gem-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9.2" stroke="currentColor" stroke-width="2"/><path d="M5.2 9.2A7.5 7.5 0 0 1 14.5 5.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".5"/><path d="M8.5 16.5v-8.8h1.8l1.2 1.8h4.8v2.2h-3.6v1.2h3.1v1.7h-4.3v1.9H8.5Z" fill="currentColor"/><circle cx="10.4" cy="10.8" r=".85" fill="#fff"/></svg></button>
     <button id="toggle-loop" class="module-shortcut" type="button" aria-expanded="false" aria-controls="loop-module" aria-label="定点循环" title="定点循环"><span aria-hidden="true">循</span></button>
     <button id="toggle-candy" class="module-shortcut" type="button" aria-expanded="false" aria-controls="candy-module" aria-label="自动喂糖" title="自动喂糖"><span aria-hidden="true">糖</span></button>
@@ -63,11 +69,36 @@
 </details>
 <main id="list"></main>
 </section>
+<section id="split-module" class="module-content casino-module" hidden aria-labelledby="split-title">
+<header class="module-header"><h2 id="split-title">拆超级石 / 存档</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div id="split-root" class="casino-scroll pcg-split-root"></div>
+</section>
+<section id="chapter-module" class="module-content casino-module" hidden aria-labelledby="chapter-title">
+<header class="module-header"><h2 id="chapter-title">章节</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div id="chapter-root" class="casino-scroll pcg-train-wrap"></div>
+</section>
+<section id="dex-module" class="module-content casino-module" hidden aria-labelledby="dex-title">
+<header class="module-header"><h2 id="dex-title">图鉴</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div id="dex-root" class="casino-scroll pcg-train-wrap"></div>
+</section>
+<section id="shiny-module" class="module-content casino-module" hidden aria-labelledby="shiny-title">
+<header class="module-header"><h2 id="shiny-title">异色</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div id="shiny-root" class="casino-scroll pcg-train-wrap"></div>
+</section>
+<section id="battle-module" class="module-content casino-module" hidden aria-labelledby="battle-title">
+<header class="module-header"><h2 id="battle-title">对战预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div id="battle-root" class="casino-scroll pcg-train-wrap"></div>
+</section>
+<section id="train-module" class="module-content casino-module" hidden aria-labelledby="train-title">
+<header class="module-header"><h2 id="train-title">自定义模拟 / 培养方案</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div id="train-root" class="casino-scroll pcg-train-wrap"></div>
+</section>
 <section id="casino-module" class="module-content casino-module" hidden aria-labelledby="casino-title">
 <header class="module-header"><h2 id="casino-title">预算与连转</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <nav class="casino-tabs" aria-label="游戏类型">
     <button id="casino-slots-tab" type="button" aria-controls="casino-slots" aria-pressed="true">老虎机</button>
     <button id="casino-pusher-tab" type="button" aria-controls="casino-pusher" aria-pressed="false">推币机</button>
+    <button id="casino-pachi-tab" type="button" aria-controls="casino-pachi" aria-pressed="false">弹珠台</button>
   </nav>
   <div id="casino-slots" class="casino-scroll">
     <p id="casino-slot-status" role="status"></p>
@@ -76,46 +107,13 @@
   <div id="casino-pusher" class="casino-scroll" hidden>
     <div id="casino-pusher-results" aria-live="polite"></div>
   </div>
+  <div id="casino-pachi" class="casino-scroll" hidden>
+    <div id="casino-pachi-results" aria-live="polite"></div>
+  </div>
 </section>
 <section id="mine-module" class="module-content casino-module" hidden aria-labelledby="mine-title">
-<header class="module-header"><div class="mine-title-group"><h2 id="mine-title">地下通道</h2><div class="mine-mode-seg" role="group" aria-label="地下通道版本"><button type="button" data-mode="integrated" aria-pressed="true">整合版</button><button type="button" data-mode="legacy" aria-pressed="false">旧版</button></div></div><button id="mine-guide-open" type="button">图文教程</button><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
-  <div id="mine-legacy-view" class="casino-scroll" hidden>
-    <div class="mine-tools">
-      <button id="mine-legacy-plan" class="primary" type="button" disabled>计算当前栏位</button>
-      <button id="mine-legacy-recommend" class="primary" type="button" disabled>计算各通道推荐</button>
-      <select id="mine-legacy-core-pct" class="mine-core-select" aria-label="计算核心占用比例" disabled>
-        <option value="100" selected>计算核心：全部</option>
-        <option value="75">计算核心：75%</option>
-        <option value="50">计算核心：50%</option>
-        <option value="25">计算核心：25%</option>
-      </select>
-      <button id="mine-legacy-stop" type="button" hidden>停止计算</button>
-      <span id="mine-legacy-completed-time" class="mine-timer" hidden>已用时 <time id="mine-legacy-finished">00:00</time></span>
-    </div>
-    <div class="mine-options">
-      <button id="mine-legacy-exclude" type="button" aria-pressed="false" disabled>排除远古幽暗</button>
-      <button id="mine-legacy-start-150" type="button" aria-pressed="true" disabled>150层开始</button>
-      <div class="mine-mode-seg" role="group" aria-label="计算模式">
-        <button id="mine-legacy-mode-fast" type="button" aria-pressed="true" disabled title="精简搜索轮次，速度更快">快速</button>
-        <button id="mine-legacy-mode-precise" type="button" aria-pressed="false" disabled title="完整原版参数，精度无损">精准</button>
-      </div>
-      <button id="mine-legacy-legend-priority" class="btn-has-tip" type="button" aria-pressed="true" disabled><span>传说至尊优先</span><span class="info-tip tip-right" data-tip="开启（默认）：优先追求传说与至尊晶洞的期望产出；关闭：综合考虑所有品质晶洞的总期望价值与推进层数（更适合弱队稳定吃收益）。" aria-hidden="true">ⓘ</span></button>
-    </div>
-    <div id="mine-legacy-progress-row" class="mine-progress-row" hidden>
-      <progress id="mine-legacy-progress" max="100" aria-label="配队模拟进度"></progress>
-      <span id="mine-legacy-percent" aria-hidden="true"></span>
-      <span class="mine-timer">用时 <time id="mine-legacy-elapsed">00:00</time></span>
-    </div>
-    <p id="mine-legacy-status" role="status">正在读取地下通道旧版数据…</p>
-    <div id="mine-legacy-results"></div>
-  </div>
-  <div id="mine-integrated-view" class="mine-content">
-    <div id="mine-integrated-loading" class="casino-block" role="status">
-      <span id="mine-integrated-message">正在加载地下通道整合版…</span>
-      <button id="mine-integrated-retry" type="button" hidden>重试</button>
-    </div>
-    <iframe id="mine-frame" class="mine-frame" title="地下通道" hidden></iframe>
-  </div>
+<header class="module-header"><h2 id="mine-title">地下通道</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div id="mine-root" class="casino-scroll pcg-mine-root" role="status"></div>
 </section>
 <section id="pokeblock-module" class="module-content casino-module" hidden aria-labelledby="pokeblock-title">
 <header class="module-header"><h2 id="pokeblock-title">宝可方块预测</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
@@ -820,19 +818,7 @@
     <button id="spider-confirm-go" class="primary" type="button" autofocus>确定</button>
   </div>
 </dialog>
-<dialog id="mine-guide" class="panel-notice" aria-labelledby="mine-guide-title">
-  <div class="mine-guide-header">
-    <h2 id="mine-guide-title">地下通道使用指南</h2>
-    <button id="mine-guide-close" type="button" autofocus>关闭</button>
-  </div>
-  <div class="mine-guide-scroll">
-    <button id="mine-guide-zoom" type="button" aria-label="点击放大教程图片" aria-pressed="false">
-      <img src="underground-guide.png" width="1080" height="3894" alt="地下通道图文教程，讲解透视、起始层和模拟搜队" loading="lazy">
-    </button>
-  </div>
-  <p id="mine-guide-hint">点击图片放大</p>
-</dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="mine-legacy-panel.js"></script><script src="mine-panel.js"></script><script src="craft-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="panel-notices.js"></script><script src="update-config.js"></script><script src="update-panel.js"></script><script src="trade-panel.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="craft-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="update-config.js"></script><script src="update-panel.js"></script><script src="fold-panel.js"></script><script src="trade-panel.js"></script><script src="split-panel.js"></script><script src="legacy-panel.js"></script><script src="train-panel.js"></script><script src="battle-panel.js"></script><script src="mine-panel.js"></script><script src="panel.js"></script>
 </body></html>
 
 

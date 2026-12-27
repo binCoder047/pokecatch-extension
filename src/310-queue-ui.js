@@ -90,6 +90,53 @@
     });
   }
 
+  // ---------- Shiny targets: drag to reorder priority ----------
+  let suppressPickClickUntil = 0;
+  function wirePickDrag() {
+    let d = null;
+    body.addEventListener('pointerdown', (e) => {
+      const chip = e.target.closest('.cc-chips .cc-chip[data-shpick]');
+      if (d || !chip || e.button !== 0) return;
+      if (e.pointerType !== 'mouse' && !e.target.closest('.cc-chip-grip')) return;
+      d = { id: e.pointerId, chip, x0: e.clientX, y0: e.clientY, on: false };
+    });
+    window.addEventListener('pointermove', (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      if (!d.on) {
+        if (Math.hypot(e.clientX - d.x0, e.clientY - d.y0) < 6) return;
+        d.on = true;
+        d.chip.classList.add('cc-dragging');
+        d.chip.style.pointerEvents = 'none';
+      }
+      e.preventDefault();
+      const list = d.chip.closest('.cc-chips');
+      if (!list) return;
+      const target = [...list.querySelectorAll('.cc-chip[data-shpick]')].find((c) => {
+        if (c === d.chip) return false;
+        const r = c.getBoundingClientRect();
+        return e.clientX >= r.left && e.clientX <= r.right && e.clientY >= r.top && e.clientY <= r.bottom;
+      });
+      if (!target) return;
+      const r = target.getBoundingClientRect();
+      const before = e.clientY < r.top + r.height / 2 || (e.clientY <= r.bottom && e.clientX < r.left + r.width / 2);
+      list.insertBefore(d.chip, before ? target : target.nextSibling);
+    }, { passive: false });
+    const drop = (e) => {
+      if (!d || e.pointerId !== d.id) return;
+      const { on, chip } = d;
+      d = null;
+      if (!on) return;
+      chip.classList.remove('cc-dragging');
+      chip.style.pointerEvents = '';
+      suppressPickClickUntil = Date.now() + 400;
+      const list = chip.closest('.cc-chips');
+      if (list) setShinyPickOrder([...list.querySelectorAll('.cc-chip[data-shpick]')].map((c) => +c.dataset.shpick));
+      render(true);
+    };
+    window.addEventListener('pointerup', drop);
+    window.addEventListener('pointercancel', drop);
+  }
+
   // ---------- Queue: search to add ----------
   function wireSearch() {
     const show = () => {

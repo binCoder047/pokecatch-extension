@@ -47,6 +47,30 @@
   // step, else at the one the game has it at
   const btMegaPick = {}, btElitePick = {};
   let btIgnoreMining = store.get('btIgnoreMining', false) === true;
+  let btAutoBan = store.get('btAutoBan', true) !== false;
+  let btBorrowFriend = store.get('btBorrowFriend', true) !== false;
+  function btSimOptions() {
+    return { ignoreMining: btIgnoreMining, autoBan: btAutoBan, borrowFriend: btBorrowFriend };
+  }
+  function btSetOption(key, value) {
+    if (btJob || btAll) return { ok: false, error: '正在计算中，请等当前计算结束或先停止计算。', options: btSimOptions() };
+    const v = !!value;
+    if (key === 'ignoreMining') {
+      if (btIgnoreMining === v) return { ok: true, options: btSimOptions() };
+      btIgnoreMining = v; store.set('btIgnoreMining', btIgnoreMining);
+    } else if (key === 'autoBan') {
+      if (btAutoBan === v) return { ok: true, options: btSimOptions() };
+      btAutoBan = v; store.set('btAutoBan', btAutoBan);
+    } else if (key === 'borrowFriend') {
+      if (btBorrowFriend === v) return { ok: true, options: btSimOptions() };
+      btBorrowFriend = v; store.set('btBorrowFriend', btBorrowFriend);
+    } else return { ok: false, error: '未知模拟选项：' + key, options: btSimOptions() };
+    if (btTry) { try { btTry.job.stop = true; } catch {} btTry = null; }
+    btRes = {};
+    btNotice = null;
+    try { render(true); } catch {}
+    return { ok: true, options: btSimOptions() };
+  }
   let btNotice = null, btNoticeTimer = 0;
   const btGamePending = new Map();
   window.addEventListener('message', (e) => {
@@ -129,18 +153,13 @@
     render(true);
   }
   function btToggleIgnoreMining() {
-    if (btJob || btAll) return;
-    btIgnoreMining = !btIgnoreMining;
-    store.set('btIgnoreMining', btIgnoreMining);
-    btRes = {};
-    btNotice = null;
-    render(true);
+    btSetOption('ignoreMining', !btIgnoreMining);
   }
   // The tab picked on the Battles page: a kind of fight (the game's Event page as one: Arceus, the raids, the daily
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
   // version (the daily modes' or the Tower's own) to the Events one (kept as 'raid').
-  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'league', 'gym', 'sweep', 'daily', 'sim', 'loop'];
+  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'league', 'gym', 'sweep', 'daily', 'sim', 'train', 'loop'];
   let btView = oneOf(store.get('btView', 'raid'), BT_VIEWS, 'raid'), btReg = String(store.get('btReg', '') || '');
   // Fought as the game fights a legend zone: legend zones, Elite tiers, the week's Legendary Mega Raid (tier by tier, as
   // an Elite area), the Mega Raids of the chapters and Arceus's capture fight (the game's legend zone of it, wbz); the

@@ -1,7 +1,7 @@
 (() => {
   'use strict';
   const pending=new Map();
-  const ops=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan','trade-prepare']);
+  const ops=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan','trade-prepare','exact-loot','claim-all','auto-start','auto-stop','theme-record-apply','score-preset','score-save','score-reset','split-info','split-unmega','save-backup','save-restore','pachi-forecast','train-op','battle-op','ui-op']);
 
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
   const LANG_RE=/\/bundle\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
@@ -137,7 +137,7 @@
       const res=await fetch(appUrl,{credentials:'same-origin'});
       if(!res.ok)throw new Error('fetch bundle failed');
       const src=await res.text();
-      if(!/\bget Game\(\)\{/.test(src))throw new Error('invalid bundle');
+      if(!/__seal/.test(src))throw new Error('invalid bundle');
       await openSandbox();
       await sbCall({type:'boot',src,bundle,corePct:pct},180000);
       sbBundle=bundle;
@@ -191,7 +191,7 @@
     const localRead=['mega-raid-shinies','mega-pokeblock','mega-elite-box','mega-elite-apply','mega-elite-restore-bans','mega-elite-leave-catch','mega-elite-start-battle','mega-elite-battle-state','mega-candy-state','mega-candy-feed','mega-candy-stop','mega-candy-auto-state','mega-candy-auto-start','mega-raid-auto-state','mega-raid-auto-start','mega-ban-list','mega-ban-open','mega-ban-clear-all','mega-ban-stun-spore','mega-craft-rank-check','mega-eat-berry','mega-zone-enter','mega-trade-scan','mega-trade-prepare'].includes(request.type);
     const calculation = request.type.startsWith('mega-mine-calc-');
     const op = request.type.slice(calculation ? 'mega-mine-calc-'.length : localRead ? 'mega-'.length : 'mega-mine-'.length);
-    const allowed = calculation ? ['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots'].includes(op) : ops.has(op);
+    const allowed = calculation ? ['status','plan','plan-ten','verify-ten','recommend','search-run','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots'].includes(op) : ops.has(op);
     if(calculation&&location.origin!=='https://pokecatch-online.app'){
       return {error:'计算版仅支持 pokecatch-online.app，请在该官网打开地下通道。'};
     }
@@ -202,12 +202,13 @@
     return new Promise(resolve=>{
       const id=crypto.randomUUID();
       function settle(data){clearTimeout(timeout);pending.delete(id);resolve(data);}
-      const timeout=setTimeout(()=>settle({error:op==='trade-scan'?'读取交换热度超时，请刷新游戏页后重试。':op==='trade-prepare'?'打开交换页面超时，请刷新游戏页后重试。':op==='raid-auto-start'?'异色团体战配队计算超时，请保持游戏页面在前台后重试。':localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),op==='candy-feed'||op==='raid-auto-start'||(op==='pokeblock'&&request.options?.op==='feed')?90000:op==='trade-scan'?15000:op==='trade-prepare'?30000:1400);
+      const timeout=setTimeout(()=>settle({error:op==='trade-scan'?'读取交换热度超时，请刷新游戏页后重试。':op==='trade-prepare'?'打开交换页面超时，请刷新游戏页后重试。':op==='raid-auto-start'?'异色团体战配队计算超时，请保持游戏页面在前台后重试。':localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),calculation?(op==='search-run'?185000:8000):(op==='train-op'||op==='battle-op'||op==='ui-op')?20000:op==='candy-feed'||op==='raid-auto-start'||(op==='pokeblock'&&request.options?.op==='feed')?90000:op==='trade-scan'?15000:op==='trade-prepare'?30000:1400);
       pending.set(id,settle);
       const details = calculation ? {
         day:request.day,start:request.start,runN:request.runN,ten:request.ten,deepMode:request.deepMode,
         legacy:request.legacy===true,corePct:request.corePct,scanDepth:request.scanDepth,excludedUids:request.excludedUids,
-        excludeDeep:request.excludeDeep,start150:request.start150,fastMode:request.fastMode,legendPriority:request.legendPriority
+        excludedThemes:request.excludedThemes,autoSkip:request.autoSkip,
+        start150:request.start150,fastMode:request.fastMode,legendPriority:request.legendPriority
       } : op==='reports' ? {day:request.day} : {};
       window.postMessage({type:'pc-ch:r',id,op,bay:request.bay,options:request.options,calculation,...details},location.origin);
     });

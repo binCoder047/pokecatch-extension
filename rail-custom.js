@@ -3,14 +3,20 @@
 
   const ORDER_KEY = 'spiderRailOrderV1';
   const HIDDEN_KEY = 'spiderRailHiddenV1';
-  const DEFAULT_ORDER = ['mega', 'casino', 'mine', 'pokeblock', 'elite', 'craft', 'loop', 'candy', 'filter', 'ban', 'egg', 'trade'];
+  const DEFAULT_ORDER = ['mega', 'chapter', 'dex', 'shiny', 'casino', 'mine', 'pokeblock', 'elite', 'battle', 'train', 'craft', 'loop', 'candy', 'filter', 'ban', 'egg', 'trade', 'split'];
   const HIDEABLE_KEYS = new Set(DEFAULT_ORDER);
   const LABELS = {
     mega: 'Mega 石自动刷',
+    split: '拆超级石 / 存档',
+    chapter: '章节',
+    dex: '图鉴',
+    shiny: '异色',
     casino: '游戏城预测',
     mine: '地下通道',
     pokeblock: '宝可方块预测',
     elite: '传说精英联盟模拟',
+    battle: '对战预测',
+    train: '自定义模拟 / 培养方案',
     craft: '宝石自动合成',
     loop: '定点循环',
     candy: '自动喂糖',

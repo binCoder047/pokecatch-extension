@@ -222,9 +222,6 @@
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
   <div class="cc-poprow"><span data-t="setUpdater"></span><button type="button" class="cc-link" data-t="updOpen" data-updopen></button></div>
   <div class="cc-poprow" data-updrow hidden><span></span><span><button type="button" class="cc-link" data-t="updGo" data-updopen></button><a class="cc-link" target="_blank" rel="noopener" data-updnotes data-t="updNotes"></a></span></div>
-  <div class="cc-poprow"><span data-t="setRisk"></span><span><button type="button" class="cc-link" data-riskshow data-t="riskShow"></button></span></div>
-  <div class="cc-poprow"><span data-t="setReport"></span><span><button type="button" class="cc-link" data-report></button></span></div>
-  <div class="cc-poprow"><span data-t="setAuthor"></span><span><a class="cc-link" href="https://github.com/${REPO.split('/')[0]}" target="_blank" rel="noopener">${REPO.split('/')[0]}</a><a class="cc-link" href="https://github.com/${REPO}" target="_blank" rel="noopener" data-t="setStar"></a></span></div>
 </div>
 <input type="file" accept="image/*" data-sidebtn-file hidden>
 <div class="cc-tip" data-tip role="tooltip" hidden></div>
@@ -333,7 +330,8 @@
     closePop();
     // The game's rules on tools like this one: shown until read, and again from the settings
     panel.querySelector('[data-riskok]').onclick = acceptRules;
-    panel.querySelector('[data-riskshow]').onclick = () => { showingRules = true; closePop(); render(true); };
+    const riskShow = panel.querySelector('[data-riskshow]');
+    if (riskShow) riskShow.onclick = () => { showingRules = true; closePop(); render(true); };
     // A finger has no hover: a tap on what only its title explains shows that title. What acts on a tap keeps its action
     let touched = false;
     panel.addEventListener('pointerdown', (e) => { touched = e.pointerType !== 'mouse'; }, true);
@@ -395,7 +393,6 @@
     // the Hunt tab with its 自动 card; a warning shows whole in a tip too
     els.run.onclick = () => {
       const detail = statEl.textContent, notice = els.run.hasAttribute('data-notice'), same = tipKey === 'status';
-      if (els.run.dataset.owner === 'shiny') { shinyView = 'wild'; store.set('shinyView', shinyView); }
       if (els.run.dataset.owner === 'slots') { casinoView = 'push'; store.set('casinoView', casinoView); }
       goTab(els.run.dataset.owner || 'queue');
       if (notice && detail && !same) showTip(els.run, 'status', detail);
@@ -489,17 +486,22 @@
       stopAllBtn.disabled = false;
       showToast(res?.ok ? T().stopAllDone : T().keepSaveFail);
     };
-    els.report.onclick = async () => showToast(await copyText(reportText()) ? T().reportCopied : T().reportFail);
+    if (els.report) els.report.onclick = async () => showToast(await copyText(reportText()) ? T().reportCopied : T().reportFail);
     // The 自动 card's step box only sets the step; an emptied box keeps the step it had
     body.addEventListener('change', (e) => {
       if (!e.target.matches?.('[data-stepat]')) return;
       if (e.target.value !== '') setStepAt(e.target.value);
       e.target.value = stepAt;
     });
+    // 路闪策略：提前量、重开上限、清场上限，空值/越界按既有值修正后回填
     body.addEventListener('change', (e) => {
-      const fastCh = e.target.closest?.('[data-fast-ch]');
-      if (!fastCh) return;
-      setShinyFastCh(fastCh.value === '' ? null : +fastCh.value);
+      const cfg = e.target.closest?.('[data-shcfg]');
+      if (!cfg) return;
+      const k = cfg.dataset.shcfg;
+      if (k === 'lead') { if (cfg.value !== '') setShinyLead(cfg.value); cfg.value = shinyLead; }
+      else if (k === 'tries') { if (cfg.value !== '') setShinyTries(cfg.value); cfg.value = shinyTries; }
+      else if (k === 'cleanMax') { if (cfg.value !== '') setShinyCleanMax(cfg.value); cfg.value = shinyCleanMax; }
+      else if (k === 'league') setIdle('idleLeague', cfg.value === '' ? null : +cfg.value);
     });
     // setExtra clamps; the inputs show what it kept
     const onExtra = () => { setExtra(els.min.value, els.max.value); els.min.value = extraMin; els.max.value = extraMax; };
@@ -596,7 +598,17 @@
         if (!stt) return;
         stt.box[+boxSel.dataset.ugMbox] = boxSel.value; stt.res = null; stt.err = ''; stt.bestLent = null;
         render(true);
+        return;
       }
+      if (e.target.matches?.('[data-ug-autoskip]')) {
+        ugAutoSkipOpt = e.target.checked; store.set('ugAutoSkip', ugAutoSkipOpt); ugScopeChanged(); return;
+      }
+      if (e.target.matches?.('[data-ug-scan-depth]')) { ugSetScanDepth(e.target.value); return; }
+      if (e.target.matches?.('[data-ug-search-trips]')) { ugSetSearchTrips(e.target.value); return; }
+      if (e.target.matches?.('[data-ug-loot-depth]')) { ugLootDepth = Number(e.target.value) || 0; store.set('ugLootDepth', ugLootDepth); render(true); return; }
+      if (e.target.matches?.('[data-ug-search-theme]')) { ugSearchTheme = e.target.value; render(true); return; }
+      if (e.target.matches?.('[data-ug-search-start]')) { ugSearchStart = Number(e.target.value) || 1; render(true); return; }
+      if (e.target.matches?.('[data-ug-search-runn]')) { const n = Number(e.target.value); ugSearchRunN = Number.isSafeInteger(n) && n >= 0 ? n : null; return; }
     });
     // The coins the pusher's drops keep; an emptied box keeps what it had
     body.addEventListener('change', (e) => {
@@ -639,6 +651,14 @@
       if (row && !e.target.closest('button, .cc-dexmore')) { const id = +row.dataset.dexId; dexOpen = dexOpen === id ? null : id; render(true); return; }
       const sreg = e.target.closest('[data-sdex-reg]');
       if (sreg) { sdexReg = sreg.dataset.sdexReg; store.set('sdexReg', sdexReg); sdexPage = 0; sdexOpen = null; render(true); return; }
+      const sdexTargetAll = e.target.closest('[data-sdex-target-all]');
+      if (sdexTargetAll) {
+        const item = shinyDexes().find((r) => r.key === sdexTargetAll.dataset.sdexTargetAll);
+        const ids = item ? shinyDexPlan(item.d).filter((r) => r.way === 'wild').map((r) => r.id) : [];
+        const added = addShinyPicks(ids);
+        showToast(added ? T().sdTargetAdded(added) : T().sdTargetAllDone);
+        render(true); return;
+      }
       const sPage = e.target.closest('[data-sdex-page]');
       if (sPage) { sdexPage = Math.max(0, sdexPage + +sPage.dataset.sdexPage); sdexOpen = null; render(true); body.querySelector('.cc-sdlist')?.scrollIntoView({ block: 'start' }); return; }
       const srow = e.target.closest('.cc-dexrow[data-sdex]');
@@ -651,17 +671,22 @@
       if (stonePg) { stonePage = Math.max(0, stonePage + +stonePg.dataset.stonePage); stoneOpen = null; body.scrollTop = 0; render(true); return; }
       const stone = e.target.closest('.cc-dexrow[data-stone]');
       if (stone && !e.target.closest('button, .cc-dexmore')) { stoneOpen = stoneOpen === stone.dataset.stone ? null : stone.dataset.stone; render(true); return; }
-      const view = e.target.closest('[data-shview]');
-      if (view) { shinyView = oneOf(view.dataset.shview, ['wild', 'eggs'], 'wild'); store.set('shinyView', shinyView); shSearchOpen = false; body.scrollTop = 0; render(true); return; }
       if (e.target.closest('[data-shadd]')) { shSearchOpen = !shSearchOpen; render(true); if (shSearchOpen) searchEl.focus(); return; }
       const shpick = e.target.closest('[data-shpick]');
-      if (shpick) { toggleShinyPick(+shpick.dataset.shpick); return; }
+      if (shpick) {
+        if (Date.now() < suppressPickClickUntil || e.target.closest('.cc-chip-grip')) return;
+        toggleShinyPick(+shpick.dataset.shpick); return;
+      }
+      const fastReg = e.target.closest('[data-fast-reg]');
+      if (fastReg) { fastOpenReg = fastOpenReg === fastReg.dataset.fastReg ? '' : fastReg.dataset.fastReg; store.set('shinyFastOpen', fastOpenReg); render(true); return; }
+      const fastPick = e.target.closest('[data-fast-pick]');
+      if (fastPick) { setShinyFastCh(+fastPick.dataset.fastPick); return; }
       const choose = e.target.closest('[data-shchoose]');
       if (choose) { chooseShiny(+choose.dataset.shchoose, +choose.dataset.shn, (choose.dataset.shdraw || '').split(',').filter(Boolean)); return; }
       const optPage = e.target.closest('[data-shopt-page]');
       if (optPage) { shinyOptPage = Math.max(0, shinyOptPage + +optPage.dataset.shoptPage); render(true); return; }
       const optView = e.target.closest('[data-shopt-view]');
-      if (optView) { shinyOptAll = optView.dataset.shoptView === 'all'; store.set('shinyOptAll', shinyOptAll); shinyOptPage = 0; render(true); return; }
+      if (optView) { shinyOptView = optView.dataset.shoptView === 'all' ? 'all' : 'heat'; store.set('shinyOptView', shinyOptView); shinyOptPage = 0; render(true); return; }
       const optN = e.target.closest('[data-shopt-n]');
       if (optN) { shinyOptN = +optN.dataset.shoptN; shinyOptPage = 0; render(true); return; }
       // Where a held shiny passes battles (Stay put, or a region and then its chapter) and the League it waits in
@@ -684,6 +709,38 @@
         try { window.PcgMineScore?.reset?.(); } catch {}
         ugMineScoreChanged(); return;
       }
+      const ugTab = e.target.closest('[data-ug-tab]');
+      if (ugTab) { ugSetTab(ugTab.dataset.ugTab); return; }
+      const ugModeBtn = e.target.closest('[data-ug-planmode]');
+      if (ugModeBtn) { ugSetPlanMode(ugModeBtn.dataset.ugPlanmode); return; }
+      const ugExTheme = e.target.closest('[data-ug-exclude-theme]');
+      if (ugExTheme) { ugToggleExcludedTheme(ugExTheme.dataset.ugExcludeTheme); return; }
+      if (e.target.closest('[data-ug-clear]')) { void ugClearPlan(); return; }
+      if (e.target.closest('[data-ug-refresh-snap]')) { ugSnapAt = 0; void ugLoadSnap(true); render(true); return; }
+      if (e.target.closest('[data-ug-claim-all]')) { ugClaimAll(); return; }
+      const ugXCell = e.target.closest('[data-ug-xcell]');
+      if (ugXCell) {
+        const [rn, st] = String(ugXCell.dataset.ugXcell || '').split(':');
+        if (rn && st) { ugSearchPick = { runN: Number(rn), start: Number(st) }; render(true); }
+        return;
+      }
+      if (e.target.closest('[data-ug-search-run]')) { void ugRunSearchRun(); return; }
+      const ugScen = e.target.closest('[data-ug-scenario]');
+      if (ugScen) { ugSetScenario(ugScen.dataset.ugScenario); return; }
+      const ugExMon = e.target.closest('[data-ug-exclude-mon]');
+      if (ugExMon) { ugToggleExcludedMon(ugExMon.dataset.ugExcludeMon); return; }
+      const ugRec = e.target.closest('[data-ug-rec-apply]');
+      if (ugRec) {
+        const uids = String(ugRec.dataset.ugRecUids || '').split(',').filter(Boolean);
+        void ugApplyTeamPreset(+ugRec.dataset.ugRecApply, uids, +ugRec.dataset.ugRecStart);
+        return;
+      }
+      const ugLogApply = e.target.closest('[data-ug-logapply]');
+      if (ugLogApply) {
+        const [th, idx] = String(ugLogApply.dataset.ugLogapply || '').split('|');
+        void ugApplyLogTeam(th, +idx);
+        return;
+      }
       const ugma = e.target.closest('[data-ug-mapply]');
       if (ugma) { ugManualApply(ugma.dataset.ugMapply); return; }
       const ugmr = e.target.closest('[data-ug-manual-run]');
@@ -694,11 +751,11 @@
       const ugAutoBtn = e.target.closest('[data-ug-auto]');
       if (ugAutoBtn) { if (ugAutoBtn.dataset.ugAuto === 'start') ugAutoStart(); else ugAutoStop(); return; }
       const ugta = e.target.closest('[data-ug-ten-apply]');
-      if (ugta) { ugTenApply(+ugta.dataset.ugTenApply); return; }
+      if (ugta) { ugTenApply(+ugta.dataset.ugTenApply, ugta.dataset.ugTenStart); return; }
       const ugtv = e.target.closest('[data-ug-ten]');
       if (ugtv) { if (ugtv.dataset.ugTen === 'verify') ugTenVerify(); render(true); return; }
       const uga = e.target.closest('[data-ug-apply]');
-      if (uga) { ugApply(+uga.dataset.ugApply); render(true); return; }
+      if (uga) { ugApply(+uga.dataset.ugApply, uga.dataset.ugStart ? +uga.dataset.ugStart : undefined); render(true); return; }
       const ugp = e.target.closest('[data-uglog-page]');
       if (ugp) {
         // The latest day shown, unset, follows a new day as it comes
@@ -773,6 +830,12 @@
         else if (act.dataset.act === 'shberry') setBerryAuto(!berryAuto);
         else if (act.dataset.act === 'shautopick') setShinyAutoPick(!shinyAutoPick);
         else if (act.dataset.act === 'shfast') setShinyFast(!shinyFast);
+        else if (act.dataset.act === 'shclean') setShinyClean(!shinyClean);
+        else if (act.dataset.act === 'shsound') setShinySound(!shinySound);
+        else if (act.dataset.act === 'shlist') { shListOpen = !shListOpen; store.set('shListOpen', shListOpen); render(true); }
+        else if (act.dataset.act === 'shstatsclear') { shinyStatsClear(); render(true); }
+        else if (act.dataset.act === 'shsigack') shinyFormulaAck();
+        else if (act.dataset.act === 'shmodeoff') { setMode('off'); render(true); }
         else if (act.dataset.act === 'shlog') { shLogOpen = !shLogOpen; store.set('shLogOpen', shLogOpen); render(true); }
         else if (act.dataset.act === 'shhold') holdShiny(+act.dataset.shn);
         else if (act.dataset.act === 'qberry') setHuntBerry(!huntBerry);
@@ -789,6 +852,7 @@
       if (mon) togglePick(+mon.dataset.id);
     });
     wireDrag();
+    wirePickDrag();
     wireSearch();
 
     const pos = store.get('pos', null);

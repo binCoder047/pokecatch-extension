@@ -56,6 +56,13 @@
   // The strongest berry of a family, as [key, berry]
   const topBerry = (family) => Object.entries(NS.CONFIG?.BUFF_BERRIES || {})
     .filter(([, b]) => b?.family === family && +b.mult > 1).sort((a, b) => b[1].mult - a[1].mult)[0] || null;
+  // 闪果优先用包里有的最强一颗；一颗都没有时仍按最强的那种展示与规划
+  const topShinyBerry = () => {
+    const list = Object.entries(NS.CONFIG?.BUFF_BERRIES || {})
+      .filter(([, b]) => b?.family === 'shiny' && +b.mult > 1).sort((a, b) => b[1].mult - a[1].mult);
+    if (!list.length) return null;
+    try { return list.find(([k]) => (+NS.Game.itemCount(k) || 0) > 0) || list[0]; } catch { return list[0]; }
+  };
   // The capture berries of the game's table, weakest first, as [key, berry]
   const captureBerries = () => Object.entries(NS.CONFIG?.BUFF_BERRIES || {})
     .filter(([, b]) => b?.family === 'capture' && +b.mult > 1).sort((a, b) => a[1].mult - b[1].mult);
@@ -83,14 +90,30 @@
     const base = mon.legendary || mon.mythical ? C.LEGENDARY_CAPTURE_RATE / 255 : (+mon.captureRate || 0) * C.CAPTURE_BONUS / 255;
     return Math.min(C.CAPTURE_MAX * mult, base * mult) || 0;
   }
-  // Wild battles an hour over the last hour this page watched; a jump (time away played at once) starts afresh
+  // Wild battles an hour over the last hour this page watched; a jump (time away played at once) starts afresh.
+  // 样本按存档保存在本地，刷新页面后仍能沿用最近一小时的配速，不会重新等十分钟才有 ETA。
   const paceLog = [];
+  let paceLoaded = false, paceWho = null;
+  function loadPace(who) {
+    paceLoaded = true; paceWho = who;
+    try {
+      const saved = store.get('paceLog', null), now = Date.now();
+      if (saved?.who === who && Array.isArray(saved.rows)) {
+        for (const r of saved.rows) if (Number.isFinite(r?.t) && Number.isFinite(r?.n) && r.t <= now && now - r.t <= HOUR) paceLog.push({ t: r.t, n: r.n });
+        paceLog.sort((a, b) => a.t - b.t);
+      }
+    } catch {}
+  }
   function trackPace() {
-    const n = wildNext(), t = Date.now(), last = paceLog.at(-1);
+    const n = wildNext(), t = Date.now(), who = trainerKey();
+    if (!paceLoaded) loadPace(who);
+    else if (paceWho !== who) { paceLog.length = 0; paceWho = who; }
+    const last = paceLog.at(-1);
     if (last?.n === n) return;
     if (last && (n < last.n || n - last.n > 20 || t - last.t > 5 * 60000)) paceLog.length = 0;
     paceLog.push({ t, n });
     while (paceLog.length > 2 && t - paceLog[0].t > HOUR) paceLog.shift();
+    store.set('paceLog', { who, rows: paceLog.slice(-120) });
   }
   function pacePerHour() {
     const a = paceLog[0], b = paceLog.at(-1);
@@ -107,9 +130,9 @@
   // (under wide). So the list reaches the same battle wherever you are, and moving to a region whose complete Pokédex
   // doubles its rate never drops the later shinies, or the picks made for them. A scan carries on as the save moves, and
   // starts over when a number is handed back or for another trainer; one is kept for each pair of rates.
-  // The list reaches the SHINY_LIST-th shiny every opened region gives, so it always has that many to show; it shows that
-  // many, and as many are offered to pick for, in a fixed grid of three across
-  const SHINY_LIST = 6;
+  // The list reaches the SHINY_LIST-th shiny every opened region gives, so it always has that many to show; it shows the
+  // first SHINY_SHOW and expands to SHINY_LIST, and as many are offered to pick for, in a fixed grid of three across
+  const SHINY_SHOW = 10, SHINY_LIST = 20;
   const shinyRuns = new Map();
   function shinyAhead(w, base, wide, floor = base) {
     if (!(floor > 0) || !Number.isInteger(w)) return [];
@@ -148,7 +171,7 @@
     if (shinyPass.forecast) return shinyPass.forecast;
     const adv = ADV(), reg = curRegion(), w = wildNext(), base = shinyBase(reg), mult = berryMult('shiny', reg), b = adv.battle;
     const sh = special(adv) ? null : liveShiny(b), live = sh ? { n: b.wk, id: sh.id } : null;
-    const top = topBerry('shiny'), tm = top ? +top[1].mult || 1 : 1, regs = openRegions();
+    const top = topShinyBerry(), tm = top ? +top[1].mult || 1 : 1, regs = openRegions();
     const floor = Math.min(base, ...regs.map(shinyBase).filter((r) => r > 0));
     const any = Math.max(0, ...regs.map(shinyRate)), wide = Math.min(1, base * Math.max(mult, tm));
     const anyWide = Math.max(any, ...regs.map((r) => Math.min(1, shinyBase(r) * Math.max(berryMult('shiny', r), berryFits(r) ? tm : 1))));

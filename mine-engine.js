@@ -411,11 +411,12 @@
     const perDay = C.PER_BOUGHT.reduce((sum, x, i) => sum + (i < extra ? x : 0), C.PER_DAY), sent = fresh ? 0 : Math.max(0, +U.sent || 0);
     return {
       C, U, day, slots, perDay, sent, left: Math.max(0, perDay - sent), used: fresh ? {} : U.used || {},
-      best: +U.best || 0, miles: U.miles || {},
+      best: +U.best || 0, top: +U.top || 0, deepest: Math.max(+U.top || 0, +U.best || 0), miles: U.miles || {},
       bayCount: Math.max(C.SLOTS + extra, slots.length, ...slots.map((s) => (Number.isInteger(s.bay) ? s.bay : -1) + 1)),
     };
   }
-  const ugStarts = (st) => [1, ...(st.C.START_FLOORS || []).filter((f) => st.best >= f)];
+  // 新纪录（best）只统计 RECORD_FROM 之后；起始层解锁看 max(top, best)（游戏 Underground.deepest）
+  const ugStarts = (st) => [1, ...(st.C.START_FLOORS || []).filter((f) => (st.deepest ?? Math.max(st.best || 0, st.top || 0)) >= f)];
   const UG_FIXED_START = 150;
   const ugTheme = (key) => UGC().THEMES.find((x) => x.key === key) || null;
   // Each bay with its expedition and the tunnel its next one gets when that is known: the game draws again a free bay's
@@ -1000,8 +1001,21 @@
     teams.sort((a, b) => b.value - a.value);
     return { teams, pick, team };
   }
-  const ugAllowedTheme = (theme, excludeDeep) => !excludeDeep || (theme !== 'ancient' && theme !== 'dark');
-  const ugMatches = (result, scope) => result?.scope.excludeDeep === scope.excludeDeep && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort()) && result?.scoreSig === ugScoreSig();
+  // 规则签名：游戏版本/主题列表/纪录重置日/墙时间/掉落与敌人生成参数变化后，旧方案不再复用
+  const ugRulesSig = () => {
+    const C = UGC() || {};
+    return [
+      NS.CONFIG?.VERSION || '', C.RECORD_FROM || 0, (C.THEMES || []).map((x) => x.key).join(','),
+      C.WALL_MS ?? '', JSON.stringify(C.WALL_FROM || {}), JSON.stringify(C.WALL_DEEP || {}), JSON.stringify(C.WALL_SLOW || []),
+      C.FLOOR_EXTRA ?? '', C.STEP_MS ?? '', C.LOOT_MULT ?? '', C.GUARD_EVERY ?? '',
+      JSON.stringify(C.EXTRA_FIGHTS || {}), JSON.stringify(C.FOE_RANKS || {}),
+      C.DEEP_FROM ?? '', C.DEEP_OVER ?? '', C.DEEP2_FROM ?? '', C.DEEP2_OVER ?? '',
+    ].join('|');
+  };
+  // 自动跳过只作用于用户勾选之外的主题：excludedThemes 由界面传入
+  const ugExcludedThemes = (scope) => new Set((Array.isArray(scope?.excludedThemes) ? scope.excludedThemes : []).map(String));
+  const ugAllowedTheme = (theme, scope) => !ugExcludedThemes(scope).has(theme);
+  const ugMatches = (result, scope) => result?.rulesSig === ugRulesSig() && !!result?.scope && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && !!result.scope.autoSkip === !!scope.autoSkip && JSON.stringify([...(result.scope.excludedThemes || [])].sort()) === JSON.stringify([...(scope.excludedThemes || [])].sort()) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort()) && result?.scoreSig === ugScoreSig();
   let ugXrayCache = { key: '', data: null };
   const ugXrayFloorCaches = new Map();
   function ugXrayLoot(runN, start, maxFloor, lootPool, cfg = ugScoreCfg()) {
@@ -1109,6 +1123,7 @@
           supreme: res.supremeFloors.length,
           supremeFloors: res.supremeFloors,
           legend: res.legendFloors.length,
+          legendFloors: res.legendFloors,
           rare: res.rare,
           uncommon: res.uncommon,
           rareCandy: res.rareCandy,
@@ -1131,6 +1146,7 @@
         supreme: bestOpt?.supreme || 0,
         supremeFloors: bestOpt?.supremeFloors || [],
         legend: bestOpt?.legend || 0,
+        legendFloors: bestOpt?.legendFloors || [],
         rare: bestOpt?.rare || 0,
         uncommon: bestOpt?.uncommon || 0,
         rareCandy: bestOpt?.rareCandy || 0,
@@ -1192,18 +1208,17 @@
         }
       }
       if (!result) {
-        if (job.ten && !lentTeam) throw new Error('sandbox unavailable');
+        // 沙盒不可用/失败时退回游戏主页面的 simulate（较慢但保证能算完），并整理成与沙盒 detail 相同口径
         await ugBreathe();
         if (job.stop) throw new Error('stopped');
         let sim = null;
         try { sim = await NS.Underground.simulate(team, NS.Underground.themeOf(themeKey), start, runN); } catch {}
-        const depth = Math.max(0, Math.floor(Number(sim?.floors) || 0));
-        const tally = ugTally(Array.isArray(sim?.loot) ? sim.loot : [], depth);
-        const G = NS.Game, U = G.S?.under || {};
-        const g = [...tally.geodes];
-        for (const p of tally.plates) if (U.plates?.[p.type] || (NS.FORMS?.plateForm && G.owns?.(NS.FORMS.plateForm(p.type)))) g[p.t]++;
-        if (!ugMegaOpen()) g[4] = 0;
-        result = { start, depth, passed: depth >= start, supreme: Math.max(0, Math.floor(Number(g[4]) || 0)), legend: Math.max(0, Math.floor(Number(g[3]) || 0)) };
+        if (sim) {
+          const det = ugDetailFromSim(sim, start, runN);
+          result = { ...det, passed: det.depth >= start };
+        } else {
+          result = { start, depth: 0, passed: false, supreme: 0, legend: 0, duration: 0, rewards: null, items: {}, fossils: [] };
+        }
       }
       job.last = Date.now() - at;
       job.done++;
@@ -1220,16 +1235,16 @@
     const starts = ugStarts(st);
     const outEnd = (b) => (b.slot && !b.prog?.done ? +b.slot.end || 0 : 0);
     const maxToday = Math.min(st.left, 10);
-    const deepMode = ['auto', 'allow', 'exclude'].includes(scope.deepMode) ? scope.deepMode : 'exclude';
-    const isDeepTheme = (k) => k === 'ancient' || k === 'dark';
+    const excluded = ugExcludedThemes(scope);
+    const autoSkip = scope.autoSkip === true || scope.deepMode === 'auto';
     let visibleBays = ugBays(st)
-      .filter((b) => b.next && (deepMode !== 'exclude' || !isDeepTheme(b.next)))
+      .filter((b) => b.next && !excluded.has(b.next))
       .sort((a, b) => outEnd(a) - outEnd(b) || a.bay - b.bay)
       .slice(0, maxToday);
-    const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope, scoreSig: ugScoreSig() };
+    const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope, scoreSig: ugScoreSig(), rulesSig: ugRulesSig() };
     if (!ten && (pool.length < 3 || !visibleBays.length)) return out;
 
-    const allowedThemes = st.C.THEMES.map((x) => x.key).filter((k) => deepMode !== 'exclude' || !isDeepTheme(k));
+    const allowedThemes = st.C.THEMES.map((x) => x.key).filter((k) => !excluded.has(k));
     const baseRunN = Number.isInteger(st.U?.n) && st.U.n >= 0 ? st.U.n : 0;
     const xray = ugXray10(st, scope.scanDepth);
     const scoreCfg = ugScoreCfg();
@@ -1306,51 +1321,46 @@
     const LFut = { cands: 10, seeds: 8, rounds: 1, swaps: 5 };
     job.exactMemo = new Map();
     if (pool.length >= 3) await ugPrepareSandbox(job);
-    if (ten && pool.length >= 3 && !job.useSandbox) throw new Error('sandbox unavailable');
 
-    // 0-A. 远古/幽暗「自动判断」：若存在普通洞可替代，探测远古/幽暗栏位能否吃下该趟的至尊（或半数以上传说）；
-    // 打不穿至尊或收益远低于普通洞时自动跳过该远古/幽暗栏位，留给普通洞吃满收益！
+    // 0-A. 通用「自动跳过」：所有主题一视同仁，探测每个栏位最佳候选能否吃下该趟的至尊（或半数以上传说）；
+    // 有其它栏位可替代时跳过打不穿至尊或收益明显偏低的栏位。
     const autoSkippedDeep = [];
-    if (deepMode === 'auto') {
-      const nonDeepCount = visibleBays.filter((b) => !isDeepTheme(b.next)).length;
-      if (nonDeepCount > 0) {
-        const deepChecks = [];
-        for (let i = 0; i < visibleBays.length; i++) {
-          const b = visibleBays[i];
-          if (!isDeepTheme(b.next)) continue;
-          const { seedTeams } = buildSeedTeams(pool, b.next, { cands: 10, seeds: 2 }, false);
-          if (!seedTeams.length) continue;
-          const t = xray.trips[i];
-          const runN = baseRunN + i;
-          const probeStarts = searchStartsOf(i);
-          for (const ps of seedTeams) {
-            const mons = [...ps].sort((a, b) => b.power - a.power).map((p) => p.mon);
-            for (const s of probeStarts) deepChecks.push({ bayIdx: i, bay: b, mons, th: b.next, start: s, runN, targetSup: t?.supreme || 0, targetLeg: t?.legend || 0 });
+    if (autoSkip && visibleBays.length > 1) {
+      const deepChecks = [];
+      for (let i = 0; i < visibleBays.length; i++) {
+        const b = visibleBays[i];
+        const { seedTeams } = buildSeedTeams(pool, b.next, { cands: 10, seeds: 2 }, false);
+        if (!seedTeams.length) continue;
+        const t = xray.trips[i];
+        const runN = baseRunN + i;
+        const probeStarts = searchStartsOf(i);
+        for (const ps of seedTeams) {
+          const mons = [...ps].sort((a, b) => b.power - a.power).map((p) => p.mon);
+          for (const s of probeStarts) deepChecks.push({ bayIdx: i, bay: b, mons, th: b.next, start: s, runN, targetSup: t?.supreme || 0, targetLeg: t?.legend || 0 });
+        }
+      }
+      if (deepChecks.length) {
+        job.total = deepChecks.length + visibleBays.length * 60;
+        const resList = await ugRunPool(deepChecks, (c) => ugSimExact(c.mons, c.th, c.start, c.runN, job), job);
+        const bestByBay = new Map();
+        for (let i = 0; i < deepChecks.length; i++) {
+          const c = deepChecks[i], r = resList[i];
+          if (!r) continue;
+          const prev = bestByBay.get(c.bay.bay);
+          if (!prev || scoreOpt(r) > scoreOpt(prev.r)) bestByBay.set(c.bay.bay, { r, c });
+        }
+        const dropBays = new Set();
+        for (const [bayId, { r, c }] of bestByBay.entries()) {
+          if (c.targetSup > 0 && r.supreme < c.targetSup) {
+            dropBays.add(bayId);
+            autoSkippedDeep.push({ bay: bayId, theme: labelTheme(c.th), reason: `未能打穿本趟至尊（仅到 ${r.depth} 层）` });
+          } else if (c.targetSup === 0 && c.targetLeg >= 3 && r.legend < Math.ceil(c.targetLeg * 0.5)) {
+            dropBays.add(bayId);
+            autoSkippedDeep.push({ bay: bayId, theme: labelTheme(c.th), reason: `收益偏低（传说 ×${r.legend}/${c.targetLeg}）` });
           }
         }
-        if (deepChecks.length) {
-          job.total = deepChecks.length + visibleBays.length * 60;
-          const resList = await ugRunPool(deepChecks, (c) => ugSimExact(c.mons, c.th, c.start, c.runN, job), job);
-          const bestByBay = new Map();
-          for (let i = 0; i < deepChecks.length; i++) {
-            const c = deepChecks[i], r = resList[i];
-            if (!r) continue;
-            const prev = bestByBay.get(c.bay.bay);
-            if (!prev || scoreOpt(r) > scoreOpt(prev.r)) bestByBay.set(c.bay.bay, { r, c });
-          }
-          const dropBays = new Set();
-          for (const [bayId, { r, c }] of bestByBay.entries()) {
-            if (c.targetSup > 0 && r.supreme < c.targetSup) {
-              dropBays.add(bayId);
-              autoSkippedDeep.push({ bay: bayId, theme: labelTheme(c.th), reason: `未能打穿本趟至尊（仅到 ${r.depth} 层）` });
-            } else if (c.targetSup === 0 && c.targetLeg >= 3 && r.legend < Math.ceil(c.targetLeg * 0.5)) {
-              dropBays.add(bayId);
-              autoSkippedDeep.push({ bay: bayId, theme: labelTheme(c.th), reason: `收益偏低（传说 ×${r.legend}/${c.targetLeg}）` });
-            }
-          }
-          if (dropBays.size && visibleBays.length - dropBays.size > 0) {
-            visibleBays = visibleBays.filter((b) => !dropBays.has(b.bay));
-          }
+        if (dropBays.size && visibleBays.length - dropBays.size > 0) {
+          visibleBays = visibleBays.filter((b) => !dropBays.has(b.bay));
         }
       }
     }
@@ -1728,11 +1738,12 @@
     const {scope}=job;
     const P = ugPresetOf(scope.fastMode);
     job.preset = P;
-    const bays = planning ? ugBays(st).filter(b => b.next && ugAllowedTheme(b.next, scope.excludeDeep)) : [];
-    const themes = st.C.THEMES.map(x => x.key).filter(key => ugAllowedTheme(key, scope.excludeDeep)
+    const bays = planning ? ugBays(st).filter(b => b.next && ugAllowedTheme(b.next, scope)) : [];
+    const themes = st.C.THEMES.map(x => x.key).filter(key => ugAllowedTheme(key, scope)
       && (!planning || bays.some(b => b.next === key)));
-    const pool = ugPool(st), starts = scope.start150 ? [UG_FIXED_START] : ugStarts(st);
-    const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope, scoreSig: ugScoreSig() };
+    const excludedSet = new Set((Array.isArray(scope.excludedUids) ? scope.excludedUids : []).map(String));
+    const pool = ugPool(st).filter(p => !excludedSet.has(String(p.mon.uid))), starts = scope.start150 ? [UG_FIXED_START] : ugStarts(st);
+    const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope, scoreSig: ugScoreSig(), rulesSig: ugRulesSig() };
     if (pool.length < 3) return out;
     const one = ugOne(starts, P), per = 2 * one, seeds = ugSeeds(st.day, P.sure);
     job.total = themes.length * per + bays.length * one;
@@ -2016,12 +2027,17 @@
   }
   const ugSlotId = (s) => (s && (typeof s.id === 'string' || typeof s.id === 'number') ? String(s.id) : null);
   // How deep an expedition's result goes as Underground.collect checks it: its floors, within FLOORS and the floors it
-  // has times for, cut at the first floor from its start one reached sooner after the one before than a wall allows
+  // has times for, cut at the first floor from its start one reached sooner after the one before than a wall allows.
+  // 墙时间按层取（v0.6.35：250 层起 WALL_DEEP 5 秒，其余按出发层 WALL_FROM/WALL_MS）
+  function ugWallGap(from, floor) {
+    const C = UGC();
+    const raw = NS.Underground.wallMs(0, from, floor);
+    return Math.floor(C.FLOOR_EXTRA + (raw / C.WALL_SLOW[0]) * Math.min(...C.WALL_SLOW) / C.STEP_MS);
+  }
   function ugTop(s) {
     const C = UGC(), r = s.res, at = Array.isArray(r.at) ? r.at : [], from = Math.max(1, s.from || 1);
-    const gap = Math.floor(C.FLOOR_EXTRA + (NS.Underground.wallMs(0, from) / C.WALL_SLOW[0]) * Math.min(...C.WALL_SLOW) / C.STEP_MS);
     let top = Math.max(0, Math.min(Math.floor(+r.floors || 0), C.FLOORS, at.length));
-    for (let f = from; f <= top; f++) if (!(at[f - 1] - (f > from ? at[f - 2] : 0) >= gap)) { top = f - 1; break; }
+    for (let f = from; f <= top; f++) if (!(at[f - 1] - (f > from ? at[f - 2] : 0) >= ugWallGap(from, f))) { top = f - 1; break; }
     return top;
   }
   // The floors the game credits an expedition with as it is collected: those reached by the time it was back or
@@ -2115,7 +2131,7 @@
     store.set('ugLog', ugLog);
   }
 
-  const themeLabels={flooded:'水淹洞窟',volcanic:'火山洞窟',crystal:'晶石洞窟',dark:'幽暗洞窟',ancient:'古代洞窟',galleries:'矿坑通道'};
+  const themeLabels={flooded:'水淹洞窟',volcanic:'火山洞窟',crystal:'晶石洞窟',dark:'幽暗洞窟',ancient:'古代洞窟',galleries:'矿坑通道',lush:'茂盛洞窟',industrial:'工业洞窟',frozen:'冰封洞窟',ossuary:'骸骨洞窟',hideout:'藏身洞窟',meteor:'陨石洞窟'};
   const labelTheme=key=>{
     if(!key)return '待抽取';
     const name=ugTheme(key)?.name;
@@ -2144,6 +2160,7 @@
         day:res.day,
         savedAt:Date.now(),
         scoreSig:res.scoreSig||ugScoreSig(),
+        rulesSig:res.rulesSig||ugRulesSig(),
         ids:Array.isArray(res.ids)?res.ids:[],
         pool:res.pool||0,
         scope:res.scope||{},
@@ -2167,7 +2184,7 @@
     try{
       const raw=JSON.parse(localStorage.getItem(ten?UG_SAVED_TEN_KEY:UG_SAVED_PLAN_KEY)||'null');
       if(!raw||raw.who!==who||!Array.isArray(raw.plan?.steps)||!raw.plan.steps.length)return null;
-      if(raw.scoreSig!==ugScoreSig())return null;
+      if(raw.scoreSig!==ugScoreSig()||raw.rulesSig!==ugRulesSig())return null;
       const st=ugState();
       if(!st||raw.day!==st.day)return null;
       const G=NS.Game;
@@ -2178,7 +2195,7 @@
           mons:mons.length===3?mons:null,start:s.start,floors:s.floors,at:s.at||[],startOptions:s.startOptions||[]};
       }).filter(Boolean);
       if(!steps.length)return null;
-      return {day:raw.day,savedAt:Number(raw.savedAt)||0,restored:true,scoreSig:raw.scoreSig||'',ids:raw.ids||[],pool:raw.pool||0,rows:[],scope:raw.scope||{},plan:{steps,ten:raw.plan.ten===true,schedules:raw.plan.schedules,autoSkippedDeep:raw.plan.autoSkippedDeep||[],reserveInfo:raw.plan.reserveInfo||null}};
+      return {day:raw.day,savedAt:Number(raw.savedAt)||0,restored:true,scoreSig:raw.scoreSig||'',rulesSig:raw.rulesSig||'',ids:raw.ids||[],pool:raw.pool||0,rows:[],scope:raw.scope||{},plan:{steps,ten:raw.plan.ten===true,schedules:raw.plan.schedules,autoSkippedDeep:raw.plan.autoSkippedDeep||[],reserveInfo:raw.plan.reserveInfo||null}};
     }catch{return null;}
   }
   function selectOwner(){
@@ -2321,7 +2338,7 @@
     const {steps}=result.plan;
     const starts=ugStarts(st);
     const themes=st.C.THEMES.map(t=>t.key);
-    const allowed=themes.filter(th=>ugAllowedTheme(th,job.scope.excludeDeep));
+    const allowed=themes.filter(th=>ugAllowedTheme(th,job.scope));
     const xray=ugXray10(st,job.scope.scanDepth);
     const baseRunN=Number.isInteger(st.U?.n)&&st.U.n>=0?st.U.n:0;
     const options=new Map(steps.map(step=>[step.runN,new Map()]));
@@ -2329,14 +2346,23 @@
     const uidBits=new Map();
     const anchor=starts[0];
     const anchorTasks=[];
+    // 12 主题下剪枝：每趟只保留前 3 支候选队伍，主题取「该趟计划主题 + 已显示栏位主题 + 队伍克制最高的 3 个主题」，
+    // 避免候选队伍 × 全部 12 主题的模拟量翻倍。
+    const visibleThemes=[...new Set(steps.filter(s=>s.verified).map(s=>s.th).filter(Boolean))];
+    const fitOfTeam=(mons,th)=>{try{return mons.reduce((s,m)=>s+(Number(ugFit(m,th))||1),0)/Math.max(1,mons.length);}catch{return 1;}};
     for(const step of steps){
-      for(const team of result.candidates?.get(step.runN)||[]){
+      const teams=(result.candidates?.get(step.runN)||[]).slice(0,3);
+      if(!teams.length)continue;
+      const themeRank=allowed.map(th=>({th,fit:teams.reduce((s,t)=>s+fitOfTeam(t.mons||[],th),0)}))
+        .sort((a,b)=>b.fit-a.fit).slice(0,3).map(x=>x.th);
+      const themes=[...new Set([step.th,...visibleThemes,...themeRank])].filter(th=>allowed.includes(th));
+      for(const team of teams){
         const mask=team.mons.reduce((bits,mon)=>{
           if(!uidBits.has(mon.uid))uidBits.set(mon.uid,1n<<BigInt(uidBits.size));
           return bits|uidBits.get(mon.uid);
         },0n);
         candidateTeams.set(team.key,team.mons);
-        for(const th of allowed)anchorTasks.push({step,th,start:anchor,team,mask});
+        for(const th of themes)anchorTasks.push({step,th,start:anchor,team,mask});
       }
     }
     job.total=Math.max(job.total,job.done+anchorTasks.length*2);
@@ -2346,7 +2372,7 @@
       const t=anchorTasks[i],r=anchorOut[i];
       const depth=Math.max(0,Math.floor(Number(r?.depth)||0));
       const stepIdx=Math.max(0,t.step.runN-baseRunN);
-      for(const s of ugXrayStartsAt(xray,stepIdx,starts,depth))if(s!==anchor)extraTasks.push({...t,start:s});
+      for(const s of ugXrayStartsAt(xray,stepIdx,starts,depth).filter(s=>s!==anchor).slice(0,1))extraTasks.push({...t,start:s});
     }
     const extraOut=await ugRunPool(extraTasks,({step,th,start,team})=>ugSimExact(team.mons,th,start,step.runN,job),job);
     const tasks=[...anchorTasks,...extraTasks];
@@ -2372,7 +2398,8 @@
         if(best&&ugLootValue(best)>=ugLootValue(option.result.rewards))return false;
         bestByTeam.set(option.teamKey,option.result.rewards);
         const byTeamTheme=coverageByTrip.get(runN).get(option.teamKey);
-        option.coverage=Math.min(...allowed.map(theme=>byTeamTheme.get(theme)||0));
+        const evaluatedThemes=[...byTheme.keys()];
+        option.coverage=Math.min(...evaluatedThemes.map(theme=>byTeamTheme.get(theme)||0));
         return true;
       }));
     }
@@ -2395,17 +2422,106 @@
     for(const step of steps){
       step.verified=false;
       step.mons=null;
-      step.startOptions=[];
+      // 保留初始排班算出的候选起始层网格（各起始层的模拟层数/收益），供界面选择应用
+      step.startOptions=Array.isArray(step.startOptions)?step.startOptions:[];
       step.at=[];
       step.floors=0;
     }
     for(const [index,action] of sends.entries()){
       const step=steps.find(item=>item.runN===action.runN);
+      if(!step)continue;
       const known=index===0&&bays.some(b=>b.bay===action.bay&&b.end==null&&b.next===action.th);
+      const opts=(Array.isArray(step.startOptions)?step.startOptions:[]).slice();
+      if(known&&action.result&&!opts.some(o=>o&&o.start===action.result.start))opts.unshift(action.result);
+      if(!opts.some(o=>o&&o.start===action.result?.start)&&action.result)opts.push(action.result);
       Object.assign(step,{bay:action.bay,th:action.th,verified:known,mons:candidateTeams.get(action.teamKey),
-        start:action.result.start,floors:action.result.depth,at:[action.result.depth],startOptions:known?[action.result]:[]});
+        start:action.result.start,floors:action.result.depth,at:[action.result.depth],startOptions:opts});
     }
     delete result.candidates;
+  }
+  // 模拟搜队：指定趟次编号（已知种子）+ 主题 + 起始层，枚举候选三人组并逐一精确模拟，返回收益最高的队伍
+  async function searchRunExact(scope, options) {
+    if (ugJob || legacyMine?.busy()) return { error: '已有计算正在进行中，请等它结束。' };
+    const st = ugState();
+    if (!st) return { error: '请先打开一次游戏内的地下通道页面。' };
+    const excluded = ugExcludedThemes(scope);
+    const themes = st.C.THEMES.map((x) => x.key).filter((k) => !excluded.has(k));
+    if (!themes.length) return { error: '已排除全部主题，请至少保留一个主题。' };
+    const themeKey = themes.includes(options?.themeKey) ? options.themeKey : (ugTheme(options?.themeKey) ? options.themeKey : themes[0]);
+    const starts = ugStarts(st);
+    const start = starts.includes(Number(options?.start)) ? Number(options.start) : starts[0];
+    const runNRaw = Number(options?.runN);
+    const runN = Number.isSafeInteger(runNRaw) && runNRaw >= 0 ? runNRaw : (Number.isInteger(st.U.n) && st.U.n >= 0 ? st.U.n : 0);
+    const excludedUids = new Set((Array.isArray(scope.excludedUids) ? scope.excludedUids : []).map(String));
+    const pool = ugPool(st).filter((p) => !excludedUids.has(String(p.mon.uid)));
+    if (pool.length < 3) return { error: '可派的宝可梦不足 3 只。' };
+    const job = { mode: 'search', scope, ten: false, done: 0, total: 1, stop: false, useSandbox: false, preset: ugPresetOf(scope.fastMode) };
+    ugJob = job; notice = '';
+    try {
+      await ugPrepareSandbox(job);
+      job.ten = !!job.useSandbox;
+      const th = ugTheme(themeKey) ? themeKey : themes[0];
+      // 候选池：战力前 12 与 克制/战力综合前 12，过滤被覆盖的个体后枚举三人组
+      const topBy = (list, f, n) => [...list].sort((a, b) => f(b) - f(a) || (b.mon.shiny ? 1 : 0) - (a.mon.shiny ? 1 : 0) || (+b.mon.level || 0) - (+a.mon.level || 0)).slice(0, n);
+      const maxPower = Math.max(0, ...pool.map((p) => p.power));
+      const floor = UG_FLOOR * maxPower;
+      const fitOf = (p) => Number(p.fit?.[th]) || 1;
+      const cands = ugField([...new Set([...topBy(pool, (p) => p.power, 12), ...topBy(pool.filter((p) => p.power >= floor), (p) => p.power * fitOf(p), 12)])]);
+      if (cands.length < 3) return { error: '候选宝可梦不足 3 只。' };
+      const all = ugThrees(cands).filter(ugCanGo);
+      if (!all.length) return { error: '没有符合选队限制的三人组。' };
+      const byFit = [...all].sort((a, b) => b.reduce((s, p) => s + p.power * fitOf(p), 0) - a.reduce((s, p) => s + p.power * fitOf(p), 0));
+      const byPower = [...all].sort((a, b) => b.reduce((s, p) => s + p.power, 0) - a.reduce((s, p) => s + p.power, 0));
+      const picked = [], seen = new Set();
+      for (let i = 0; picked.length < 18 && i < all.length; i++) {
+        for (const ps of [byFit[i], byPower[i]]) {
+          if (!ps || picked.length >= 18) continue;
+          const key = ps.map((p) => p.mon.uid).sort().join('|');
+          if (!seen.has(key)) { seen.add(key); picked.push(ps); }
+        }
+      }
+      // 把该主题在游戏里的纪录队伍也作为候选种子（成员仍在可派池里才加入）
+      try {
+        const log = NS.Underground.logOf(th);
+        for (const e of log?.t || []) {
+          const uids = (Array.isArray(e?.[3]) ? e[3] : []).map((x) => String(x?.[0]));
+          const ps = uids.map((u) => pool.find((p) => String(p.mon.uid) === u)).filter(Boolean);
+          if (ps.length !== 3 || new Set(ps.map((p) => String(p.mon.uid))).size !== 3 || !ugCanGo(ps)) continue;
+          const key = ps.map((p) => p.mon.uid).sort().join('|');
+          if (!seen.has(key) && picked.length < 22) { seen.add(key); picked.push(ps); }
+        }
+      } catch {}
+      job.total = picked.length;
+      const tasks = picked.map((ps) => ({ ps, mons: [...ps].sort((a, b) => b.power - a.power).map((p) => p.mon) }));
+      const outList = await ugRunPool(tasks, async (t) => {
+        let res = null;
+        try { res = await ugSwapSim(t.mons, th, start, runN, job); } catch {}
+        if (!res) return null;
+        const rewards = Array.isArray(res.rewards) ? res.rewards : null;
+        if (!rewards) return null;
+        const value = ugRunScore({ ...res, start, depth: res.depth });
+        if (!(res.depth >= start)) return null;
+        const items = { ...(res.itemMap || res.items || {}) };
+        if (Number(rewards[5]) > 0 && !items['rare-candy']) items['rare-candy'] = Number(rewards[5]);
+        const sum = {
+          geodes: [rewards[4], rewards[3], rewards[2], rewards[1], rewards[0]].map((n) => Number(n) || 0),
+          plates: [], fossils: (Array.isArray(res.fossils) ? res.fossils : []).slice(),
+          shards: Number(rewards[7]) || 0, items, money: Number(rewards[9]) || 0,
+        };
+        return { mons: t.mons, team: safeTeam(t.mons), start, depth: Math.floor(res.depth), value, sum, duration: Number(res.duration) || 0 };
+      }, job);
+      const okList = outList.filter(Boolean).sort((a, b) => b.value - a.value || b.depth - a.depth);
+      if (!okList.length) return { error: '所有候选队伍都模拟失败（可能缺少好友借出精灵或沙盒未就绪）。' };
+      const best = okList[0];
+      return {
+        ok: true, runN, themeKey: th, theme: labelTheme(th), start, depth: best.depth, value: best.value,
+        team: best.team, sum: best.sum, duration: best.duration,
+        alts: okList.slice(1, 4).map((x) => ({ team: x.team, start: x.start, depth: x.depth, value: x.value })),
+        tried: picked.length,
+      };
+    } finally {
+      if (ugJob === job) ugJob = null;
+    }
   }
   async function verifyTenTrip(scope){
     const st=ugState(), best=ugResults.ten;
@@ -2414,7 +2530,7 @@
       notice='当前没有可核验的排班，请重新计算十趟。';
       return;
     }
-    if(!ugBays(st).some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep))){
+    if(!ugBays(st).some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope))){
       notice='还没有符合条件的空闲矿位。请先领取归来的队伍，再核验本趟。';
       return;
     }
@@ -2553,12 +2669,13 @@
         }
         ugResults[ten?"ten":mode]=result;
         if(mode==='plan')ugSavePlan(owner,result);
-        ugCompleted={scope,scoreSig:ugScoreSig(),elapsedMs:Math.max(0,Date.now()-job.startedAt)};
+        ugCompleted={scope,scoreSig:ugScoreSig(),rulesSig:ugRulesSig(),elapsedMs:Math.max(0,Date.now()-job.startedAt)};
         if(result.pool<3)notice='目前凑不出三只可出发的宝可梦。';
         else if(recheck)notice='已按实际矿道重新安排剩余趟次。';
       }
-    }catch{
-      if(ugJob===job)notice=job.stop?'已停止计算。':'模拟未完成，请重新计算。';
+    }catch(e){
+      try{console.error('[地下排班] 计算失败', e);}catch{}
+      if(ugJob===job)notice=job.stop?'已停止计算。':'模拟未完成：'+(String(e?.message||e)||'未知错误');
     }finally{if(ugJob===job){ugJob=null;rememberMine('mine',null);}}
   }
   function expectedGeodes(team){
@@ -2609,6 +2726,325 @@
     if(!st)return {error:'请先打开一次游戏内的地下通道页面。'};
     return {...mineReports(ugBays(st),day),availableMons:mineAvailableMons(st)};
   }
+  // ---- 扩展面板地下模块所需增量接口 ----
+  // 精确掉落：按出发编号固定序列还原单趟全部掉落（与游戏 fixedRoll 规则一致）
+  function ugExactLoot(opts){
+    const runN=Number(opts?.runN), start=Math.max(1,Math.floor(Number(opts?.start)||1)), depth=Math.max(0,Math.min(+UGC().FLOORS||1000,Math.floor(Number(opts?.depth)||0)));
+    const themeKey=ugTheme(opts?.themeKey)?opts.themeKey:(UGC().THEMES[0]?.key||'flooded'), theme=ugTheme(themeKey);
+    if(!Number.isFinite(runN))return {error:'缺少出发编号'};
+    const L=UGC().LOOT, pool=ugLootPool(), table=pool.items, plates=[...pool.plates], mega=ugMegaOpen();
+    const mult=(+UGC().START_BONUS?.[start]||1)*(+UGC().LOOT_MULT||1);
+    const sum={geodes:[0,0,0,0,0],plates:[],fossils:[],shards:0,items:{},money:0};
+    const top=[], labels={}, fossilNames={};
+    const addItem=(id)=>{sum.items[id]=(sum.items[id]||0)+1; try{labels[id]=itemInfo(id)}catch{labels[id]=id}};
+    for(let f=1;f<=depth;f++){
+      if(f<start)continue;
+      let k=0; const r=()=>NS.Game.fixedRoll('under',`${runN}:${f}`,k++), band=NS.Underground.bandOf(f);
+      const weigh=(list,w)=>{let v=r()*list.reduce((s,x)=>s+w(x),0); for(const x of list) if((v-=w(x))<0)return x; return list[list.length-1];};
+      const count=(x)=>{const v=x*mult; return Math.floor(v)+(r()<v%1?1:0);};
+      const draw=(guard)=>{
+        const can=table.filter((x)=>x.w[band]>0&&(!guard||x.guard)&&(x.tier!==4||mega));
+        if(!can.length)return null;
+        const got=weigh(can,(x)=>x.w[band]), m=guard?(+L.GUARD_MULT||1):1, one=(list)=>list[Math.floor(r()*list.length)];
+        if(got.kind==='money')return {k:'money',n:L.MONEY[band]*m};
+        if(got.kind==='shards')return {k:'shards',n:L.SHARDS[band]*m};
+        if(got.kind==='item')return {k:'item',id:one(got.of)};
+        if(got.kind==='geode')return {k:'geode',t:got.tier};
+        if(got.kind==='fossil'){const x=one(got.of); return {k:'fossil',id:x.id,lv:x.lv,reg:x.reg};}
+        if(got.kind==='plate'){
+          if(!plates.length)return null;
+          const p=weigh(plates,(t)=>(theme?.types?.includes(t)?L.PLATE_THEME:1)); plates.splice(plates.indexOf(p),1);
+          return {k:'plate',type:p,t:weigh(can.filter((x)=>x.kind==='geode'),(x)=>x.w[band])?.tier??0};
+        }
+        return null;
+      };
+      const rolls=(list,guard,times)=>{for(let i=0;i<times;i++)for(let t=0;t<(r()<mult-1?2:1);t++){const x=draw(guard); if(x)list.push(guard?{...x,guard:true}:x);}};
+      const list=[{k:'money',n:count(L.FIGHT[band])}];
+      rolls(list,false,L.WALL_ROLLS);
+      if(UGC().GUARD_EVERY&&f%UGC().GUARD_EVERY===0){list.push({k:'shards',n:count(L.GUARD_SHARDS[band]),guard:true}); rolls(list,true,L.GUARD_ROLLS);}
+      for(const x of list){
+        if(x.k==='money')sum.money+=Number(x.n)||0;
+        else if(x.k==='shards')sum.shards+=Number(x.n)||0;
+        else if(x.k==='item')addItem(x.id);
+        else if(x.k==='fossil'){sum.fossils.push(x.id); if(x.id!=null&&fossilNames[x.id]==null){try{fossilNames[x.id]=monInfo({id:x.id}).name}catch{fossilNames[x.id]='#'+x.id}}}
+        else if(x.k==='geode'){sum.geodes[x.t]=(sum.geodes[x.t]||0)+1; if(x.t>=3)top.push({f,t:x.t});}
+        else if(x.k==='plate')sum.plates.push(x);
+      }
+    }
+    return {ok:true,sum,top,labels,fossilNames,runN,start,depth,themeKey};
+  }
+  function ugClaimAll(){
+    const st=ugState(); if(!st)return {ok:false,error:'请先打开一次游戏内的地下通道页面。'};
+    const U=NS?.Underground; if(!U||typeof U.collect!=='function')return {ok:false,error:'游戏地下接口暂不可用。'};
+    const done=ugBays(st).filter((b)=>b.slot&&b.prog?.done).sort((a,b)=>(+a.slot.end||0)-(+b.slot.end||0));
+    let n=0;
+    for(const b of done){
+      const id=b.slot.id;
+      try{U.collect(id);}catch{}
+      const after=ugState();
+      if(after&&!after.slots.some((s)=>s.id===id))n++;
+    }
+    if(n){try{NS.Game.save?.()}catch{}; try{ugRecord();}catch{}; try{NS.App?.refresh?.();}catch{}}
+    return {ok:true,count:n,notice:n?`已按归来顺序领取 ${n} 支队伍。`:'没有可领取的队伍。'};
+  }
+  function ugApplyThemeRecord(themeKey,idx,bay){
+    const st=ugState(); if(!st)return {ok:false,error:'请先打开一次游戏内的地下通道页面。'};
+    let entry=null; try{entry=NS.Underground.logOf(themeKey)?.t?.[Number(idx)];}catch{}
+    if(!entry)return {ok:false,error:'找不到这条主题纪录。'};
+    const ids=[...new Set((Array.isArray(entry[3])?entry[3]:[]).map((x)=>String(x?.[0])))].filter((u)=>{try{return !!NS.Game.getMon(u)}catch{return false}}).slice(0,3);
+    if(ids.length!==3)return {ok:false,error:'这组纪录队伍有成员已不在电脑里，无法套用。'};
+    const free=ugBays(st).filter((b)=>!b.slot);
+    const target=Number.isInteger(bay)&&free.some((b)=>b.bay===bay)?bay:(free[0]?.bay??null);
+    if(target==null)return {ok:false,error:'没有空闲栏位可套用。'};
+    const ok=ugApplyCalculationPreset(target,ids,Math.max(1,Number(entry[1])||1));
+    return {ok,notice:ok?'已应用该纪录队伍，出发仍由你确认。':'无法应用该纪录队伍。'};
+  }
+  function pityChance(rate,dry,from,step){return Math.min(1,rate+Math.max(0,dry+2-from)*step);}
+  function ugGeodeNext(tier,n){
+    const G=NS.Game, U=NS.Underground, C=UGC();
+    if(!C||typeof G.fixedRoll!=='function'||typeof U?.gemKinds!=='function')return [];
+    const kinds=U.gemKinds()||[], up=C.GEODE_UP||[], from=Math.max(0,Math.floor(+G.S.under?.opened?.[tier]||0));
+    const M=NS.Mega, S=C.MEGA_STONES, got=new Set(), out=[];
+    const stones=tier===4&&!!S&&!!M?.byKey&&ugMegaOpen()&&!!G.regionDone?.('kalos');
+    const kept=G.S.under?.stoneDry;
+    let dry=!stones?0:Number.isFinite(kept)?kept:(S.KEYS||[]).some((k)=>M.found(k,false)||M.found(k,true))?0:from;
+    const has=(k,shiny)=>got.has(`${k}:${shiny}`)||!!M.found(k,shiny);
+    for(let i=0;i<n;i++){
+      const roll=(s)=>G.fixedRoll('geode'+tier,from+i,s);
+      let q=tier;
+      while(q<3&&roll(q)<(+up[q]||0))q++;
+      while(q>0&&!kinds[q]?.length)q--;
+      if(!kinds[q]?.length)break;
+      const g={key:kinds[q][Math.floor(roll(9)*kinds[q].length)],tier:q,stone:null};
+      const left=stones?(S.KEYS||[]).filter((k)=>M.byKey[k]&&!(has(k,false)&&has(k,true))):[];
+      if(left.length&&roll(20)>=pityChance(S.RATE,dry,S.PITY.FROM,S.PITY.STEP))dry++;
+      else if(left.length){
+        dry=0;
+        const k=left[Math.min(left.length-1,Math.floor(roll(21)*left.length))];
+        g.stone={key:k,shiny:has(k,false)?true:has(k,true)?false:roll(22)<M.SHINY_FIRST};
+        got.add(`${k}:${g.stone.shiny}`);
+      }
+      out.push(g);
+    }
+    return out;
+  }
+  // ---- 自动挖矿（引擎侧执行，面板关闭后仍可继续） ----
+  let mineAuto=(()=>{try{const raw=JSON.parse(localStorage.getItem('pcgMineAuto')||'null');return raw&&typeof raw==='object'?{on:raw.on===true,day:raw.day||null,startedAt:+raw.startedAt||0,sent:+raw.sent||0,collected:+raw.collected||0,status:raw.status||'',fail:0,scope:raw.scope||null}:{on:false,day:null,startedAt:0,sent:0,collected:0,status:'',fail:0,scope:null};}catch{return {on:false,day:null,startedAt:0,sent:0,collected:0,status:'',fail:0,scope:null};}})();
+  let mineAutoTimer=null,mineAutoBusy=false;
+  const mineAutoState=()=>({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status});
+  function mineAutoPersist(){try{localStorage.setItem('pcgMineAuto',JSON.stringify({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status,scope:mineAuto.scope}))}catch{}}
+  function mineAutoSetTimer(on){if(on){if(!mineAutoTimer)mineAutoTimer=setInterval(()=>{void mineAutoTick();},800);}else{if(mineAutoTimer)clearInterval(mineAutoTimer);mineAutoTimer=null;}}
+  function mineAutoStart(scope){
+    const st=ugState(); if(!st)return {ok:false,error:'请先打开一次游戏内的地下通道页面。'};
+    if(scope&&typeof scope==='object')mineAuto.scope={...scope};
+    if(!mineAuto.scope)mineAuto.scope={ten:true,scanDepth:400,excludedThemes:[],autoSkip:false,excludedUids:[],legendPriority:false,corePct:100,start150:false,fastMode:false};
+    mineAuto.scope.ten=true;
+    if(mineAuto.on)return {ok:true,auto:mineAutoState()};
+    if(st.left<=0&&!st.slots.length){mineAuto.status='今日挖矿已完成';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
+    if(NS?.TabLock?.mine?.()===false){mineAuto.status='当前标签不是主存档页';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
+    mineAuto={...mineAuto,on:true,day:st.day,startedAt:Date.now(),sent:0,collected:0,status:'自动挖矿中',fail:0};
+    mineAutoPersist(); mineAutoSetTimer(true); setTimeout(()=>{void mineAutoTick();},200);
+    return {ok:true,auto:mineAutoState()};
+  }
+  function mineAutoStop(msg){mineAuto.on=false;mineAuto.status=msg||'已停止自动挖矿';mineAutoSetTimer(false);mineAutoPersist();return {ok:true,auto:mineAutoState()};}
+  function mineAutoConfirmModals(){
+    try{
+      for(const modal of document.querySelectorAll('#modal-root .modal')){
+        const btn=modal.querySelector('.modal-actions button.primary');
+        if(!btn||btn.disabled)continue;
+        const text=modal.textContent||'', label=btn.textContent||'';
+        if(/正在战斗中|combat en ce moment|combattent en ce moment/i.test(text)||/仍然派出|Envoyer quand même/i.test(label))btn.click();
+      }
+    }catch{}
+  }
+  function mineAutoRefreshGame(){
+    try{if(document.querySelector('#ug-root'))NS.App?.refresh?.();else NS.App?.refreshHeader?.();}catch{}
+  }
+  async function mineAutoTick(){
+    if(!mineAuto.on||mineAutoBusy)return;
+    const st0=ugState(); if(!st0)return;
+    mineAutoConfirmModals();
+    if(NS?.TabLock?.mine?.()===false){mineAutoStop('自动挖矿已停止：当前标签不是主存档页');return;}
+    if(mineAuto.day&&mineAuto.day!==st0.day){mineAutoStop('自动挖矿已停止：日期已变化');return;}
+    mineAutoBusy=true;
+    try{
+      const U=NS?.Underground,G=NS?.Game;
+      if(!U||typeof U.collect!=='function'||typeof U.send!=='function')return;
+      let st=st0,got=0;
+      for(const b of ugBays(st).filter((x)=>x.slot&&x.prog?.done).sort((a,b)=>(+a.slot.end||0)-(+b.slot.end||0))){
+        const id=b.slot.id; try{U.collect(id);}catch{}
+        const after=ugState(); if(after&&!after.slots.some((s)=>s.id===id)){got++;mineAuto.collected=(mineAuto.collected||0)+1;}
+      }
+      if(got){try{G.save?.()}catch{}; mineAutoRefreshGame(); mineAuto.status=`已自动领取 ${got} 支队伍`; mineAuto.fail=0; mineAutoPersist(); return;}
+      st=ugState(); if(!st)return;
+      if(st.left<=0&&!st.slots.length){mineAutoStop('今日挖矿已完成');return;}
+      if(st.left<=0){if(mineAuto.status!=='今日次数已派完，等待领取…'){mineAuto.status='今日次数已派完，等待领取…';mineAutoPersist();}return;}
+      const baysNow=ugBays(st);
+      if(!baysNow.some((b)=>!b.slot)){if(!mineAuto.status){mineAuto.status='自动挖矿中';mineAutoPersist();}return;}
+      if(ugJob){if(mineAuto.status!=='正在计算/重算排班…'){mineAuto.status='正在计算/重算排班…';mineAutoPersist();}return;}
+      const n0=Number.isInteger(st.U.n)&&st.U.n>=0?st.U.n:0;
+      const scope=mineAuto.scope;
+      const result=ugResults.ten;
+      const planOk=result&&result.day===st.day&&result.plan?.ten&&ugMatches(result,scope);
+      if(!planOk){
+        mineAuto.fail=(mineAuto.fail||0)+1;
+        if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}
+        mineAuto.status='正在计算/重算排班…'; mineAutoPersist();
+        startSearch('plan',scope,true);
+        return;
+      }
+      const sc=result.plan.schedules?.scenarios?.[result.plan.scenario||0];
+      const action=sc?.actions?.find?.((x)=>x?.kind==='send'&&x.runN===n0);
+      if(!action){mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;}
+      const bay=baysNow.find((b)=>b.bay===action.bay);
+      const team=(result.plan.schedules?.teams?.[action.teamKey]||[]).map((m)=>({...m}));
+      const uids=team.map((m)=>m&&m.uid).filter((u)=>u!=null);
+      const start=Math.max(1,Number(action.result?.start)||1);
+      const teamOk=team.length===3&&new Set(uids.map(String)).size===3&&ugStepOk(st,{mons:team});
+      if(!bay||bay.slot||!ugStarts(st).includes(start)||!teamOk){
+        mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;
+      }
+      let actualTheme=bay.next||null;
+      if(!actualTheme){try{actualTheme=U.theme?.(action.bay)?.key||null;}catch{}}
+      if(actualTheme&&actualTheme!==action.th){
+        mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：矿道变化');return;}startSearch('plan',scope,true);return;
+      }
+      try{const lent=ugLentPool();for(const u of uids){const m=lent.find((x)=>String(x.uid)===String(u));if(m){const c=G.S.fl?.copies||{};if(!c[String(u)]){G.S.fl=G.S.fl||{};G.S.fl.copies=c;c[String(u)]=m;}}}}catch{}
+      let sent=null; try{const sendP=U.send(uids,action.bay,start); setTimeout(mineAutoConfirmModals,120); sent=await sendP;}catch(e){sent={error:String(e?.message||e)};}
+      if(!mineAuto.on)return;
+      if(!sent||sent.error){
+        mineAuto.fail++; const msg=String(sent?.error||'出发失败');
+        if(mineAuto.fail>=5){mineAutoStop('自动挖矿已停止：'+msg);return;}
+        mineAuto.status='出发失败：'+msg; mineAutoPersist(); return;
+      }
+      try{G.save?.()}catch{}; mineAutoRefreshGame();
+      mineAuto.sent=(mineAuto.sent||0)+1; mineAuto.fail=0;
+      mineAuto.status=`已派出 #${n0} 到栏位 ${action.bay+1}`; mineAutoPersist();
+    }catch(e){
+      mineAuto.fail=(mineAuto.fail||0)+1;
+      if(mineAuto.fail>=5)mineAutoStop('自动挖矿已停止：'+String(e?.message||e));
+      else{mineAuto.status='出发失败：'+String(e?.message||e);mineAutoPersist();}
+    }finally{mineAutoBusy=false;}
+  }
+  try{if(mineAuto.on)mineAutoSetTimer(true);}catch{}
+  // ---- 迁移自工具箱的公共小功能：拆超级石 / 存档备份恢复 / 弹珠台预测 ----
+  const PCG_RESTORE_BACKUP_KEY='gachamon-save-v1.before-restore';
+  const PCG_WHY_ZH={
+    "Cette Méga n'a pas de Méga-Gemme à reprendre.":'没有可返还的超级石（不是用超级石 Mega 进化的）',
+    'Il est à la Pension.':'它在寄养所，先取回后再拆',
+    'Il est en expédition au Souterrain.':'它正在地下远征，等它回来后再拆',
+    'Il est dans un échange en cours.':'它正在交易中，交易结束后再拆',
+  };
+  const pcgWhyZh=(why)=>{const raw=String(why||'').trim();return PCG_WHY_ZH[raw]||raw;};
+  const pcgItemName=(id)=>{try{return NS._t?.(NS.ITEM_NAMES?.[id]||id)||id}catch{return id}};
+  const pcgItemIcon=(id)=>{
+    try{const src=NS.UI?.itemSrc?.(id);if(src)return new URL(src,location.origin).href;}catch{}
+    try{return new URL(`assets/items/${id}.png`,location.origin).href}catch{return '';}
+  };
+  function ugSplitInfo(){
+    let loaded=false,apiOk=false,hasUnwhy=false;
+    try{
+      loaded=!!(NS&&NS.Game&&NS.Game.S&&NS.Mega&&NS.Mega.byMega);
+      apiOk=loaded&&typeof NS.Mega.unmega==='function';
+      hasUnwhy=loaded&&typeof NS.Mega.unwhy==='function';
+    }catch{}
+    const items=[];
+    if(loaded&&apiOk){
+      try{
+        for(const mon of NS.Game.S.mons||[]){
+          if(!mon||mon.id==null)continue;
+          const gem=NS.Mega.byMega[mon.id];
+          if(!gem)continue;
+          let name='#'+mon.id,baseId=null,baseName='';
+          try{name=NS.Game.DEX?.[mon.id]?.name||name;}catch{}
+          try{baseId=NS.FORMS?.baseOf?.(mon.id)||null;}catch{}
+          if(baseId){try{baseName=NS.Game.DEX?.[baseId]?.name||('#'+baseId);}catch{baseName='#'+baseId;}}
+          let why='';
+          if(hasUnwhy){try{why=pcgWhyZh(NS.Mega.unwhy(mon));}catch{}}
+          items.push({uid:String(mon.uid),id:Number(mon.id)||0,name,shiny:!!mon.shiny,level:mon.level==null?null:Number(mon.level),rank:Number(mon.rank)||0,
+            baseId:baseId?Number(baseId):null,baseName,gemName:String(gem.z||gem.k||'超级石'),why});
+        }
+      }catch{}
+    }
+    let cloudLinked=false;
+    try{cloudLinked=!!(NS.Cloud&&(NS.Cloud.user||NS.Cloud.linked?.()));}catch{}
+    return {ok:true,loaded,apiOk,hasUnwhy,items,cloudLinked};
+  }
+  function ugSplitUnmega(options){
+    if(typeof NS.Mega?.unmega!=='function')return {ok:false,error:'游戏版本已变化：未找到拆超级石接口（NS.Mega.unmega），请等待插件更新。'};
+    const uid=String(options?.uid??'');
+    let mon=null,baseId=null,name='';
+    try{mon=(NS.Game.S.mons||[]).find((m)=>String(m&&m.uid)===uid);}catch{}
+    if(!mon)return {ok:false,error:'找不到这只宝可梦，请刷新面板。'};
+    try{name=NS.Game.DEX?.[mon.id]?.name||('#'+mon.id);}catch{name='#'+mon.id;}
+    try{baseId=NS.FORMS?.baseOf?.(mon.id)||null;}catch{}
+    try{
+      const res=NS.Mega.unmega(mon.uid);
+      if(res&&res.to!=null){
+        try{NS.Game?.save?.();}catch{}
+        try{NS.App?.refresh?.();}catch{}
+        const baseName=baseId?(NS.Game.DEX?.[baseId]?.name||('#'+baseId)):'普通形态';
+        return {ok:true,notice:`已拆下 ${name}，变回「${baseName}」，超级石已返还到「收藏 › 超级石」。`};
+      }
+      let why='无法拆下（未知原因）';
+      try{if(typeof NS.Mega.unwhy==='function'){const r=NS.Mega.unwhy(mon);if(typeof r==='string'&&r)why=pcgWhyZh(r);}}catch{}
+      return {ok:false,error:why};
+    }catch(e){return {ok:false,error:'还原出错：'+String(e?.message||e)};}
+  }
+  function ugSaveBackup(){
+    try{NS.Game?.save?.();}catch{}
+    let raw=null;try{raw=localStorage.getItem('gachamon-save-v1');}catch{}
+    if(!raw)return {ok:false,error:'没有找到本地存档（gachamon-save-v1）。请先进入游戏，让存档写入本地。'};
+    let cloudLinked=false;
+    try{cloudLinked=!!(NS.Cloud&&(NS.Cloud.user||NS.Cloud.linked?.()));}catch{}
+    return {ok:true,raw,cloudLinked};
+  }
+  function ugSaveRestore(options){
+    const text=String(options?.text||'').replace(/^\uFEFF/,'');
+    if(!text.trim())return {ok:false,error:'文件内容为空'};
+    let obj=null;try{obj=JSON.parse(text);}catch{return {ok:false,error:'文件不是有效的 JSON'};}
+    if(!obj||typeof obj!=='object'||Array.isArray(obj)||!Array.isArray(obj.mons))return {ok:false,error:'文件不是有效的 PokeCatch 存档（缺少 mons 列表）'};
+    try{const prev=localStorage.getItem('gachamon-save-v1');if(prev)localStorage.setItem(PCG_RESTORE_BACKUP_KEY,prev);}catch{}
+    try{localStorage.setItem('gachamon-save-v1',text);}catch(e){return {ok:false,error:'写入本地存档失败：'+String(e?.message||e)};}
+    try{NS.Game?.stopSaving?.();NS.Game?.holdSave?.(true);}catch{}
+    setTimeout(()=>{try{location.reload();}catch{}},120);
+    return {ok:true,notice:'已恢复存档，页面即将刷新…'};
+  }
+  const UG_PACHI_BOX=[
+    [['exp-candy-s',19],['berry-oran',17],['berry-pecha',9],['cheri-berry',8.5]],
+    [['exp-candy-m',10],['pinap-berry',5],['lansat-berry',5],['berry-sitrus',5]],
+    [['stone',4],['golden-razz-berry',3],['nanab-berry',3],['enigma-berry',3],['rowap-berry',3]],
+    [['rare-candy',1],['exp-candy-xl',0.5],['starf-berry',1.5],['belue-berry',2.5]],
+  ];
+  const UG_PACHI_TOP=new Set(UG_PACHI_BOX[3].map(([k])=>k));
+  let ugPachiScan=null;
+  function ugPachiForecast(){
+    const G=NS.Game,C=NS.CONFIG;
+    let boxes=0;try{boxes=Math.max(0,Math.floor(+G.S.casino?.n?.mys||0));}catch{}
+    let stones=[];try{stones=(G.shopStones()||[]).filter((id)=>typeof id==='string');}catch{}
+    const candies=Object.keys(C?.EXP_CANDIES||{});
+    const candy=(k)=>{let c=candies.indexOf(k);if(c<0)return k;try{while(c>0&&!G.shopUnlocked({id:candies[c]}))c--;}catch{}return candies[c];};
+    const pick=(u)=>{let z=u*100;for(const tier of UG_PACHI_BOX)for(const [k,w] of tier)if((z-=w)<0)return k;return 'exp-candy-s';};
+    const sig=`${trainerKey()}|${boxes}|${stones.join()}|${candies.map(candy).join()}`;
+    if(ugPachiScan?.sig!==sig){
+      const next=[],top=[];
+      for(let i=0;i<400&&(i<30||top.length<8);i++){
+        const n=boxes+i,k=pick(G.fixedRoll('mys',n));
+        const id=k==='stone'?(stones.length?stones[Math.floor(G.fixedRoll('mys',n,1)*stones.length)]??null:null):candy(k);
+        const box={at:i+1,id,stone:k==='stone',top:UG_PACHI_TOP.has(id)};
+        if(i<30)next.push(box);
+        if(box.top&&top.length<8)top.push(box);
+      }
+      ugPachiScan={sig,boxes,next,top};
+    }
+    const info=(id)=>{if(id==null)return {id:null,name:'进化石',icon:''};return {id,name:pcgItemName(id),icon:pcgItemIcon(id)};};
+    let wonRaw={};try{wonRaw=G.S.casino?.n?.items||{};}catch{}
+    const tierOf=new Map(UG_PACHI_BOX.flatMap((tier,i)=>tier.map(([k])=>[k,i])));
+    const tier=(id)=>tierOf.get(id)??(/-stone$/.test(id)?tierOf.get('stone'):/^exp-candy-/.test(id)?1:-1);
+    const won=Object.entries(wonRaw).filter(([id,n])=>id&&+n>0)
+      .sort(([a,x],[b,y])=>tier(b)-tier(a)||y-x).map(([id,n])=>({...info(id),n:+n||0}));
+    return {ok:true,boxes,won,next:ugPachiScan.next.map((b)=>({...b,...info(b.id)})),top:ugPachiScan.top.map((b)=>({...b,...info(b.id)}))};
+  }
   function snapshot(day,scope){
     if(!ugOpen())return {error:'地下通道尚未开放，需要先取得'+(UGC()?.OPEN_BADGE||'对应')+'徽章。'};
     const st=ugState();
@@ -2624,7 +3060,8 @@
       bay,theme:labelTheme(slot?.theme||next),themeKey:slot?.theme||next||'',next:slot?labelTheme(next):null,nextKey:next||'',
       free:!slot||!!prog?.done,
       status:!slot?'空闲':prog?.done?'已归来':'探险中',
-      floor:slot?prog?.floor??0:null,endFloor:slot?.res?.floors??null,mins:slot&&!prog?.done?Math.max(0,Math.ceil((slot.end-now)/60000)):null
+      floor:slot?prog?.floor??0:null,endFloor:slot?.res?.floors??null,mins:slot&&!prog?.done?Math.max(0,Math.ceil((slot.end-now)/60000)):null,
+      end:slot&&!prog?.done&&Number.isFinite(+slot.end)?+slot.end:null
     }));
     const planTen=best?.day===st.day&&best?.plan?.ten===true;
     const planSteps=planTen?best.plan.steps:live.steps;
@@ -2632,14 +3069,14 @@
       const bay=bays.find(b=>b.bay===step.bay),occupied=!!bay?.slot&&(best?.plan?.ten||!bay.prog?.done);
       const held=!!step.mons&&Number.isInteger(step.bay)&&ugHolds(step);
       const current=Number.isInteger(step.runN)&&step.runN===(st.U.n||0);
-      const verify=current&&planTen&&bays.some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope.excludeDeep));
+      const verify=current&&planTen&&bays.some(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope));
       return {bay:step.bay,theme:labelTheme(step.th),themeKey:step.th,ready:go.includes(step),occupied,start:step.start,depth:step.floors,
         runN:step.runN,tripNum:step.tripNum,verified:step.verified,current,verify,spent:planTen&&step.runN<(st.U.n||0),
         team:safeTeam(step.mons),samples:step.at,geodes:step.mons?expectedGeodes(step):[],
         startOptions:step.startOptions||[],
         applied:held&&ugFromOf(st,step.bay)===step.start,floorPending:ugFromWant.has(step.bay)};
     });
-    const teams=(recommendations?.rows||[]).map(row=>({theme:labelTheme(row.th),types:ugTheme(row.th)?.types||[],
+    const teams=(recommendations?.rows||[]).map(row=>({theme:labelTheme(row.th),themeKey:row.th,types:ugTheme(row.th)?.types||[],
       assigned:bays.filter(b=>b.next===row.th).map(b=>b.bay),groups:row.teams.map(team=>({start:team.start,depth:team.floors,
         samples:team.at,team:safeTeam(team.mons),geodes:expectedGeodes(team)}))}));
     const fossils=fossilShiny(st);
@@ -2653,7 +3090,23 @@
     const laterPlans=(best&&best.day===st.day&&Array.isArray(best.plan?.later)?best.plan.later:[]).map(h=>({
       seed:h.seed,round:h.round,bay:h.bay,odds:h.odds,start:h.start,floors:h.floors,team:safeTeam(h.mons||[]),themeKey:h.odds?.[0]?.[0]||''
     }));
-    return {day:st.day,left:st.left,perDay:st.perDay,best:st.best,bays:summaries,plans,laterPlans,currentRunN:st.U.n||0,unplanned:live.more,teams,active,fossils,log,notice,
+    const themesInfo=(UGC().THEMES||[]).map((x)=>({key:x.key,name:labelTheme(x.key),types:x.types||[]}));
+    const themeRecords=[];
+    try{
+      for(const th of UGC().THEMES||[]){
+        const lg=NS.Underground.logOf(th.key);
+        if(!lg||!lg.n||!Array.isArray(lg.t)||!lg.t.length)continue;
+        themeRecords.push({themeKey:th.key,theme:labelTheme(th.key),n:lg.n,entries:lg.t.map((e)=>({
+          floor:Math.max(0,Number(e?.[0])||0),from:Math.max(1,Number(e?.[1])||1),at:Number(e?.[2])||0,
+          team:(Array.isArray(e?.[3])?e[3]:[]).map((x)=>({uid:String(x?.[0]??''),id:+x?.[1]||0,shiny:!!x?.[2],name:NS.Game.DEX?.[x?.[1]]?.name||('#'+(+x?.[1]||0))})),
+        }))});
+      }
+    }catch{}
+    const logDays=ugLogDays(owner).map((g)=>({d:g.d,runs:g.runs.map((x)=>({theme:labelTheme(x.th),themeKey:x.th,from:x.from,at:x.at,depth:x.floors,team:safeTeam(x.mons),geodes:x.g}))}));
+    let geodeNextData=[];
+    try{geodeNextData=UG_GEODES.map((_,tier)=>tier===4&&!ugMegaOpen()?[]:ugGeodeNext(tier,8));}catch{}
+    const scoreCfgNow=ugScoreCfg();
+    return {day:st.day,left:st.left,perDay:st.perDay,best:st.best,top:st.top,deepest:st.deepest,miles:st.miles||{},rulesSig:ugRulesSig(),now:NS.Game.time(),bays:summaries,plans,laterPlans,currentRunN:st.U.n||0,unplanned:live.more,teams,active,fossils,log,logDays,themeRecords,geodeNext:geodeNextData,auto:mineAutoState(),scoreCfg:scoreCfgNow,scorePresets:window.PcgMineScore?.PRESETS||null,scoreTierNames:UG_GEODES, themes:themesInfo, milestones:UGC().MILESTONES||[], notice,
       xray,reserveInfo,autoSkippedDeep,planTen,schedules:planTen?best.plan.schedules:null,savedPlanAt:best?.restored&&best?.savedAt?best.savedAt:null,
       starts:ugStarts(st),availableMons:availPool,usedUids,
       partial:!!recommendations?.partial,stale:!!best&&(best.day!==st.day||live.since)||!!recommendations&&recommendations.day!==st.day,
@@ -3608,7 +4061,9 @@
     const b=ugBays(st).find(y=>y.bay===bay);
     const candy=ugCandy();
     const lp=ugLentPool();
-    const mons=uids.map(u=>{let m=null;try{m=G.getMon(u);}catch{}if(!m)m=lp.find(z=>String(z.uid)===String(u))||null;return m;});
+    // 面板通过 DOM 属性传来的 uid 可能是字符串，这里按存档里的实际 uid 类型还原
+    const mons=uids.map(u=>{let m=null;try{m=G.getMon(u);}catch{} if(!m){try{m=(G.S.mons||[]).find(x=>String(x.uid)===String(u))||null}catch{}} if(!m)m=lp.find(z=>String(z.uid)===String(u))||null;return m;});
+    uids=mons.map((m,i)=>m?.uid??uids[i]);
     // 好友借出的精灵若还不在存档副本里，写入 S.fl.copies 再进队伍，让游戏按 uid 找到它
     try{for(const m of mons)if(m&&m.lent){const c=G.S.fl?.copies||{};if(!c[String(m.uid)]){G.S.fl=G.S.fl||{};G.S.fl.copies=c;c[String(m.uid)]=m;}}}catch{}
     const effStart=ugStarts(st).includes(Number(start))?Number(start):1;
@@ -4103,16 +4558,6 @@
         }
       }
     }catch{}
-    if(!evolvedSpecies.size){
-      try{
-        for(const list of Object.values(NS.PCC_DATA?.under?.evolutionTargets||{})){
-          for(const raw of list||[]){
-            const to=baseDexId(raw);
-            if(to)evolvedSpecies.add(to);
-          }
-        }
-      }catch{}
-    }
     const isFirstStage=(id)=>!evolvedSpecies.has(baseDexId(id));
     const teamUids=new Set(Array.isArray(S.team)?S.team:[]);
     const favSpecies=new Set(),teamSpecies=new Set();
@@ -4595,8 +5040,8 @@
 
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
-  const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);
-  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan','trade-prepare']);
+  const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','search-run','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);
+  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan','trade-prepare','exact-loot','claim-all','auto-start','auto-stop','theme-record-apply','score-preset','score-save','score-reset','split-info','split-unmega','save-backup','save-restore','pachi-forecast','train-op','battle-op','ui-op']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -4608,6 +5053,35 @@
     const isCalculation=calculation===true&&calculationOperations.has(op);
     const isLegacy = isCalculation && event.data.legacy === true;
     if(type!=='pc-ch:r'||typeof id!=='string'||(!isCalculation&&!operations.has(op)))return;
+    if(op==='train-op'||op==='battle-op'||op==='ui-op'){
+      (async()=>{
+        let data;
+        try{
+          const bridge=op==='train-op'?window.__pcgTrainBridge:op==='battle-op'?window.__pcgBattleBridge:window.__pcgUiBridge;
+          if(!bridge||typeof bridge.handle!=='function')throw Error('界面服务尚未加载，请刷新页面后重试。');
+          if(!nativeReady())throw Error('暂未读到游戏运行数据，请刷新游戏页。');
+          data=await bridge.handle(options||{});
+        }catch(e){data={ok:false,error:String(e?.message||e)};}
+        window.postMessage({type:'pc-ch:d',id,data},location.origin);
+      })();
+      return;
+    }
+    if(isCalculation&&op==='search-run'){
+      (async()=>{
+        let data;
+        try{
+          mineMonitoringActive=true;calculationActive=true;
+          monitor();
+          const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
+          const excludedThemes=Array.isArray(event.data.excludedThemes)?event.data.excludedThemes.map(String):[];
+          const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
+          const scope={excludedThemes,autoSkip:event.data.autoSkip===true,start150:false,fastMode:event.data.fastMode===true,legendPriority:event.data.legendPriority!==false,corePct:100,scanDepth,excludedUids,ten:false};
+          data=await searchRunExact(scope,options||{});
+        }catch(e){data={error:'模拟搜队失败：'+String(e?.message||e)};}
+        window.postMessage({type:'pc-ch:d',id,data},location.origin);
+      })();
+      return;
+    }
     const colorFeed=op==='pokeblock'&&options?.op==='feed';
     if(op==='candy-feed'||op==='elite-apply'||colorFeed||op==='raid-auto-start'||op==='trade-prepare'){
       (async()=>{
@@ -4648,6 +5122,19 @@
       else if(op==='raid-shinies')data=todayRaidShinies();
       else if(op==='pokeblock')data=pokeblockRead(options);
       else if(op==='trade-scan')data=tradeScan(options);
+      else if(op==='exact-loot')data=ugExactLoot(options||{});
+      else if(op==='claim-all')data=ugClaimAll();
+      else if(op==='auto-start')data=mineAutoStart(options?.scope||options||{});
+      else if(op==='auto-stop')data=mineAutoStop();
+      else if(op==='theme-record-apply')data=ugApplyThemeRecord(options?.themeKey,options?.idx,options?.bay);
+      else if(op==='score-preset'){try{window.PcgMineScore?.preset?.(options?.name);}catch{}data={ok:true};}
+      else if(op==='score-save'){try{window.PcgMineScore?.save?.(options?.cfg);}catch{}data={ok:true};}
+      else if(op==='score-reset'){try{window.PcgMineScore?.reset?.();}catch{}data={ok:true};}
+      else if(op==='split-info')data=ugSplitInfo();
+      else if(op==='split-unmega')data=ugSplitUnmega(options);
+      else if(op==='save-backup')data=ugSaveBackup();
+      else if(op==='save-restore')data=ugSaveRestore(options);
+      else if(op==='pachi-forecast')data=ugPachiForecast();
       else if(op==='reports'){
         mineMonitoringActive=true;
         monitor();
@@ -4669,9 +5156,11 @@
         }
         const corePct=100;
         const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
-        const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'exclude';
+        const deepMode=['auto','allow','exclude'].includes(event.data.deepMode)?event.data.deepMode:'allow';
+        const excludedThemes=Array.isArray(event.data.excludedThemes)?event.data.excludedThemes.map(String):[];
+        const autoSkip=event.data.autoSkip===true||deepMode==='auto';
         const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
-        const scope={deepMode,excludeDeep:deepMode==='exclude',start150:false,fastMode:false,legendPriority:event.data.legendPriority!==false,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
+        const scope={deepMode,excludedThemes,autoSkip,start150:false,fastMode:false,legendPriority:event.data.legendPriority!==false,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
         let blocked='';
         if(['plan','plan-ten','recommend','verify-ten'].includes(op)){
           if(ugJob && !!ugJob.ten!==scope.ten)blocked='另一项排班正在计算，请等它结束后再开始。';

@@ -4,6 +4,7 @@
   const recommendations=byId('casino-recommendations');
   const slotStatus=byId('casino-slot-status');
   const pusherOutput=byId('casino-pusher-results');
+  const pachiOutput=byId('casino-pachi-results');
   const symbols={seven:'7',bar:'BAR',pika:'皮',magneti:'磁',psy:'鸭',koki:'贝',berry:'莓'};
   const symbolNames={seven:'7',bar:'BAR',pika:'皮卡丘',magneti:'小磁怪',psy:'可达鸭',koki:'大舌贝',berry:'蔓莓果'};
   const fmt=value=>Number(value).toLocaleString('zh-CN',{maximumFractionDigits:2});
@@ -138,6 +139,9 @@
     let mode='slots';
     let pusherBusy=false;
     let pusherStamp='';
+    let pusherLegacy=null;
+    let pachiBusy=false;
+    let pachiStamp='';
     const module=byId('casino-module');
     function syncPoll(running){
       if(running&&!slotPollTimer){
@@ -171,13 +175,19 @@
     };
     function select(next){
       mode=next;
-      for(const id of ['slots','pusher']){
+      for(const id of ['slots','pusher','pachi']){
         byId('casino-'+id+'-tab').setAttribute('aria-pressed',String(id===mode));
         byId('casino-'+id).hidden=id!==mode;
       }
       void refresh();
     }
     async function refreshPusher(){
+      // 推币机已迁移到扩展面板，复用旧工具箱推币机页面的完整功能
+      if(window.PcgLegacyPanel){
+        if(!pusherLegacy)pusherLegacy=window.PcgLegacyPanel.mount(send,'push',pusherOutput,module);
+        pusherLegacy.refresh();
+        return;
+      }
       if(pusherBusy)return;
       pusherBusy=true;
       let result;
@@ -236,12 +246,68 @@
       slotStatus.textContent='当前金钱 '+money(result.money)+' · 手上代币 '+fmt(result.coins)+' 枚';
       showRecommendations(result,slotHandlers);
     }
+    async function refreshPachi(){
+      if(pachiBusy)return;
+      pachiBusy=true;
+      let result;
+      try{result=await send('mega-mine-pachi-forecast');}
+      finally{pachiBusy=false;}
+      if(module.hidden||mode!=='pachi')return;
+      const stamp=JSON.stringify(result);
+      if(stamp===pachiStamp)return;
+      pachiStamp=stamp;
+      if(!result||result.error){
+        pachiOutput.replaceChildren(build('p',result?.error||'打开游戏页。首次安装后刷新一次。'));
+        return;
+      }
+      const wonCard=block('奖励统计');
+      wonCard.append(build('p','进洞 '+fmt(result.boxes||0)+' 次'));
+      const list=build('div');
+      list.style.cssText='display:flex;flex-wrap:wrap;gap:8px;margin-top:4px';
+      if(result.won?.length){
+        for(const w of result.won){
+          const item=build('span');
+          item.title=w.name;
+          item.style.cssText='display:inline-flex;align-items:center;gap:3px;font-size:12px';
+          if(w.icon){const img=build('img');img.src=w.icon;img.width=24;img.height=24;img.alt=w.name;item.append(img);}
+          item.append(build('small','×'+fmt(w.n)));
+          list.append(item);
+        }
+      }else list.append(build('p','还没有拿到奖品'));
+      wonCard.append(list);
+      const nextCard=block('后续进洞');
+      const grid=build('div');
+      grid.style.cssText='display:grid;grid-template-columns:repeat(auto-fill,minmax(52px,1fr));gap:5px;margin-top:4px';
+      const appendCell=(b)=>{
+        const c=build('span');
+        c.title='第 '+b.at+' 次进洞 · '+b.name;
+        c.style.cssText='display:flex;flex-direction:column;align-items:center;gap:1px;padding:4px 2px;border:1px solid '+(b.top?'#f4d267':b.stone?'#b58b3a':'var(--glass-rim,rgba(255,255,255,.15))')+';border-radius:7px;min-width:44px';
+        if(b.icon){const img=build('img');img.src=b.icon;img.width=24;img.height=24;img.alt=b.name;c.append(img);}
+        else c.append(build('b',b.stone?'石':'?'));
+        c.append(build('small',String(b.at)));
+        grid.append(c);
+      };
+      const nextList=result.next||[];
+      nextList.forEach(appendCell);
+      const later=(result.top||[]).filter(b=>nextList.length&&b.at>nextList.length);
+      if(later.length){const gap=build('span','…');gap.style.cssText='align-self:center;justify-self:center';grid.append(gap);later.forEach(appendCell);}
+      nextCard.append(grid);
+      if(result.top?.length){
+        const extra=block('接下来值得留意的奖励');
+        for(const b of result.top.slice(0,8))extra.append(build('p','第 '+b.at+' 次进洞 · '+b.name));
+        nextCard.append(extra);
+      }
+      pachiOutput.replaceChildren(wonCard,nextCard);
+    }
     function refresh(){
       if(module.hidden)return;
-      return mode==='pusher'?refreshPusher():refreshSlots();
+      if(mode==='pusher')return refreshPusher();
+      if(mode==='pachi')return refreshPachi();
+      return refreshSlots();
     }
     byId('casino-slots-tab').onclick=()=>select('slots');
     byId('casino-pusher-tab').onclick=()=>select('pusher');
+    byId('casino-pachi-tab').onclick=()=>select('pachi');
     return {refresh};
   }
   window.MegaCasinoPanel={setup};
