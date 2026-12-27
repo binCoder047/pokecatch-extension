@@ -15159,7 +15159,9 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (!speeds.has(h)) speeds.set(h, W.speed(h * H) || 1);
       return speeds.get(h);
     };
-    const first = Math.max(C.SHINY_MIN || 0, d * (C.SHINY_SLOW || 1)) * M / speed(now);
+    const minD = Array.isArray(C.SHINY_MIN) ? C.SHINY_MIN[n] : C.SHINY_MIN;
+    const slowD = Array.isArray(C.SHINY_SLOW) ? C.SHINY_SLOW[n] : C.SHINY_SLOW;
+    const first = Math.max(Number(minD) || 0, d * (Number(slowD) || 1)) * M / speed(now);
     const ticks = (j) => { const ts = []; for (let t = now + first * j; t <= end; t += tx / speed(t)) ts.push(t); return ts; };
     const chance = (j) => 1 - ticks(j).reduce((q, t, k) => q * (1 - Math.min(1, Math.max(tp, tf * tr ** k) * (t > top ? ta : 1))), 1);
     let sum = 0;
