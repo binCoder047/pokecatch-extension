@@ -111,3 +111,38 @@ body.pcg-embed.pcg-mod-loop .loop-loot-body,
 body.pcg-embed .craft-rank-list,
 body.pcg-embed .egg-option-preview{flex:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
 body.pcg-embed #craft-confirm-list{max-height:none!important;overflow:visible!important}
+/* v5.2：交换热度模块 */
+.trade-scroll{display:flex;flex-direction:column;gap:8px}
+.trade-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
+.trade-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--glass-rim);border-radius:10px;background:rgba(0,0,0,.18)}
+body.pcg-embed .trade-seg button{background:transparent!important;border:0!important;box-shadow:none!important;color:#cfc2ae!important;padding:4px 9px!important;font-size:12px;border-radius:7px;font-weight:500}
+body.pcg-embed .trade-seg button[aria-pressed="true"]{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;font-weight:700}
+.trade-market{margin:0;font-size:11.5px;line-height:1.4;color:var(--muted)}
+.trade-market:empty{display:none}
+.trade-views{align-self:flex-start}
+.trade-summary{margin:0;font-size:12px;color:var(--text)}
+.trade-summary:empty{display:none}
+.trade-list{display:flex;flex-direction:column;gap:8px}
+.trade-tier{display:flex;flex-direction:column;gap:5px;padding:7px 8px;border:1px solid var(--glass-rim);border-radius:11px;background:rgba(0,0,0,.16)}
+.trade-tier-head{display:flex;align-items:baseline;justify-content:space-between;gap:6px;font-size:12.5px}
+.trade-tier-head strong{color:#fff4d2}
+.trade-tier-head span{font-size:11px;color:var(--muted);white-space:nowrap}
+.trade-rows{display:flex;flex-direction:column;gap:5px}
+.trade-row{display:flex;align-items:center;justify-content:space-between;gap:8px;min-width:0;padding:5px 7px;border:1px solid var(--glass-line);border-radius:9px;background:rgba(27,33,42,.58)}
+.trade-row.is-sure{border-color:rgba(216,167,47,.55);background:rgba(216,167,47,.1)}
+.trade-main{display:flex;flex-direction:column;gap:2px;min-width:0}
+.trade-title{display:flex;align-items:center;gap:5px;min-width:0;font-size:12.5px;color:#f5ead8}
+.trade-title strong{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-weight:650}
+.trade-title small{flex:none;font-size:10.5px;color:var(--muted)}
+.trade-badge{flex:none;padding:1px 5px;border-radius:5px;background:rgba(126,217,87,.16);color:#9be87a;font-size:10px;font-weight:700;line-height:1.3}
+.trade-sub{font-size:11px;line-height:1.35;color:var(--muted);overflow-wrap:anywhere}
+.trade-side{display:flex;flex-direction:column;align-items:flex-end;gap:3px;flex:none}
+.trade-pct{font-size:11.5px;font-weight:700;line-height:1.2;color:#ffd27a;font-variant-numeric:tabular-nums;white-space:nowrap}
+.trade-pct.is-sure{color:#9be87a}
+.trade-dem{display:inline-flex;align-items:flex-end;gap:2px;height:12px}
+.trade-dem i{display:block;width:4px;border-radius:2px;background:rgba(255,255,255,.16)}
+.trade-dem i:nth-child(1){height:5px}
+.trade-dem i:nth-child(2){height:8px}
+.trade-dem i:nth-child(3){height:11px}
+.trade-dem.d1 i:nth-child(1),.trade-dem.d2 i:nth-child(-n+2),.trade-dem.d3 i{background:#f4d267}
+.trade-empty{margin:2px 0;font-size:11.5px;color:var(--muted)}

@@ -4030,10 +4030,188 @@
     }catch{}
     return {left:false};
   }
+  // 世界交换热度：按当前 Box 中可交出的精灵，计算每个合法目标的需求档位、成功率与推荐交换对象。
+  function tradeScan(options){
+    const G=NS?.Game,S=G?.S,W=NS?.WorldTrade,C=NS?.CONFIG?.WORLD_TRADE;
+    if(!S?.mons||!W||typeof W.delayMin!=='function'||typeof W.shinyDemand!=='function'){
+      return {error:'当前游戏未提供世界交换数据，请刷新游戏页后重试。'};
+    }
+    const mode=options?.mode==='shiny'?'shiny':'normal';
+    const now=Date.now();
+    const tierLabels=['常见','少见','稀有'];
+    const tierOf=(id)=>{ try{ const t=Number(G.tierIndex?.(id)); return t>=0&&t<=2?t:-1; }catch{ return -1; } };
+    const openRegs=new Set();
+    try{
+      for(const reg of NS.STORY?.REGIONS||[]){
+        if(!reg?.open||!Array.isArray(reg.dex)||!reg.dex.length)continue;
+        const key=G.regionOfDex?.(reg.dex[0]);
+        if(key)openRegs.add(key);
+      }
+    }catch{}
+    const linkSide=S.link?.side;
+    let last=null;
+    try{ if(typeof G.roadLastUid==='function')last=G.roadLastUid(); }catch{}
+    const blocked=(mon)=>{
+      if(!mon||mon.fav)return true;
+      try{ return !!(G.tradeBlock&&G.tradeBlock(mon,{last})); }catch{ return false; }
+    };
+    const ivAvg=(mon)=>{
+      try{
+        const vals=Object.values(mon?.ivs||{}).map(Number).filter(Number.isFinite);
+        return vals.length?vals.reduce((a,b)=>a+b,0)/vals.length:15.5;
+      }catch{ return 15.5; }
+    };
+    const gives=[[],[],[]];
+    const seenUid=new Set();
+    for(const mon of S.mons||[]){
+      if(!mon||mon.id==null||seenUid.has(mon.uid))continue;
+      seenUid.add(mon.uid);
+      if(!!mon.shiny!==(mode==='shiny'))continue;
+      const tier=tierOf(mon.id);
+      if(tier<0||blocked(mon))continue;
+      if(mode==='shiny'&&typeof G.shinyTradeOk==='function'){ try{ if(!G.shinyTradeOk(mon.id))continue; }catch{} }
+      if(linkSide&&typeof G.onSideWild==='function'){ try{ if(!G.onSideWild(mon.id,linkSide))continue; }catch{} }
+      const item={
+        mon,id:+mon.id,iv:ivAvg(mon),
+        name:G.DEX?.[mon.id]?.name||NS.POKEDEX?.find?.(p=>+p?.id===+mon.id)?.name||('#'+mon.id),
+      };
+      const list=gives[tier];
+      const at=list.findIndex(x=>x.id===item.id);
+      if(at<0)list.push(item);
+      else if(item.iv>list[at].iv||(item.iv===list[at].iv&&(+mon.level||0)>(+list[at].mon.level||0)))list[at]=item;
+    }
+    const targets=[[],[],[]];
+    const seenTarget=new Set();
+    for(const p of NS.POKEDEX||[]){
+      const id=Number(p?.id);
+      if(!Number.isInteger(id)||id<=0||id>=1e4||seenTarget.has(id))continue;
+      seenTarget.add(id);
+      const dex=G.DEX?.[id]||p;
+      if(!dex||dex.legendary||dex.mythical||dex.unique||dex.mega)continue;
+      let reg=null;
+      try{ reg=G.regionOfDex?.(id); }catch{}
+      if(!reg||!openRegs.has(reg))continue;
+      let allowed=true;
+      try{ if(typeof G.questTrade==='function'&&!G.questTrade(id,mode==='shiny'))allowed=false; }catch{}
+      if(!allowed)continue;
+      if(linkSide&&typeof G.onSideWild==='function'){ try{ if(!G.onSideWild(id,linkSide))continue; }catch{} }
+      if(mode==='shiny'&&typeof G.shinyTradeOk==='function'){ try{ if(!G.shinyTradeOk(id))continue; }catch{} }
+      const tier=tierOf(id);
+      if(tier<0)continue;
+      targets[tier].push({
+        id,name:dex.name||p.name||('#'+id),
+        owned:mode==='shiny'?(typeof G.shinyGot==='function'?!!G.shinyGot(id):false):!!S.dex?.[id],
+      });
+    }
+    const jitter=Number.isFinite(+C?.JITTER)?+C.JITTER:.2;
+    const maxDelay=Number.isFinite(+C?.MAX)?+C.MAX:60;
+    const normalChance=(d)=>{
+      if(d==null||!(d>0)||!(maxDelay>0))return 0;
+      if(!(jitter>0))return d<=maxDelay?1:0;
+      const threshold=maxDelay/d,lo=1-jitter,hi=1+jitter;
+      return Math.max(0,Math.min(1,(threshold-lo)/(hi-lo)));
+    };
+    const takeChance=(n,d)=>{
+      if(!C||!W||typeof W.speed!=='function')return 0;
+      const M=6e4,H=36e5,tx=(C.SHINY_TICK?.[n]||0)*M;
+      if(!tx)return 0;
+      if(C.SHINY_SURE?.[n])return 1;
+      const tp=(Array.isArray(C.SHINY_TICK_P)?C.SHINY_TICK_P[n]:C.SHINY_TICK_P)||0;
+      const tf=C.SHINY_TICK_FIRST?.[n]??tp,tr=C.SHINY_TICK_DECAY||0;
+      const end=now+(C.SHINY_LIFE-5)*M;
+      const top=C.SHINY_TARGET?.[n]?now+C.SHINY_TARGET[n]*M:Infinity;
+      const ta=C.SHINY_AFTER??1;
+      const speeds=new Map();
+      const speed=(t)=>{ const h=Math.floor(t/H); if(!speeds.has(h))speeds.set(h,W.speed(h*H)||1); return speeds.get(h); };
+      const first=Math.max(C.SHINY_MIN||0,d*(C.SHINY_SLOW||1))*M/(speed(now)||1);
+      if(!(first>0))return 0;
+      const ticks=(j)=>{
+        const ts=[];
+        let t=now+first*j;
+        for(let k=0;k<2000&&t<=end;k++){ ts.push(t); t+=tx/(speed(t)||1); }
+        return ts;
+      };
+      const chance=(j)=>{
+        let miss=1;
+        for(const [k,t] of ticks(j).entries()){
+          const p=Math.min(1,Math.max(tp,tf*Math.pow(tr,k))*(t>top?ta:1));
+          miss*=1-p;
+          if(miss<=1e-12)break;
+        }
+        return 1-miss;
+      };
+      if(!(jitter>0))return chance(1);
+      let sum=0;
+      for(let j=1-jitter;j<1+jitter;){
+        let dt=Infinity;
+        for(const t of ticks(j))for(const b of [(Math.floor(t/H)+1)*H,end,top])if(b>t)dt=Math.min(dt,b-t);
+        const j2=Math.min(1+jitter,j+(Number.isFinite(dt)?dt/first:1));
+        if(!(j2>j))break;
+        sum+=(j2-j)*chance((j+j2)/2);
+        j=j2;
+      }
+      return sum/(2*jitter);
+    };
+    const betterBest=(a,b)=>{
+      if(!b)return true;
+      if(a.sure!==b.sure)return a.sure;
+      if(a.heat!==b.heat)return a.heat>b.heat;
+      if(a.owned!==b.owned)return !a.owned;
+      if(a.delay!==b.delay)return a.delay<b.delay;
+      return a.id<b.id;
+    };
+    const outTiers=[];
+    let usableTotal=0,sureTotal=0;
+    for(let tier=0;tier<3;tier++){
+      const tlist=targets[tier],rows=[];
+      for(const give of gives[tier]){
+        let best=null,sureCount=0;
+        for(const target of tlist){
+          if(target.id===give.id)continue;
+          let heat=0,d=null,sure=false;
+          try{
+            if(mode==='shiny'){
+              heat=Number(W.shinyDemand(give.mon,target.id))||0;
+              if(heat<=0)continue;
+              d=W.delayMin(give.mon,target.id);
+              if(d==null||!Number.isFinite(+d))continue;
+              d=+d;
+              sure=!!(C?.SHINY_SURE?.[heat]);
+            }else{
+              d=W.delayMin(give.mon,target.id);
+              if(d==null||!Number.isFinite(+d))continue;
+              d=+d;
+              heat=d<=5?3:d<=20?2:1;
+              sure=normalChance(d)>=0.9999;
+            }
+          }catch{ continue; }
+          if(sure)sureCount++;
+          const cand={id:target.id,name:target.name,heat,delay:d,sure,owned:target.owned,chance:sure?1:0};
+          if(betterBest(cand,best))best=cand;
+        }
+        if(!best)continue;
+        if(mode==='shiny'&&!best.sure)best.chance=Math.round(takeChance(best.heat,best.delay)*10000)/10000;
+        else if(mode==='normal')best.chance=Math.round(normalChance(best.delay)*10000)/10000;
+        if(!(best.chance>0))continue;
+        if(best.sure)sureTotal++;
+        usableTotal++;
+        rows.push({uid:give.mon.uid,id:give.id,name:give.name,level:+give.mon.level||1,shiny:!!give.mon.shiny,best,sureCount});
+      }
+      outTiers.push({tier,label:tierLabels[tier]||String(tier),legalTargets:tlist.length,rows});
+    }
+    let market=null;
+    try{
+      const level=typeof W.moodLevel==='function'?W.moodLevel(now):-1;
+      const mood=typeof W.mood==='function'?W.mood(now):null;
+      const speed=typeof W.speed==='function'?W.speed(now):null;
+      market={level:Number.isInteger(level)?level:-1,mood:Number.isFinite(+mood)?+mood:null,speed:Number.isFinite(+speed)?+speed:null};
+    }catch{}
+    return {ok:true,mode,now,market,usableTotal,sureTotal,tiers:outTiers};
+  }
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
   const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);
-  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter']);
+  const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
@@ -4083,6 +4261,7 @@
       else if(op==='zone-enter')data=zoneEnter(options);
       else if(op==='raid-shinies')data=todayRaidShinies();
       else if(op==='pokeblock')data=pokeblockRead(options);
+      else if(op==='trade-scan')data=tradeScan(options);
       else if(op==='reports'){
         mineMonitoringActive=true;
         monitor();

@@ -5,7 +5,7 @@
   const pcgEmbed = pcgQuery.has('pcg');
   const pcgGroup = pcgEmbed ? (pcgQuery.get('group') || 'single') : '';
   const pcgMod = pcgEmbed ? (pcgQuery.get('mod') || '') : '';
-  const PCG_GROUPS = { cultivate: ['pokeblock','candy','craft','egg'], optimize: ['filter','ban'] };
+  const PCG_GROUPS = { cultivate: ['pokeblock','candy','craft','egg','trade'], optimize: ['filter','ban'] };
   const pcgSub = pcgEmbed ? (pcgQuery.get('sub') || '') : '';
   const pcgAllowed = pcgEmbed ? (pcgGroup === 'single' ? [pcgMod || 'elite'] : (PCG_GROUPS[pcgGroup] || null)) : null;
   const list = byId('list');
@@ -124,6 +124,7 @@
   const filterModule=byId('filter-module');
   const banModule=byId('ban-module');
   const eggModule=byId('egg-module');
+  const tradeModule=byId('trade-module');
   const updateModule=byId('update-module');
   const railEditModule=byId('rail-edit-module');
   const panelNotices=window.SpiderPanelNotices.setup({
@@ -136,6 +137,7 @@
   const filterPanel=window.SpiderFilterPanel.setup();
   const banPanel=window.SpiderBanPanel.setup(send);
   const eggPanel=window.SpiderEggPanel.setup(send);
+  const tradePanel=window.SpiderTradePanel.setup(send);
   const elitePanel=window.SpiderElitePanel.setup(send,{resume:floating});
   const resumeTasks=byId('total-plan-resume');
   const keepAliveTasks=byId('total-plan-keepalive');
@@ -211,6 +213,7 @@
     {key:'filter',el:filterModule,button:byId('toggle-filter')},
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
+    {key:'trade',el:tradeModule,button:byId('toggle-trade')},
     {key:'update',el:updateModule,button:byId('toggle-update')},
     {key:'railEdit',el:railEditModule,button:byId('toggle-rail-edit')},
     {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
@@ -254,6 +257,7 @@
     if(name==='filter')void filterPanel.refresh();
     if(name==='ban')void banPanel.refresh();
     if(name==='egg')void eggPanel.refresh();
+    if(name==='trade')void tradePanel.refresh();
     if(name==='update')void updatePanel.onOpen();
   }
   function chooseModule(name){

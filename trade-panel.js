@@ -1,0 +1,232 @@
+'use strict';
+
+(function () {
+  const byId = id => document.getElementById(id);
+  const HEAT_LABELS = ['没人想要', '需求低', '有需求', '需求高'];
+  const MOOD_LABELS = ['市场冷清', '市场平稳', '市场活跃', '市场火爆'];
+  const MODE_KEY = 'spiderTradeHeatMode';
+  const VIEW_KEY = 'spiderTradeHeatView';
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text != null && text !== '') node.textContent = String(text);
+    return node;
+  }
+
+  function setup(send) {
+    const module = byId('trade-module');
+    if (!module) return { refresh() {} };
+    const modeNormal = byId('trade-mode-normal');
+    const modeShiny = byId('trade-mode-shiny');
+    const viewSure = byId('trade-view-sure');
+    const viewHeat = byId('trade-view-heat');
+    const refreshBtn = byId('trade-refresh');
+    const marketEl = byId('trade-market');
+    const summaryEl = byId('trade-summary');
+    const statusEl = byId('trade-status');
+    const listEl = byId('trade-list');
+
+    let mode = 'normal';
+    let view = 'sure';
+    let data = null;
+    let loading = false;
+    let seq = 0;
+
+    try {
+      const savedMode = localStorage.getItem(MODE_KEY);
+      if (savedMode === 'shiny' || savedMode === 'normal') mode = savedMode;
+      const savedView = localStorage.getItem(VIEW_KEY);
+      if (savedView === 'sure' || savedView === 'heat') view = savedView;
+    } catch {}
+
+    function syncButtons() {
+      modeNormal.setAttribute('aria-pressed', String(mode === 'normal'));
+      modeShiny.setAttribute('aria-pressed', String(mode === 'shiny'));
+      viewSure.setAttribute('aria-pressed', String(view === 'sure'));
+      viewHeat.setAttribute('aria-pressed', String(view === 'heat'));
+      refreshBtn.disabled = loading;
+    }
+
+    function setStatus(text) {
+      statusEl.hidden = !text;
+      if (text) statusEl.textContent = text;
+    }
+
+    function heatEl(level) {
+      const n = Math.max(0, Math.min(3, Number(level) || 0));
+      const box = el('span', 'trade-dem d' + n);
+      box.title = HEAT_LABELS[n];
+      for (let i = 0; i < 3; i++) box.append(el('i'));
+      return box;
+    }
+
+    function fmtChance(value, sure) {
+      if (sure) return '必成 100%';
+      const p = Math.max(0, Math.min(1, Number(value) || 0));
+      if (p >= 0.9999) return '必成 100%';
+      const pct = p * 100;
+      if (pct >= 10) return pct.toFixed(0) + '%';
+      return pct.toFixed(1) + '%';
+    }
+
+    function sortRows(rows) {
+      return [...rows].sort((a, b) => {
+        const A = a.best || {}, B = b.best || {};
+        return (Number(B.heat) || 0) - (Number(A.heat) || 0) ||
+          (Number(B.chance) || 0) - (Number(A.chance) || 0) ||
+          (Number(b.sureCount) || 0) - (Number(a.sureCount) || 0) ||
+          (Number(a.id) || 0) - (Number(b.id) || 0);
+      });
+    }
+
+    function renderRow(row) {
+      const best = row.best || {};
+      const item = el('div', 'trade-row' + (best.sure ? ' is-sure' : ''));
+      const main = el('div', 'trade-main');
+      const title = el('div', 'trade-title');
+      title.append(el('strong', '', row.name || ('#' + row.id)));
+      title.append(el('small', '', 'Lv.' + (row.level || 1)));
+      if (best.sure) title.append(el('span', 'trade-badge', '必成'));
+      main.append(title);
+      const sub = el('div', 'trade-sub');
+      const parts = ['换 ' + (best.name || ('#' + best.id)), HEAT_LABELS[Number(best.heat) || 0] || ''];
+      if ((Number(row.sureCount) || 0) > 1) parts.push('可必成 ' + row.sureCount + ' 种');
+      if (best.owned) parts.push('目标已有');
+      sub.textContent = parts.filter(Boolean).join(' · ');
+      main.append(sub);
+      item.append(main);
+
+      const side = el('div', 'trade-side');
+      side.append(el('span', 'trade-pct' + (best.sure ? ' is-sure' : ''), fmtChance(best.chance, best.sure)));
+      side.append(heatEl(best.heat));
+      item.append(side);
+      return item;
+    }
+
+    function render() {
+      syncButtons();
+      if (!data) {
+        marketEl.textContent = '';
+        summaryEl.textContent = '';
+        listEl.replaceChildren();
+        if (!loading && !statusEl.hidden && statusEl.textContent === '正在读取交换数据…') setStatus('等待读取当前交换数据…');
+        return;
+      }
+      if (data.mode === 'shiny') {
+        const m = data.market || {};
+        const moodBits = [];
+        if (Number.isFinite(m.mood)) moodBits.push('适合异色 ×' + m.mood);
+        if (Number.isFinite(m.speed)) moodBits.push('训练家速度 ×' + m.speed);
+        const level = Number.isInteger(m.level) && m.level >= 0 ? (MOOD_LABELS[m.level] || '未知') : '未知';
+        marketEl.textContent = '当前市场：' + level + (moodBits.length ? ' · ' + moodBits.join(' · ') : '') + ' · 需求高 = 100% 必成';
+      } else {
+        marketEl.textContent = '普通交换：必成 = 在到期前一定会被接受，百分比为按当前延迟计算的成功率';
+      }
+      const tiers = Array.isArray(data.tiers) ? data.tiers : [];
+      const allCount = tiers.reduce((n, t) => n + (Array.isArray(t.rows) ? t.rows.length : 0), 0);
+      const sureCount = tiers.reduce((n, t) => n + (Array.isArray(t.rows) ? t.rows.filter(r => r.best?.sure).length : 0), 0);
+      summaryEl.textContent = `当前可交出 ${Number(data.usableTotal) || allCount} 只 · 必成 ${Number(data.sureTotal) || sureCount} 只`;
+
+      listEl.replaceChildren();
+      let shown = 0;
+      for (const tier of tiers) {
+        const allRows = Array.isArray(tier.rows) ? tier.rows : [];
+        const sureInTier = allRows.filter(r => r.best?.sure).length;
+        const rows = sortRows(view === 'sure' ? allRows.filter(r => r.best?.sure) : allRows);
+        const section = el('section', 'trade-tier');
+        const head = el('div', 'trade-tier-head');
+        head.append(el('strong', '', tier.label || ''));
+        head.append(el('span', '', `必成 ${sureInTier} 只` + (view === 'heat' ? ` · 共 ${allRows.length} 只` : '')));
+        section.append(head);
+        if (!rows.length) {
+          section.append(el('p', 'trade-empty', view === 'sure' ? '该稀有度暂无 100% 必成的发起方案' : '该稀有度暂无可计算的发起方案'));
+        } else {
+          const box = el('div', 'trade-rows');
+          for (const row of rows) box.append(renderRow(row));
+          section.append(box);
+          shown += rows.length;
+        }
+        listEl.append(section);
+      }
+      if (view === 'sure' && !shown) setStatus('当前没有 100% 必成的方案：可以先切到「热度排行」查看接近必成的精灵，或检查 Box 是否有可交出的精灵。');
+      else setStatus('');
+    }
+
+    async function refresh() {
+      if (module.hidden) return;
+      const mySeq = ++seq;
+      const myMode = mode;
+      loading = true;
+      syncButtons();
+      setStatus('正在读取交换数据…');
+      try {
+        const res = await send('mega-trade-scan', { mode: myMode });
+        if (mySeq !== seq || myMode !== mode) return;
+        if (res?.error) {
+          data = null;
+          setStatus(res.error || '读取交换数据失败。');
+          render();
+          return;
+        }
+        if (!res || !res.ok) {
+          data = null;
+          setStatus('读取交换数据失败，请刷新游戏页后重试。');
+          render();
+          return;
+        }
+        data = res;
+        loading = false;
+        setStatus('');
+        render();
+      } catch {
+        if (mySeq !== seq) return;
+        data = null;
+        setStatus('读取交换数据失败，请刷新游戏页后重试。');
+        render();
+      } finally {
+        if (mySeq === seq) {
+          loading = false;
+          syncButtons();
+        }
+      }
+    }
+
+    modeNormal.onclick = () => {
+      if (mode === 'normal') return;
+      mode = 'normal';
+      try { localStorage.setItem(MODE_KEY, mode); } catch {}
+      data = null;
+      render();
+      void refresh();
+    };
+    modeShiny.onclick = () => {
+      if (mode === 'shiny') return;
+      mode = 'shiny';
+      try { localStorage.setItem(MODE_KEY, mode); } catch {}
+      data = null;
+      render();
+      void refresh();
+    };
+    viewSure.onclick = () => {
+      view = 'sure';
+      try { localStorage.setItem(VIEW_KEY, view); } catch {}
+      render();
+    };
+    viewHeat.onclick = () => {
+      view = 'heat';
+      try { localStorage.setItem(VIEW_KEY, view); } catch {}
+      render();
+    };
+    refreshBtn.onclick = () => {
+      data = null;
+      render();
+      void refresh();
+    };
+
+    syncButtons();
+    return { refresh };
+  }
+
+  window.SpiderTradePanel = { setup };
+})();
