@@ -115,6 +115,7 @@ body.pcg-embed #craft-confirm-list{max-height:none!important;overflow:visible!im
 .trade-scroll{display:flex;flex-direction:column;gap:8px}
 .trade-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}
 .trade-toolbar-right{display:inline-flex;align-items:center;gap:5px;margin-left:auto}
+body.pcg-embed .trade-filters{display:flex;flex-wrap:wrap;gap:5px}
 body.pcg-embed .trade-chip-toggle{padding:4px 8px!important;font-size:11.5px!important;border-radius:8px!important;font-weight:500}
 body.pcg-embed .trade-chip-toggle[aria-pressed="true"]{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;border-color:#f4d267!important;font-weight:700}
 .trade-seg{display:inline-flex;align-items:center;gap:2px;padding:2px;border:1px solid var(--glass-rim);border-radius:10px;background:rgba(0,0,0,.18)}

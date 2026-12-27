@@ -4038,7 +4038,12 @@
     }
     const mode=options?.mode==='shiny'?'shiny':'normal';
     const scope=options?.scope==='dex'?'dex':'box';
-    const excludeOwned=options?.excludeOwned===true;
+    const filterSrc=options?.filters&&typeof options.filters==='object'?options.filters:options||{};
+    const excludeOwned=filterSrc.excludeOwned===true;
+    const excludeFav=filterSrc.excludeFav===true;
+    const excludeTeam=filterSrc.excludeTeam===true;
+    const excludeCommon=filterSrc.excludeCommon===true;
+    const excludeUncommon=filterSrc.excludeUncommon===true;
     const now=Date.now();
     const tierLabels=['常见','少见','稀有'];
     const tierOf=(id)=>{ try{ const t=Number(G.tierIndex?.(id)); return t>=0&&t<=2?t:-1; }catch{ return -1; } };
@@ -4078,6 +4083,14 @@
       return true;
     };
     const speciesName=(id,row)=>G.DEX?.[id]?.name||row?.name||('#'+id);
+    const teamUids=new Set(Array.isArray(S.team)?S.team:[]);
+    const favSpecies=new Set(),teamSpecies=new Set();
+    for(const m of S.mons||[]){
+      if(!m||m.id==null)continue;
+      const id=+m.id;
+      if(m.fav)favSpecies.add(id);
+      if(teamUids.has(m.uid))teamSpecies.add(id);
+    }
     const gives=[[],[],[]];
     if(scope==='dex'){
       const normalIvs={hp:15.5,atk:15.5,def:15.5,spa:15.5,spd:15.5,spe:15.5};
@@ -4086,6 +4099,7 @@
         const id=Number(p?.id);
         if(!Number.isInteger(id)||id<=0||id>=1e4||seen.has(id))continue;
         seen.add(id);
+        if((excludeFav&&favSpecies.has(id))||(excludeTeam&&teamSpecies.has(id)))continue;
         if(!legalSpecies(id,p))continue;
         const tier=tierOf(id);
         if(tier<0)continue;
@@ -4098,6 +4112,8 @@
         if(!mon||mon.id==null||seenUid.has(mon.uid))continue;
         seenUid.add(mon.uid);
         if(!!mon.shiny!==(mode==='shiny'))continue;
+        if(excludeTeam&&teamUids.has(mon.uid))continue;
+        if(excludeFav&&(mon.fav||favSpecies.has(+mon.id)))continue;
         const tier=tierOf(mon.id);
         if(tier<0||blocked(mon))continue;
         if(!legalSpecies(mon.id,G.DEX?.[mon.id]))continue;
@@ -4182,6 +4198,7 @@
     const outTiers=[];
     let usableTotal=0,sureTotal=0;
     for(let tier=0;tier<3;tier++){
+      if((tier===0&&excludeCommon)||(tier===1&&excludeUncommon))continue;
       const tlist=targets[tier],rows=[];
       for(const give of gives[tier]){
         let best=null,sureCount=0;
@@ -4226,7 +4243,11 @@
       const speed=typeof W.speed==='function'?W.speed(now):null;
       market={level:Number.isInteger(level)?level:-1,mood:Number.isFinite(+mood)?+mood:null,speed:Number.isFinite(+speed)?+speed:null};
     }catch{}
-    return {ok:true,mode,scope,standard:scope==='dex',excludeOwned,now,market,usableTotal,sureTotal,tiers:outTiers};
+    return {
+      ok:true,mode,scope,standard:scope==='dex',
+      filters:{excludeOwned,excludeFav,excludeTeam,excludeCommon,excludeUncommon},
+      now,market,usableTotal,sureTotal,tiers:outTiers,
+    };
   }
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
