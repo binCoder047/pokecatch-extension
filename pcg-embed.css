@@ -98,3 +98,16 @@ body.pcg-embed.pcg-mod-elite .elite-sweep-groups,
 body.pcg-embed.pcg-mod-elite .elite-simbox-list,
 body.pcg-embed.pcg-mod-elite #elite-exclusion-list,
 body.pcg-embed.pcg-mod-elite .elite-daily-log{flex:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+/* v5.1：所有嵌入页统一为整页单滚动，取消各模块内部的列表/卡片滚动 */
+body.pcg-embed{height:auto!important;min-height:100vh!important;overflow-y:visible!important}
+body.pcg-embed .module-workspace,
+body.pcg-embed .module-pane,
+body.pcg-embed .module-content,
+body.pcg-embed .casino-scroll{flex:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+body.pcg-embed.pcg-mod-mega article{aspect-ratio:auto!important;height:auto!important}
+body.pcg-embed.pcg-mod-mega .stone-details,
+body.pcg-embed.pcg-mod-loop .loop-quest-list,
+body.pcg-embed.pcg-mod-loop .loop-loot-body,
+body.pcg-embed .craft-rank-list,
+body.pcg-embed .egg-option-preview{flex:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
+body.pcg-embed #craft-confirm-list{max-height:none!important;overflow:visible!important}

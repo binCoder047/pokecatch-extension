@@ -703,7 +703,7 @@
 .cc-castauto-tag{display:inline-flex;align-items:center;font-size:var(--fs-micro,13px);color:var(--yellow,#ffcb05)}
 .cc-castauto-hist{font-size:var(--fs-micro,13px);color:var(--muted,#9aa3bb)}
 .cc-castauto-hist-head{display:flex;align-items:center;justify-content:space-between;gap:8px;color:var(--text,#fff);font-size:var(--fs-caption,14px)}
-.cc-castauto-hist>ol{display:flex;flex-direction:column;gap:4px;max-height:120px;overflow:auto;margin:6px 0 0;padding:0;list-style:none}
+.cc-castauto-hist>ol{display:flex;flex-direction:column;gap:4px;margin:6px 0 0;padding:0;list-style:none}
 .cc-castauto-hist li{display:flex;gap:6px;line-height:1.4}
 .cc-castauto-hist li time{flex:none;opacity:.75;font-variant-numeric:tabular-nums}
 .cc-castauto-hist li.is-ok span{color:#58d68d}

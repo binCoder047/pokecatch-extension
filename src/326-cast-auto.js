@@ -14,12 +14,12 @@
   function castAutoHistoryList() {
     const raw = store.get('castAutoHistory', []);
     if (!Array.isArray(raw)) return [];
-    return raw.filter((r) => r && typeof r === 'object' && typeof r.ok === 'boolean').slice(0, 20);
+    return raw.filter((r) => r && typeof r === 'object' && typeof r.ok === 'boolean').slice(0, 5);
   }
   function castAutoRecord(rec) {
     const list = castAutoHistoryList();
     list.unshift({ ...rec, at: Date.now() });
-    if (list.length > 20) list.length = 20;
+    if (list.length > 5) list.length = 5;
     store.set('castAutoHistory', list);
   }
   function castAutoWhen(ms) {
