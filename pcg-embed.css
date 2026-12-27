@@ -77,3 +77,11 @@ body.pcg-sub-all .elite-mode-tab[data-mode="sweep"],
 body.pcg-sub-all .elite-mode-tab[data-mode="daily"],
 body.pcg-sub-all .elite-mode-divider-extra { display:none!important; }
 body.pcg-sub-sweep .elite-form, body.pcg-sub-daily .elite-form { gap:6px; }
+/* v4.8：自动刷石嵌入页改为整页单滚动：队列列表与石头列表不再各自出滚动条，避免双滚动条卡住筛选滚动 */
+body.pcg-embed.pcg-mod-mega{height:auto!important;min-height:100vh!important;overflow-y:visible!important}
+body.pcg-embed.pcg-mod-mega .module-workspace,
+body.pcg-embed.pcg-mod-mega .module-pane,
+body.pcg-embed.pcg-mod-mega #mega-module,
+body.pcg-embed.pcg-mod-mega #mega-module main,
+body.pcg-embed.pcg-mod-mega #queue-order,
+body.pcg-embed.pcg-mod-mega .mega-header>.task{flex:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}

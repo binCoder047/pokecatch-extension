@@ -220,6 +220,7 @@
     document.documentElement.classList.add('pcg-embed');
     document.body.classList.add('pcg-embed');
     if(pcgSub) document.body.classList.add('pcg-sub-'+pcgSub.replace(/[^a-z0-9_-]/gi,''));
+    if(pcgMod) document.body.classList.add('pcg-mod-'+pcgMod.replace(/[^a-z0-9_-]/gi,''));
     if(pcgAllowed){
       for(const m of modules){ if(!pcgAllowed.includes(m.key)){ m.button.style.display='none'; m.el.hidden=true; } }
       if(pcgGroup==='single'){ document.body.classList.add('pcg-single'); const rail=document.querySelector('.module-rail'); if(rail)rail.style.display='none'; }
