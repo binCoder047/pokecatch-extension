@@ -88,3 +88,13 @@ body.pcg-embed.pcg-mod-mega .mega-header>.task{flex:none!important;height:auto!i
 /* v4.9：筛选按钮行改为自动换行，不再出现横向滑动条 */
 body.pcg-embed .filters{flex-wrap:wrap!important;overflow-x:visible!important;row-gap:5px}
 body.pcg-embed .filters .variants{border-left:0!important;padding-left:0!important}
+/* v5.0：一键扫荡/日常/对战模拟嵌入页改为整页单滚动，取消列表与卡片内的嵌套滚动条 */
+body.pcg-embed.pcg-mod-elite{height:auto!important;min-height:100vh!important;overflow-y:visible!important}
+body.pcg-embed.pcg-mod-elite .module-workspace,
+body.pcg-embed.pcg-mod-elite .module-pane,
+body.pcg-embed.pcg-mod-elite #elite-module,
+body.pcg-embed.pcg-mod-elite .casino-scroll.elite-scroll,
+body.pcg-embed.pcg-mod-elite .elite-sweep-groups,
+body.pcg-embed.pcg-mod-elite .elite-simbox-list,
+body.pcg-embed.pcg-mod-elite #elite-exclusion-list,
+body.pcg-embed.pcg-mod-elite .elite-daily-log{flex:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
