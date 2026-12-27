@@ -15562,7 +15562,8 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     closePop();
     // The game's rules on tools like this one: shown until read, and again from the settings
     panel.querySelector('[data-riskok]').onclick = acceptRules;
-    panel.querySelector('[data-riskshow]').onclick = () => { showingRules = true; closePop(); render(true); };
+    const riskShow = panel.querySelector('[data-riskshow]');
+    if (riskShow) riskShow.onclick = () => { showingRules = true; closePop(); render(true); };
     // A finger has no hover: a tap on what only its title explains shows that title. What acts on a tap keeps its action
     let touched = false;
     panel.addEventListener('pointerdown', (e) => { touched = e.pointerType !== 'mouse'; }, true);
@@ -15717,7 +15718,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       stopAllBtn.disabled = false;
       showToast(res?.ok ? T().stopAllDone : T().keepSaveFail);
     };
-    els.report.onclick = async () => showToast(await copyText(reportText()) ? T().reportCopied : T().reportFail);
+    if (els.report) els.report.onclick = async () => showToast(await copyText(reportText()) ? T().reportCopied : T().reportFail);
     // The 自动 card's step box only sets the step; an emptied box keeps the step it had
     body.addEventListener('change', (e) => {
       if (!e.target.matches?.('[data-stepat]')) return;
@@ -20486,7 +20487,7 @@ ${manual}
     els.updRow.hidden = !nv;
     if (nv) els.updNotes.href = `https://github.com/${PCG_UPDATE_REPO}/releases/tag/v${nv}`;
     pcgRenderKeep();
-    els.report.textContent = t.reportCopy(faults.length);
+    if (els.report) els.report.textContent = t.reportCopy(faults.length);
     qtop.hidden = !(tab === 'queue' || (tab === 'shiny' && shSearchOpen));
     if (qtop.hidden) sugEl.hidden = true;
     if (tab === 'dex') dexControls();

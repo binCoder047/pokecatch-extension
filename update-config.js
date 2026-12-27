@@ -101,27 +101,40 @@
   function fetchManifest(source) {
     if (!source) return Promise.reject(new Error('尚未配置更新源'));
     var urls = source.manifestUrls || [];
-    var errors = [];
-    var idx = 0;
-    function next() {
-      if (idx >= urls.length) {
-        return Promise.reject(new Error(errors.length ? '更新源不可用：' + errors[errors.length - 1] : '更新清单地址为空'));
+    if (!urls.length) return Promise.reject(new Error('更新清单地址为空'));
+    return new Promise(function (resolve, reject) {
+      var errors = [], done = false, left = urls.length, controls = [];
+      function fail() {
+        if (done || left > 0) return;
+        done = true;
+        reject(new Error(errors.length ? '更新源不可用：' + errors[errors.length - 1] : '更新清单地址为空'));
       }
-      var url = withCacheBust(urls[idx++]);
-      return fetch(url, { cache: 'no-store' }).then(function (res) {
-        if (!res.ok) throw new Error('HTTP ' + res.status);
-        return res.json();
-      }).then(function (data) {
-        if (!data || typeof data !== 'object' || !String(data.version || '').trim()) {
-          throw new Error('update.json 缺少 version 字段');
-        }
-        return { manifest: data, url: url };
-      }).catch(function (err) {
-        errors.push((err && err.message) || String(err));
-        return next();
+      urls.forEach(function (raw) {
+        var ctl = new AbortController();
+        controls.push(ctl);
+        var timedOut = false;
+        var cut = setTimeout(function () { timedOut = true; try { ctl.abort(); } catch (e) {} }, 4500);
+        var url = withCacheBust(raw);
+        fetch(url, { cache: 'no-store', signal: ctl.signal }).then(function (res) {
+          if (!res.ok) throw new Error('HTTP ' + res.status);
+          return res.json();
+        }).then(function (data) {
+          if (!data || typeof data !== 'object' || !String(data.version || '').trim()) {
+            throw new Error('update.json 缺少 version 字段');
+          }
+          if (done) return;
+          done = true;
+          controls.forEach(function (c) { try { c.abort(); } catch (e) {} });
+          resolve({ manifest: data, url: url });
+        }).catch(function (err) {
+          errors.push(timedOut ? '请求超时' : ((err && err.message) || String(err)));
+        }).finally(function () {
+          clearTimeout(cut);
+          left--;
+          fail();
+        });
       });
-    }
-    return next();
+    });
   }
 
   function candidateZipUrls(source, manifest) {

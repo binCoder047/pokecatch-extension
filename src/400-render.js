@@ -206,7 +206,7 @@
     els.updRow.hidden = !nv;
     if (nv) els.updNotes.href = `https://github.com/${PCG_UPDATE_REPO}/releases/tag/v${nv}`;
     pcgRenderKeep();
-    els.report.textContent = t.reportCopy(faults.length);
+    if (els.report) els.report.textContent = t.reportCopy(faults.length);
     qtop.hidden = !(tab === 'queue' || (tab === 'shiny' && shSearchOpen));
     if (qtop.hidden) sugEl.hidden = true;
     if (tab === 'dex') dexControls();
