@@ -46,6 +46,7 @@
     const filters = Object.fromEntries(FILTERS.map(f => [f.key, false]));
     let data = null;
     let loading = false;
+    let lastLoadedAt = 0;
     let seq = 0;
     const openTiers = new Set();
 
@@ -71,6 +72,20 @@
 
     function saveFilters() {
       try { localStorage.setItem(FILTER_KEY, JSON.stringify(filters)); } catch {}
+    }
+
+    async function readStarFavorites() {
+      try {
+        if (typeof chrome === 'undefined' || !chrome.storage?.local?.get) return [];
+        const all = await chrome.storage.local.get(null);
+        const ids = [];
+        for (const [key, value] of Object.entries(all || {})) {
+          if (!key.startsWith('shiny-favorite:') || value !== true) continue;
+          const id = Number(key.slice('shiny-favorite:'.length));
+          if (Number.isInteger(id) && id > 0) ids.push(id);
+        }
+        return ids;
+      } catch { return []; }
     }
 
     function syncButtons() {
@@ -217,7 +232,9 @@
       syncButtons();
       setStatus('正在读取交换数据…');
       try {
-        const res = await send('mega-trade-scan', { options: { mode: myMode, scope: myScope, filters: myFilters } });
+        const favoriteSpecies = myFilters.excludeFav ? await readStarFavorites() : [];
+        if (mySeq !== seq) return;
+        const res = await send('mega-trade-scan', { options: { mode: myMode, scope: myScope, filters: myFilters, favoriteSpecies } });
         if (mySeq !== seq || myMode !== mode || myScope !== scope || myFilterSig !== filterSig()) return;
         if (res?.error) {
           data = null;
@@ -232,6 +249,7 @@
           return;
         }
         data = res;
+        lastLoadedAt = Date.now();
         loading = false;
         setStatus('');
         render();
@@ -305,6 +323,14 @@
       render();
       void refresh();
     };
+
+    function refreshIfStale(ms) {
+      if (module.hidden || loading || !lastLoadedAt || Date.now() - lastLoadedAt < ms) return;
+      void refresh();
+    }
+    window.addEventListener('focus', () => refreshIfStale(800));
+    document.addEventListener('visibilitychange', () => { if (!document.hidden) refreshIfStale(800); });
+    module.addEventListener('pointerenter', () => refreshIfStale(2500));
 
     syncButtons();
     return { refresh };

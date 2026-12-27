@@ -4091,6 +4091,17 @@
       if(m.fav)favSpecies.add(id);
       if(teamUids.has(m.uid))teamSpecies.add(id);
     }
+    try{
+      for(const m of S.pension?.mons||[]){
+        const id=+m?.mon?.id;
+        if(Number.isInteger(id)&&m.mon.fav)favSpecies.add(id);
+      }
+    }catch{}
+    const extraFavs=options?.favoriteSpecies??filterSrc.favoriteSpecies;
+    if(Array.isArray(extraFavs))for(const raw of extraFavs){
+      const id=+raw;
+      if(Number.isInteger(id)&&id>0)favSpecies.add(id);
+    }
     const gives=[[],[],[]];
     if(scope==='dex'){
       const normalIvs={hp:15.5,atk:15.5,def:15.5,spa:15.5,spd:15.5,spe:15.5};
@@ -4130,6 +4141,7 @@
       const id=Number(p?.id);
       if(!Number.isInteger(id)||id<=0||id>=1e4||seenTarget.has(id))continue;
       seenTarget.add(id);
+      if(excludeFav&&favSpecies.has(id))continue;
       if(!legalSpecies(id,p))continue;
       const tier=tierOf(id);
       if(tier<0)continue;
