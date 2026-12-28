@@ -6,6 +6,8 @@
   const RESTORE_KEY = 'gachamon-save-v1.before-restore';
   let send = null, moduleEl = null, rootEl = null;
   let info = null, infoErr = '', busy = false, note = '', noteBad = false, lastHtml = '';
+  const AB_KEY = 'pcgAutoSaveBackupsV1', AB_ENABLED_KEY = 'spiderAutoSaveBackup';
+  let autoBackupOn = true, backups = [], backupNote = '', backupNoteBad = false;
 
   function ensureStyle() {
     if (document.getElementById('pcg-split-style')) return;
@@ -30,6 +32,8 @@
 .sp-item .meta b.sw{color:#f4d267}
 .sp-item .meta small{color:var(--muted,#cfc2ae);font-size:11px}
 .sp-item .meta small.why{color:#f59e0b}
+.sp-item .sp-actions{display:flex;gap:4px;flex-wrap:wrap;justify-content:flex-end;flex:none}
+.sp-item .sp-actions .sp-btn{min-height:24px;padding:0 7px;font-size:11.5px}
 .sp-spr{width:34px;height:30px;object-fit:contain;image-rendering:pixelated;flex:none}
 .sp-empty{padding:16px 8px;text-align:center;color:var(--muted,#cfc2ae)}
 body.pcg-mod-split .pcg-split-root{overflow-y:auto!important;max-height:100%!important;min-height:0}
@@ -62,9 +66,107 @@ body.pcg-mod-split .pcg-split-root{overflow-y:auto!important;max-height:100%!imp
         h += group('普通', normal) + group('闪光', shiny);
       }
     }
+    h += backupHtml();
     if (h === lastHtml) return;
     lastHtml = h;
     rootEl.innerHTML = h;
+  }
+  function fmtBackupTime(ts) {
+    try { return new Date(ts).toLocaleString('zh-CN', { hour12: false }); } catch (_) { return String(ts || ''); }
+  }
+  function fmtBackupSize(n) {
+    const v = Number(n) || 0;
+    return v >= 1024 * 1024 ? (v / 1024 / 1024).toFixed(2) + ' MB' : (v / 1024).toFixed(1) + ' KB';
+  }
+  function backupHtml() {
+    let h = `<details class="sp-group" open><summary>存档自动备份<small>每小时 · 保留最近 10 份</small></summary>`;
+    h += `<div class="sp-row"><label style="display:flex;align-items:center;gap:4px;cursor:pointer"><input type="checkbox" data-ab-toggle${autoBackupOn ? ' checked' : ''}> 自动备份</label>`
+      + `<button type="button" class="sp-btn" data-act="ab-now"${busy ? ' disabled' : ''}>立即备份</button>`
+      + `<button type="button" class="sp-btn" data-act="ab-refresh">刷新列表</button>`
+      + `<button type="button" class="sp-btn" data-act="ab-clear"${!backups.length || busy ? ' disabled' : ''}>清空</button></div>`;
+    if (backupNote) h += `<div class="sp-note ${backupNoteBad ? 'sp-bad' : 'sp-ok'}">${esc(backupNote)}</div>`;
+    if (!backups.length) h += `<div class="sp-empty">还没有自动备份快照</div>`;
+    else {
+      h += backups.map((b) => {
+        const size = Number(b.size) || String(b.raw || '').length;
+        return `<div class="sp-item"><span class="meta"><b>${esc(fmtBackupTime(b.at))}</b><small>精灵 ${Number(b.mons) || 0} · 图鉴 ${Number(b.dex) || 0} · ${esc(fmtBackupSize(size))}</small></span>`
+          + `<span class="sp-actions"><button type="button" class="sp-btn" data-act="ab-restore" data-id="${esc(b.id)}"${busy ? ' disabled' : ''}>恢复</button>`
+          + `<button type="button" class="sp-btn" data-act="ab-export" data-id="${esc(b.id)}">导出</button>`
+          + `<button type="button" class="sp-btn" data-act="ab-del" data-id="${esc(b.id)}"${busy ? ' disabled' : ''}>删除</button></span></div>`;
+      }).join('');
+    }
+    h += `<div class="sp-note">备份保存在扩展自己的存储里，清理网站数据不会丢；恢复会覆盖当前进度并刷新页面。</div></details>`;
+    return h;
+  }
+  async function loadBackups(keepNote = false) {
+    try {
+      const o = await chrome.storage.local.get([AB_KEY, AB_ENABLED_KEY]);
+      autoBackupOn = o?.[AB_ENABLED_KEY] !== false;
+      backups = Array.isArray(o?.[AB_KEY]) ? o[AB_KEY] : [];
+      if (!keepNote) backupNote = '';
+    } catch (e) {
+      backupNote = '读取自动备份列表失败：' + String(e?.message || e); backupNoteBad = true;
+    }
+    paint();
+  }
+  async function doAutoBackupNow() {
+    if (busy) return;
+    busy = true; backupNote = '正在备份…'; backupNoteBad = false; paint();
+    try {
+      const r = await new Promise((resolve) => {
+        try {
+          chrome.runtime.sendMessage({ type: 'pcg-auto-backup-now' }, (resp) => {
+            void chrome.runtime.lastError;
+            resolve(resp || { ok: false, error: '后台无响应' });
+          });
+        } catch (e) { resolve({ ok: false, error: String(e?.message || e) }); }
+      });
+      if (!r?.ok) { backupNote = r?.error || '备份失败。'; backupNoteBad = true; }
+      else if (r.skipped) { backupNote = '存档没有变化，已跳过（保留原快照）。'; backupNoteBad = false; }
+      else { backupNote = '已备份当前存档。'; backupNoteBad = false; }
+      await loadBackups(true);
+    } catch (e) { backupNote = '备份失败：' + String(e?.message || e); backupNoteBad = true; }
+    finally { busy = false; paint(); }
+  }
+  function doExportBackup(id) {
+    const b = backups.find((x) => String(x.id) === String(id));
+    if (!b || !b.raw) return;
+    try {
+      const blob = new Blob([b.raw], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const d = new Date(Number(b.at) || Date.now()), pad = (n) => String(n).padStart(2, '0');
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `pokecatch-存档-${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}-${pad(d.getSeconds())}.json`;
+      document.body.appendChild(a); a.click(); a.remove();
+      setTimeout(() => { try { URL.revokeObjectURL(url); } catch (_) {} }, 2000);
+      backupNote = '已导出该快照文件。'; backupNoteBad = false; paint();
+    } catch (e) { backupNote = '导出失败：' + String(e?.message || e); backupNoteBad = true; paint(); }
+  }
+  async function doDeleteBackup(id) {
+    if (busy) return;
+    const b = backups.find((x) => String(x.id) === String(id));
+    if (!b) return;
+    const ok = await askConfirm('删除备份', `确定删除 ${fmtBackupTime(b.at)} 的自动备份快照吗？`);
+    if (!ok) return;
+    backups = backups.filter((x) => String(x.id) !== String(id));
+    try { await chrome.storage.local.set({ [AB_KEY]: backups }); } catch (_) {}
+    backupNote = '已删除该快照。'; backupNoteBad = false; paint();
+  }
+  async function doRestoreBackup(id) {
+    if (busy) return;
+    const b = backups.find((x) => String(x.id) === String(id));
+    if (!b || !b.raw) { backupNote = '该快照内容为空，无法恢复。'; backupNoteBad = true; paint(); return; }
+    const cloudHint = info?.cloudLinked ? '\n\n注意：检测到云存档已关联。恢复旧备份后，游戏启动时可能被云端存档覆盖或弹出「两份存档」选择，建议先退出云存档登录或断网再操作。' : '';
+    const ok = await askConfirm('恢复存档', `确定用 ${fmtBackupTime(b.at)} 的备份覆盖当前存档吗？\n当前进度会被替换，并自动保留一份到本地键「${RESTORE_KEY}」。\n建议再点「备份存档」留一份文件，并确保只开了一个游戏标签页。${cloudHint}`);
+    if (!ok) return;
+    busy = true; backupNote = '正在恢复存档…'; backupNoteBad = false; paint();
+    try {
+      const r = await send('mega-mine-save-restore', { options: { text: b.raw } });
+      if (!r || r.error || r.ok === false) { backupNote = r?.error || '恢复失败。'; backupNoteBad = true; }
+      else { backupNote = r.notice || '已恢复存档，页面即将刷新…'; backupNoteBad = false; }
+    } catch (e) { backupNote = '恢复失败：' + String(e?.message || e); backupNoteBad = true; }
+    finally { busy = false; paint(); }
   }
   async function fetchInfo(keepNote = false) {
     if (!send || !rootEl) return;
@@ -154,6 +256,30 @@ body.pcg-mod-split .pcg-split-root{overflow-y:auto!important;max-height:100%!imp
       else if (act === 'restore') doRestore();
       else if (act === 'refresh') void fetchInfo();
       else if (act === 'unmega') void doUnmega(el.dataset.uid);
+      else if (act === 'ab-now') void doAutoBackupNow();
+      else if (act === 'ab-refresh') void loadBackups(false);
+      else if (act === 'ab-del') void doDeleteBackup(el.dataset.id);
+      else if (act === 'ab-export') doExportBackup(el.dataset.id);
+      else if (act === 'ab-restore') void doRestoreBackup(el.dataset.id);
+      else if (act === 'ab-clear') {
+        void (async () => {
+          if (busy || !backups.length) return;
+          const ok = await askConfirm('清空自动备份', '确定清空全部自动备份快照吗？');
+          if (!ok) return;
+          backups = [];
+          try { await chrome.storage.local.set({ [AB_KEY]: [] }); } catch (_) {}
+          backupNote = '已清空自动备份。'; backupNoteBad = false; paint();
+        })();
+      }
+    });
+    rootEl.addEventListener('change', (ev) => {
+      const cb = ev.target.closest?.('[data-ab-toggle]');
+      if (!cb) return;
+      autoBackupOn = cb.checked !== false;
+      try { chrome.storage.local.set({ [AB_ENABLED_KEY]: autoBackupOn }); } catch (_) {}
+      backupNote = autoBackupOn ? '已开启：每小时自动备份，保留最近 10 份。' : '已关闭自动备份。';
+      backupNoteBad = false;
+      paint();
     });
   }
   function setup(sendFn) {
@@ -163,9 +289,20 @@ body.pcg-mod-split .pcg-split-root{overflow-y:auto!important;max-height:100%!imp
     if (!rootEl) return { refresh() {}, poll() {} };
     ensureStyle();
     bindEvents();
+    try {
+      chrome.storage.onChanged.addListener((changes, area) => {
+        if (area !== 'local') return;
+        if (changes[AB_KEY]) {
+          backups = Array.isArray(changes[AB_KEY].newValue) ? changes[AB_KEY].newValue : [];
+          paint();
+        }
+        if (changes[AB_ENABLED_KEY]) { autoBackupOn = changes[AB_ENABLED_KEY].newValue !== false; paint(); }
+      });
+    } catch (_) {}
+    void loadBackups();
     paint();
     return {
-      refresh() { if (moduleEl && !moduleEl.hidden) void fetchInfo(); },
+      refresh() { if (moduleEl && !moduleEl.hidden) { void fetchInfo(); void loadBackups(true); } },
       poll() { /* 手动刷新即可 */ },
     };
   }

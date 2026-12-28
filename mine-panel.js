@@ -88,7 +88,9 @@
 .pcm-pill.ok{border-color:#7ed957;color:#7ed957}
 .pcm-mons{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:4px;margin-top:5px}
 .pcm-mon{display:flex;align-items:center;gap:4px;min-width:0}
-.pcm-mon>span{display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.pcm-mon>span:not(.pcm-av){display:flex;flex-direction:column;min-width:0;line-height:1.2}
+.pcm-av{position:relative;display:inline-flex;flex:none}
+.pcm-lent{position:absolute;left:-2px;bottom:-3px;padding:0 3px;border-radius:4px;background:rgba(14,18,28,.92);box-shadow:inset 0 0 0 1px rgba(127,211,255,.55);color:#9fd8ff;font:700 9.5px/13px system-ui,sans-serif;font-style:normal;pointer-events:none;z-index:2}
 .pcm-mon b{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:11.5px;font-weight:500}
 .pcm-mon small{font-size:10.5px;color:var(--muted,#cfc2ae)}
 .pcm-spr{width:30px;height:26px;object-fit:contain;image-rendering:pixelated;flex:none}
@@ -144,7 +146,11 @@
   }
   function monTiles(team) {
     if (!Array.isArray(team) || !team.length) return '';
-    return `<div class="pcm-mons">${team.map((m) => `<span class="pcm-mon" title="${esc(m.name || '')}">${sprites(m.id, !!m.shiny)}<span><b>${esc(m.name || ('#' + m.id))}</b><small>Lv.${m.level == null ? '?' : m.level}${m.shiny ? ' ✦' : ''}${m.rank ? ` · ${m.rank}阶` : ''}</small></span></span>`).join('')}</div>`;
+    return `<div class="pcm-mons">${team.map((m) => {
+      const lent = !!m.lent;
+      const tip = [m.name || ('#' + m.id), lent ? `向 ${m.lentFrom || '好友'} 借的` : ''].filter(Boolean).join(' · ');
+      return `<span class="pcm-mon" title="${esc(tip)}"><span class="pcm-av">${sprites(m.id, !!m.shiny)}${lent ? '<i class="pcm-lent">借</i>' : ''}</span><span><b>${esc(m.name || ('#' + m.id))}</b><small>Lv.${m.level == null ? '?' : m.level}${m.shiny ? ' ✦' : ''}${m.rank ? ` · ${m.rank}阶` : ''}</small></span></span>`;
+    }).join('')}</div>`;
   }
   function rewardChips(res) {
     const r = Array.isArray(res?.rewards) ? res.rewards : null;
@@ -270,6 +276,10 @@
     const tabs = [['plan', '排班'], ['search', '预测 / 搜队'], ['income', '收益与记录']];
     return `<div class="pcm-tabs">${tabs.map(([k, label]) => `<button type="button" class="pcm-btn${state.tab === k ? ' sel' : ''}" data-act="tab" data-v="${k}">${label}</button>`).join('')}</div>`;
   }
+  function planScenarioOf(s, count) {
+    const raw = s && Number.isInteger(s.planScenario) ? s.planScenario : state.scenario;
+    return Math.max(0, Math.min(Number(raw) || 0, Math.max(1, count) - 1));
+  }
   function renderPlan() {
     const s = snap;
     const busy = s?.progress != null || localBusy;
@@ -304,16 +314,17 @@
       if (!s.left && !scs.length) h += `<div class="pcm-empty">今天的次数用完了。</div>`;
       else if (!scs.length) h += `<div class="pcm-empty">${busy ? '正在计算…' : '为每个栏位找出要派的队伍'}</div>`;
       else {
-        const idx = Math.max(0, Math.min(state.scenario, scs.length - 1));
+        const idx = planScenarioOf(s, scs.length);
         if (scs.length > 1) h += `<div class="pcm-sec"><h3>方案 <small>按价值排序</small></h3><div class="pcm-row">${scs.map((sc, i) => `<button type="button" class="pcm-btn sm${i === idx ? ' sel' : ''}" data-act="scenario" data-v="${i}">方案 ${i + 1} · ${sc.sent || 0} 趟 · 价值 ${Math.round(sc.worth || 0)}</button>`).join('')}</div></div>`;
         const sc = scs[idx] || { actions: [] };
         const sends = (sc.actions || []).map((a, i) => ({ a, i })).filter(({ a }) => a.kind === 'send');
         const n0 = Number(s.currentRunN) || 0;
         h += `<div class="pcm-sec"><h3>推荐队伍 <small>${sends.length} 趟 · 价值 ${Math.round(sc.worth || 0)}</small></h3>`;
         if (!sends.length) h += `<div class="pcm-empty">没有可派遣的趟次。</div>`;
-        for (const { a } of sends) {
+        for (const { a, i } of sends) {
           const r = a.result || {};
           const runN = a.runN;
+          const applyBase = `data-act="ten-apply" data-bay="${a.bay}" data-scenario="${idx}" data-action="${i}" data-run="${runN}" data-theme="${esc(a.th || '')}" data-teamkey="${esc(a.teamKey || '')}" data-start="`;
           const cur = runN === n0, spent = runN < n0;
           const bayInfo = (s.bays || []).find((b) => b.bay === a.bay);
           const free = !!bayInfo && bayInfo.free;
@@ -325,11 +336,11 @@
           let blocked = '';
           if (spent) blocked = '序号已用'; else if (!cur) blocked = '待轮到'; else if (busy) blocked = '计算结束后才能应用'; else if ((s.left || 0) <= 0) blocked = '今日已无剩余出发次数'; else if (!free) blocked = '请先领取这一栏位的队伍'; else if (uids.length !== 3) blocked = '队伍成员已变化，请重新计算';
           const applied = cur && !blocked && step?.applied;
-          const startBtns = startOpts.length > 1 ? `<div class="pcm-starts"><span class="pcm-note">起始层候选：</span>${startOpts.map((o) => { const ss = Math.max(1, Number(o.start) || 1), dd = Math.max(0, Number(o.depth) || 0); return `<button type="button" class="pcm-btn sm${ss === start ? ' sel' : ''}" data-act="ten-apply" data-bay="${a.bay}" data-uids="${esc(uids.join(','))}" data-start="${ss}" data-run="${runN}"${blocked ? ' disabled' : ''} title="从第 ${ss} 层出发，预计到第 ${dd} 层">${ss}→${dd}</button>`; }).join('')}</div>` : '';
+          const startBtns = startOpts.length > 1 ? `<div class="pcm-starts"><span class="pcm-note">起始层候选：</span>${startOpts.map((o) => { const ss = Math.max(1, Number(o.start) || 1), dd = Math.max(0, Number(o.depth) || 0); return `<button type="button" class="pcm-btn sm${ss === start ? ' sel' : ''}" ${applyBase}${ss}"${blocked ? ' disabled' : ''} title="从第 ${ss} 层出发，预计到第 ${dd} 层">${ss}→${dd}</button>`; }).join('')}</div>` : '';
           h += `<div class="pcm-card${cur && !spent ? ' now' : ''}"><div class="pcm-hd"><b>第 ${a.tripNum || (runN - n0 + 1)} 趟</b><span class="pcm-pill">${a.bay + 1} 号栏位</span>${themeTag(a.th)}<span class="pcm-pill${cur && !spent ? ' gold' : ''}">${cur ? (applied ? '已应用' : '现在派') : spent ? '序号已用' : '待轮到'}</span><b style="margin-left:auto">${start} → ${depth} 层</b></div>`
             + `<div class="pcm-note">#${runN} · 约 ${Math.max(1, Math.ceil((Number(r.duration) || 0) / 60000))} 分钟${a.verified ? '' : ' · 预估矿道'}</div>`
             + monTiles(team) + startBtns + rewardChips(r)
-            + `<div class="pcm-row" style="margin-top:5px">${applied ? `<span class="pcm-pill ok">已应用</span>` : `<button type="button" class="pcm-btn" data-act="ten-apply" data-bay="${a.bay}" data-uids="${esc(uids.join(','))}" data-start="${start}" data-run="${runN}"${blocked ? ' disabled' : ''}>一键应用</button>`}</div>`
+            + `<div class="pcm-row" style="margin-top:5px">${applied ? `<span class="pcm-pill ok">已应用</span>` : `<button type="button" class="pcm-btn" ${applyBase}${start}"${blocked ? ' disabled' : ''}>一键应用</button>`}</div>`
             + (blocked && cur ? `<div class="pcm-note pcm-warn">${esc(blocked)}</div>` : '') + '</div>';
         }
         h += '</div>';
@@ -524,7 +535,7 @@
     for (const r of todayRuns) (r.geodes || []).forEach((n, i) => { if (i < 5) gotG[i] += Number(n) || 0; });
     for (const a of active) { (a.loot?.geodes || []).forEach((n, i) => { if (i < 5) outG[i] += Number(n) || 0; }); outMoney += Number(a.loot?.money) || 0; }
     if (s.planTen && s.schedules?.scenarios?.length) {
-      const sc = s.schedules.scenarios[Math.max(0, Math.min(state.scenario, s.schedules.scenarios.length - 1))];
+      const sc = s.schedules.scenarios[planScenarioOf(s, s.schedules.scenarios.length)];
       for (const a of sc?.actions || []) {
         if (a.kind !== 'send' || !(a.runN >= (Number(s.currentRunN) || 0))) continue;
         planCount++;
@@ -559,7 +570,7 @@
     for (const row of tr) {
       h += `<div class="pcm-card"><div class="pcm-hd">${themeTag(row.themeKey)}<span class="pcm-pill">共 ${row.n} 次</span></div>`;
       for (const [idx, e] of (row.entries || []).entries()) {
-        const tiles = (e.team || []).map((m) => `<span class="pcm-tile" title="${esc(m.name || '')}">${sprites(m.id, !!m.shiny)}</span>`).join('');
+        const tiles = (e.team || []).map((m) => `<span class="pcm-tile" title="${esc([m.name || '', m.lent ? `向 ${m.lentFrom || '好友'} 借的` : ''].filter(Boolean).join(' · '))}"><span class="pcm-av">${sprites(m.id, !!m.shiny)}${m.lent ? '<i class="pcm-lent">借</i>' : ''}</span></span>`).join('');
         const time = e.at > 0 ? new Date(e.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
         h += `<div class="pcm-logrow"><span class="pcm-teamtiles">${tiles}</span><b>${e.floor} 层</b><span class="pcm-note">第 ${e.from} 层出发${time ? ` · ${time}` : ''}</span><button type="button" class="pcm-btn sm" data-act="apply-record" data-theme="${esc(row.themeKey)}" data-idx="${idx}"${free.length ? '' : ' disabled'}>套用到空闲栏位</button></div>`;
       }
@@ -595,7 +606,7 @@
       const day = days[di];
       h += `<div class="pcm-sec"><h3>挖矿记录 <small>共 ${day.runs?.length || 0} 次</small></h3><div class="pcm-row"><button type="button" class="pcm-btn sm" data-act="log-page" data-v="1"${di < days.length - 1 ? '' : ' disabled'}>前一天</button><span class="pcm-note">${esc(day.d)}${di === 0 ? '（最新）' : ''}</span><button type="button" class="pcm-btn sm" data-act="log-page" data-v="-1"${di ? '' : ' disabled'}>后一天</button></div>`;
       for (const r of day.runs || []) {
-        const tiles = (r.team || []).map((m) => `<span class="pcm-tile">${sprites(m.id, !!m.shiny)}</span>`).join('');
+        const tiles = (r.team || []).map((m) => `<span class="pcm-tile" title="${esc([m.name || '', m.lent ? `向 ${m.lentFrom || '好友'} 借的` : ''].filter(Boolean).join(' · '))}"><span class="pcm-av">${sprites(m.id, !!m.shiny)}${m.lent ? '<i class="pcm-lent">借</i>' : ''}</span></span>`).join('');
         const time = r.at > 0 ? new Date(r.at).toLocaleTimeString('zh-CN', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }) : '';
         h += `<div class="pcm-logrow"><span class="pcm-teamtiles">${tiles}</span><b>${r.depth} 层</b><span class="pcm-note">${esc(r.theme || '')}${r.from > 1 ? ` · ${r.from} 层出发` : ''}${time ? ` · ${time}` : ''}</span><span class="pcm-chips" style="margin:0">${geodeIcons(r.geodes)}</span></div>`;
       }
@@ -646,12 +657,32 @@
       if (act === 'tab') { state.tab = ['plan', 'search', 'income'].includes(el.dataset.v) ? el.dataset.v : 'plan'; saveState(); paint(); void fetchSnap(true); return; }
       if (act === 'mode') { state.planMode = ['ten', 'free', 'recommend'].includes(el.dataset.v) ? el.dataset.v : 'ten'; state.scenario = 0; saveState(); snapErr = ''; paint(); void fetchSnap(true); return; }
       if (act === 'theme') { const k = el.dataset.key, set = new Set(state.excludedThemes); if (set.has(k)) set.delete(k); else set.add(k); state.excludedThemes = [...set]; saveState(); snapErr = ''; paint(); void fetchSnap(true); return; }
-      if (act === 'scenario') { state.scenario = Math.max(0, Number(el.dataset.v) || 0); saveState(); paint(); return; }
+      if (act === 'scenario') {
+        const v = Math.max(0, Number(el.dataset.v) || 0);
+        state.scenario = v; saveState();
+        if (snap?.planTen) snap.planScenario = v;   // 先乐观更新，引擎同步后会再返回快照
+        paint();
+        void calcOp('scenario', { options: { scenario: v } });
+        return;
+      }
       if (act === 'calc') { void runPlan(); return; }
       if (act === 'stop') { void calcOp('stop'); localBusy = false; pollBurst = false; return; }
       if (act === 'verify') { await calcOp('verify-ten'); startBurst(); return; }
       if (act === 'clear') { await calcOp(state.planMode === 'ten' ? 'clear-ten' : 'clear-slots'); snapErr = snap?.notice || ''; void fetchSnap(true); return; }
-      if (act === 'ten-apply' || act === 'apply-preset') {
+      if (act === 'ten-apply') {
+        const options = {
+          scenario: Math.max(0, Number(el.dataset.scenario) || 0),
+          action: Number(el.dataset.action),
+          runN: Number(el.dataset.run),
+          theme: String(el.dataset.theme || ''),
+          teamKey: String(el.dataset.teamkey || ''),
+          start: Math.max(1, Number(el.dataset.start) || 1),
+        };
+        await calcOp('apply-ten', { bay: Number(el.dataset.bay), options });
+        void fetchSnap(true);
+        return;
+      }
+      if (act === 'apply-preset') {
         const uids = String(el.dataset.uids || '').split(',').filter(Boolean);
         if (uids.length === 3) void applyPreset(el.dataset.bay, uids, el.dataset.start, el.dataset.run);
         return;

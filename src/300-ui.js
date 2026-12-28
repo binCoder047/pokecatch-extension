@@ -93,7 +93,7 @@
       try { const b = pcgExtBaseUrl(); if (b) window.open(b + 'updater.html', '_blank', 'noopener'); } catch {}
     });
   }
-  const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume' };
+  const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume', title: 'spiderAutoTitleContinue', backup: 'spiderAutoSaveBackup' };
   const PCG_SIDE_BTN_KEY = 'spiderSideBtnImage';
   const PCG_SIDE_BTN_SCALE_KEY = 'spiderSideBtnScale';
   const PCG_SIDE_BTN_NAME_KEY = 'spiderSideBtnName';
@@ -164,7 +164,7 @@
       reader.readAsDataURL(file);
     });
   }
-  const pcgKeepState = { tab: false, awake: false, resume: false };
+  const pcgKeepState = { tab: false, awake: false, resume: false, title: false, backup: true };
   function pcgRenderKeep() {
     if (!panel) return;
     const t = T();
@@ -179,7 +179,7 @@
     pcgExtRequest('storage-get', { keys: [...Object.values(PCG_KEEP_KEYS), PCG_SIDE_BTN_KEY, PCG_SIDE_BTN_SCALE_KEY, PCG_SIDE_BTN_NAME_KEY] }).then((res) => {
       const v = res?.ok ? res.value : null;
       if (v) {
-        for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = v[key] === true;
+        for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = k === 'backup' ? v[key] !== false : v[key] === true;
         if (typeof v[PCG_SIDE_BTN_KEY] === 'string') pcgApplySideBtnImage(v[PCG_SIDE_BTN_KEY]);
         if (v[PCG_SIDE_BTN_SCALE_KEY] != null) pcgApplySideBtnScale(v[PCG_SIDE_BTN_SCALE_KEY]);
         if (typeof v[PCG_SIDE_BTN_NAME_KEY] === 'string') pcgApplySideBtnName(v[PCG_SIDE_BTN_NAME_KEY]);
@@ -213,6 +213,8 @@
   <div class="cc-poprow"><span data-t="setLang"></span><span class="cc-seg"><button type="button" data-l="zh">中文</button><button type="button" data-l="en">English</button></span></div>
   <div class="cc-poprow"><span data-t="extra"></span><span><input class="cc-num" type="number" min="0" max="20" data-min><span class="cc-dim">–</span><input class="cc-num" type="number" min="0" max="20" data-max><span class="cc-dim" data-t="extraUnit"></span></span></div>
   <div class="cc-poprow"><span data-t="setResume"></span><button type="button" class="cc-link" data-keep="resume"></button></div>
+  <div class="cc-poprow"><span data-t="setAutoTitle"></span><button type="button" class="cc-link" data-keep="title"></button></div>
+  <div class="cc-poprow"><span data-t="setAutoBackup"></span><button type="button" class="cc-link" data-keep="backup"></button></div>
   <div class="cc-poprow"><span data-t="setKeepTab"></span><button type="button" class="cc-link" data-keep="tab"></button></div>
   <div class="cc-poprow"><span data-t="setKeepAwake"></span><button type="button" class="cc-link" data-keep="awake"></button></div>
   <div class="cc-poprow"><span data-t="setSideBtn"></span><span><button type="button" class="cc-link" data-sidebtn-upload data-t="sideBtnUpload"></button><button type="button" class="cc-link" data-sidebtn-reset data-t="sideBtnReset"></button></span></div>
@@ -796,6 +798,9 @@
       if (e.target.closest('[data-cast-auto-start]')) { if (castAutoStartCurrent()) setOpen(false); else render(true); return; }
       if (e.target.closest('[data-cast-auto-stop]')) { castAutoStop(); render(true); return; }
       if (e.target.closest('[data-cast-auto-clear]')) { store.del('castAutoHistory'); render(true); return; }
+      if (e.target.closest('[data-auto-pen-save]')) { pcgAutoSetPenTarget(); try { showToast('已保存培育屋自动喂果目标'); } catch {} render(true); return; }
+      if (e.target.closest('[data-auto-pen-run]')) { pcgAutoSetPenTarget(); document.dispatchEvent(new Event('pcg-pen-run')); try { showToast('已通知培育屋执行自动喂果'); } catch {} render(true); return; }
+      if (e.target.closest('[data-auto-pen-auto]')) { pcgAutoTogglePenAuto(); render(true); return; }
       const tryo = e.target.closest('[data-try-open]');
       if (tryo) { tryToggle(tryo.dataset.tryOpen); render(true); return; }
       const trb = e.target.closest('[data-try]');
@@ -854,6 +859,13 @@
     wireDrag();
     wirePickDrag();
     wireSearch();
+    body.addEventListener('input', (e) => {
+      const inp = e.target.closest('[data-auto-pen-target]');
+      if (inp) { try { localStorage.setItem(PCG_AUTO_PEN_TARGET_KEY, String(inp.value || '')); } catch {} }
+    });
+    body.addEventListener('change', (e) => {
+      if (e.target.closest('[data-auto-pen-target]')) { pcgAutoSetPenTarget(); render(true); }
+    });
 
     const pos = store.get('pos', null);
     if (pos) Object.assign(panel.style, { left: pos.x + 'px', top: pos.y + 'px', right: 'auto', bottom: 'auto' });

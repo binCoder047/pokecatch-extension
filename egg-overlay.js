@@ -638,6 +638,9 @@
   const PEN_NAME = { 'berry-oran': '橙橙果', 'berry-pecha': '桃桃果', 'berry-sitrus': '文柚果' };
   const PEN_UNIT = 5 * 60000;
   const PEN_INPUT_KEY = 'pcgPenFeedTarget';
+  const PEN_AUTO_KEY = 'pcgPenAutoFeedOn';
+  const PEN_STATE_KEY = 'pcgPenFeedState';
+  const PEN_STATUS_KEY = 'pcgPenFeedStatus';
   let penCtl = null, penFeeding = false, penCssDone = false;
 
   function penRead() {
@@ -740,7 +743,11 @@
     if (bestU <= 0) return { none: true };
     return { keys: ways[bestU], remaining: Math.max(0, cur.remaining - bestU * PEN_UNIT) };
   }
+  function penWriteStatus(text, err) {
+    try { localStorage.setItem(PEN_STATUS_KEY, JSON.stringify({ text: text || '', err: !!err, at: Date.now() })); } catch {}
+  }
   function penSay(text, err) {
+    penWriteStatus(text, err);
     if (!penCtl) return;
     const m = penCtl.querySelector('.pcg-pen-msg');
     if (!m) return;
@@ -755,11 +762,18 @@
       st.textContent = `
 #pcg-pen-time{position:absolute;right:10px;bottom:12px;z-index:211;display:flex;flex-wrap:wrap;align-items:center;gap:5px;max-width:calc(100% - 20px);padding:4px 6px;border:1px solid #7d6348;border-radius:10px;background:rgba(18,15,24,.88);color:#f5ead8;font:12px/1.2 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 2px 8px #0007;box-sizing:border-box}
 #pcg-pen-time *{box-sizing:border-box}
+#pcg-pen-time .pcg-pen-main{display:flex;flex-wrap:wrap;align-items:center;gap:5px;flex:1 1 auto;min-width:0}
 #pcg-pen-time .pcg-pen-cur{white-space:nowrap;color:#f2c653;font-weight:700}
 #pcg-pen-time .pcg-pen-input{width:88px;height:24px;padding:0 6px;border:1px solid #7d6348;border-radius:7px;background:rgba(20,16,22,.8);color:#f5ead8;font:12px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;outline:none;color-scheme:dark}
 #pcg-pen-time .pcg-pen-input:focus{border-color:#f2c653}
 #pcg-pen-time .pcg-pen-go{height:24px;padding:0 8px;border:1px solid #f4d267;border-radius:7px;background:linear-gradient(180deg,#d8a72f,#b98a22);color:#21170c;font:700 12px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer;white-space:nowrap}
-#pcg-pen-time.is-busy{opacity:.65;pointer-events:none}
+#pcg-pen-time .pcg-pen-min{height:24px;padding:0 6px;border:1px solid #51483d;border-radius:7px;background:rgba(30,26,34,.9);color:#cfc0a6;font:11px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer;white-space:nowrap}
+#pcg-pen-time .pcg-pen-min:hover{border-color:#f2c653;color:#f2c653}
+#pcg-pen-time .pcg-pen-tab{display:none;height:26px;padding:0 9px;border:1px solid #f4d267;border-radius:9px;background:linear-gradient(180deg,#d8a72f,#b98a22);color:#21170c;font:700 12px system-ui,"PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer;white-space:nowrap;box-shadow:0 2px 8px #0007}
+#pcg-pen-time.is-busy .pcg-pen-main{opacity:.65;pointer-events:none}
+#pcg-pen-time.is-collapsed{top:8px;right:8px;bottom:auto;padding:0;border:0;background:transparent;box-shadow:none}
+#pcg-pen-time.is-collapsed .pcg-pen-main{display:none}
+#pcg-pen-time.is-collapsed .pcg-pen-tab{display:inline-flex;align-items:center}
 #pcg-pen-time .pcg-pen-msg{flex:1 1 100%;font-size:11px;line-height:1.35;color:#cfc0a6}
 #pcg-pen-time .pcg-pen-msg:empty{display:none}
 #pcg-pen-time .pcg-pen-msg.is-err{color:#ff9a9a}
@@ -771,20 +785,42 @@
     if (penCtl && penCtl.isConnected) return penCtl;
     const box = document.createElement('div');
     box.id = 'pcg-pen-time';
-    box.innerHTML = '<span class="pcg-pen-cur">剩 —</span><input class="pcg-pen-input" type="text" inputmode="decimal" autocomplete="off" placeholder="剩余分/HH:MM" title="填目标剩余分钟（如 30，0=立刻生蛋）或目标时间 HH:MM"><button class="pcg-pen-go" type="button">自动喂果</button><span class="pcg-pen-msg"></span>';
+    box.innerHTML = '<button class="pcg-pen-tab" type="button" title="展开自动喂果">喂果</button><div class="pcg-pen-main"><span class="pcg-pen-cur">剩 —</span><input class="pcg-pen-input" type="text" inputmode="decimal" autocomplete="off" placeholder="剩余分/HH:MM" title="填目标剩余分钟（如 30，0=立刻生蛋）或目标时间 HH:MM"><button class="pcg-pen-go" type="button">自动喂果</button><button class="pcg-pen-min" type="button" title="收起，不挡住果实喂养">收起</button><span class="pcg-pen-msg"></span></div>';
     scene.appendChild(box);
     penCtl = box;
     const input = box.querySelector('.pcg-pen-input');
     try { input.value = localStorage.getItem(PEN_INPUT_KEY) || ''; } catch {}
+    try { if (localStorage.getItem('pcgPenTimeCollapsed') === '1') box.classList.add('is-collapsed'); } catch {}
     input.addEventListener('input', () => { try { localStorage.setItem(PEN_INPUT_KEY, input.value); } catch {} });
     input.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); void penAutoFeed(); } });
     box.querySelector('.pcg-pen-go').addEventListener('click', () => void penAutoFeed());
+    box.querySelector('.pcg-pen-tab').addEventListener('click', () => {
+      box.classList.remove('is-collapsed');
+      try { localStorage.setItem('pcgPenTimeCollapsed', '0'); } catch {}
+      penAvoidBerries();
+    });
+    box.querySelector('.pcg-pen-min').addEventListener('click', () => {
+      box.classList.add('is-collapsed');
+      box.style.bottom = '';
+      try { localStorage.setItem('pcgPenTimeCollapsed', '1'); } catch {}
+    });
+    setTimeout(penAvoidBerries, 50);
     return box;
+  }
+  // 悬浮条默认放在培育屋树果栏上方，避免挡住果实喂养按钮；收起后变成右上角小按钮
+  function penAvoidBerries() {
+    if (!penCtl || !penCtl.isConnected || penCtl.classList.contains('is-collapsed')) return;
+    const scene = document.getElementById('pen-scene');
+    const berries = document.getElementById('pen-berries');
+    if (!scene || !berries) return;
+    const sr = scene.getBoundingClientRect(), br = berries.getBoundingClientRect();
+    if (!sr.height || !br.height || !br.width) { penCtl.style.bottom = ''; return; }
+    penCtl.style.bottom = Math.max(12, Math.round(sr.bottom - br.top + 8)) + 'px';
   }
   async function penAutoFeed() {
     if (penFeeding) return;
     const ctl = penEnsureCtl();
-    if (!ctl) return;
+    if (!ctl) { penWriteStatus('请先打开培育屋页面再执行自动喂果', true); return; }
     const input = ctl.querySelector('.pcg-pen-input');
     const parsed = penParseTarget(input.value);
     if (parsed.error) { penSay(parsed.error, true); return; }
@@ -831,16 +867,70 @@
   }
   function penTickCtl() {
     const screen = document.getElementById('screen-pension');
-    if (!screen || !screen.classList.contains('active')) return;
-    if (!document.getElementById('pen-berries')) return;
+    const berries = document.getElementById('pen-berries');
+    const onPension = !!(screen && screen.classList.contains('active') && berries);
+    const cur = penRead();
+    try {
+      localStorage.setItem(PEN_STATE_KEY, JSON.stringify({
+        onPension,
+        hasGoal: !!(cur && cur.goal),
+        full: !!(cur && cur.full),
+        remaining: cur ? Math.max(0, Number(cur.remaining) || 0) : 0,
+        eggs: cur ? Number(cur.eggs) || 0 : 0,
+        cap: cur ? Number(cur.cap) || 0 : 0,
+        at: Date.now()
+      }));
+    } catch {}
+    if (!onPension) return;
     const ctl = penEnsureCtl();
     if (!ctl) return;
+    penAvoidBerries();
+    const input = ctl.querySelector('.pcg-pen-input');
+    try {
+      if (input && document.activeElement !== input) {
+        const saved = localStorage.getItem(PEN_INPUT_KEY) || '';
+        if (input.value !== saved) input.value = saved;
+      }
+    } catch {}
     const curEl = ctl.querySelector('.pcg-pen-cur');
-    const cur = penRead();
     if (curEl) curEl.textContent = !cur || !cur.goal ? '剩 —' : cur.full ? '孵化器满' : `剩 ${penFmt(cur.remaining)}`;
+    // 外部配置开启自动喂果后：进入培育屋页面时，剩余时间晚于目标就自动按最少树果方案喂到达标
+    try {
+      if (!penFeeding && cur && cur.goal && !cur.full && cur.remaining > 0 && localStorage.getItem(PEN_AUTO_KEY) === '1') {
+        const raw = input ? input.value : (localStorage.getItem(PEN_INPUT_KEY) || '');
+        const parsed = penParseTarget(raw);
+        if (!parsed.error && parsed.ms < cur.remaining - 1000) {
+          if (input && input.value !== raw) input.value = raw;
+          void penAutoFeed();
+        }
+      }
+    } catch {}
   }
   if (!globalThis.__pcgPenFeedTimer) {
-    globalThis.__pcgPenFeedTimer = setInterval(penTickCtl, 1000);
+    globalThis.__pcgPenFeedTimer = setInterval(penTickCtl, 5000);
     setTimeout(penTickCtl, 300);
+  }
+  if (!globalThis.__pcgPenFeedEvents) {
+    globalThis.__pcgPenFeedEvents = true;
+    document.addEventListener('pcg-pen-config', () => {
+      try {
+        if (document.getElementById('screen-pension')?.classList.contains('active')) {
+          const ctl = penEnsureCtl();
+          const input = ctl?.querySelector('.pcg-pen-input');
+          const saved = localStorage.getItem(PEN_INPUT_KEY) || '';
+          if (input && document.activeElement !== input && input.value !== saved) input.value = saved;
+        }
+      } catch {}
+      penTickCtl();
+    });
+    document.addEventListener('pcg-pen-run', () => {
+      try {
+        const ctl = penEnsureCtl();
+        const input = ctl?.querySelector('.pcg-pen-input');
+        const saved = localStorage.getItem(PEN_INPUT_KEY) || '';
+        if (input) input.value = saved;
+      } catch {}
+      void penAutoFeed();
+    });
   }
 })();

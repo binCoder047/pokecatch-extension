@@ -20,6 +20,11 @@ var KEEP_ALIVE_KEY = 'spiderKeepTabAlive';
 var KEEP_AWAKE_KEY = 'spiderKeepSystemAwake';
 var keepSettings = { tabAlive: false, systemAwake: false };
 var systemAwakeActive = false;
+var AUTO_BACKUP_ALARM = 'pcg-auto-backup';
+var AUTO_BACKUP_ENABLED_KEY = 'spiderAutoSaveBackup';
+var AUTO_BACKUP_LIST_KEY = 'pcgAutoSaveBackupsV1';
+var AUTO_BACKUP_MAX = 10;
+var AUTO_BACKUP_PERIOD_MIN = 60;
 
 var sweepStorage = chrome.storage.local;
 var sweepStorageKey = function (tabId) { return 'spiderSweepCheckpoint:' + tabId; };
@@ -266,6 +271,66 @@ function syncKeepSettings() {
   } catch (e) { /* ignore */ }
 }
 
+function ensureBackupAlarm() {
+  try {
+    chrome.alarms.get(AUTO_BACKUP_ALARM, function (existing) {
+      void chrome.runtime.lastError;
+      if (!existing || existing.periodInMinutes !== AUTO_BACKUP_PERIOD_MIN) {
+        try { chrome.alarms.create(AUTO_BACKUP_ALARM, { delayInMinutes: 1, periodInMinutes: AUTO_BACKUP_PERIOD_MIN }); } catch (e) { /* ignore */ }
+      }
+    });
+  } catch (e) {
+    try { chrome.alarms.create(AUTO_BACKUP_ALARM, { delayInMinutes: 1, periodInMinutes: AUTO_BACKUP_PERIOD_MIN }); } catch (e2) { /* ignore */ }
+  }
+}
+
+function readSaveFromGameTab() {
+  return queryGameTabs().then(function (tabs) {
+    if (!tabs.length) return null;
+    var i = 0;
+    function tryNext() {
+      if (i >= tabs.length) return Promise.resolve(null);
+      var tab = tabs[i++];
+      if (!tab || typeof tab.id !== 'number') return tryNext();
+      return new Promise(function (resolve) {
+        try {
+          chrome.tabs.sendMessage(tab.id, { type: 'pcg-save-read' }, function (resp) {
+            if (chrome.runtime.lastError) { resolve(null); return; }
+            resolve(resp || null);
+          });
+        } catch (e) { resolve(null); }
+      }).then(function (resp) {
+        if (resp && resp.ok && typeof resp.raw === 'string' && resp.raw.length > 10) return resp;
+        return tryNext();
+      });
+    }
+    return tryNext();
+  });
+}
+
+async function runAutoBackup(force) {
+  var enabled = await readStorageValue(AUTO_BACKUP_ENABLED_KEY);
+  if (!force && enabled === false) return { ok: false, skipped: true, reason: '自动备份已关闭' };
+  var hit = await readSaveFromGameTab();
+  if (!hit) return { ok: false, error: '没有读到本地存档（请先打开游戏页面）' };
+  var list = await readStorageValue(AUTO_BACKUP_LIST_KEY);
+  if (!Array.isArray(list)) list = [];
+  if (list[0] && list[0].raw === hit.raw) return { ok: true, skipped: true, list: list };
+  var now = Date.now();
+  var item = {
+    id: 'b' + now + '-' + Math.random().toString(36).slice(2, 7),
+    at: now,
+    size: hit.raw.length,
+    mons: Number(hit.mons) || 0,
+    dex: Number(hit.dex) || 0,
+    raw: hit.raw
+  };
+  list.unshift(item);
+  if (list.length > AUTO_BACKUP_MAX) list = list.slice(0, AUTO_BACKUP_MAX);
+  await writeStorageValue(AUTO_BACKUP_LIST_KEY, list);
+  return { ok: true, item: item, list: list };
+}
+
 chrome.storage.onChanged.addListener(function (changes, area) {
   if (area !== 'local') return;
   if (changes[KEEP_ALIVE_KEY]) {
@@ -332,6 +397,7 @@ function openUpdaterTab() {
 
 chrome.runtime.onInstalled.addListener(function () {
   ensureAlarm();
+  ensureBackupAlarm();
   void verifyPendingUpdate();
   flushReloadFlag();
   void checkForUpdates(false);
@@ -339,6 +405,7 @@ chrome.runtime.onInstalled.addListener(function () {
 
 chrome.runtime.onStartup.addListener(function () {
   ensureAlarm();
+  ensureBackupAlarm();
   void verifyPendingUpdate();
   flushReloadFlag();
   void checkForUpdates(false);
@@ -346,6 +413,7 @@ chrome.runtime.onStartup.addListener(function () {
 
 chrome.alarms.onAlarm.addListener(function (alarm) {
   if (alarm && alarm.name === ALARM_NAME) void checkForUpdates(false);
+  if (alarm && alarm.name === AUTO_BACKUP_ALARM) void runAutoBackup(false);
 });
 
 chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
@@ -398,9 +466,17 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
     });
     return true;
   }
+
+  if (msg.type === 'pcg-auto-backup-now') {
+    runAutoBackup(true).then(function (res) { sendResponse(res); }, function (err) {
+      sendResponse({ ok: false, error: (err && err.message) || String(err) });
+    });
+    return true;
+  }
 });
 
 ensureAlarm();
+ensureBackupAlarm();
 void verifyPendingUpdate();
 flushReloadFlag();
 syncKeepSettings();

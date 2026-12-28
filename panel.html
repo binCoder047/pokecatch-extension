@@ -25,6 +25,7 @@
     <button id="toggle-ban" class="module-shortcut" type="button" aria-expanded="false" aria-controls="ban-module" aria-label="禁用技能精灵" title="禁用技能精灵"><span aria-hidden="true">技</span></button>
     <button id="toggle-egg" class="module-shortcut" type="button" aria-expanded="false" aria-controls="egg-module" aria-label="孵蛋" title="孵蛋"><span class="egg-shiny-glyph" aria-hidden="true">闪</span></button>
     <button id="toggle-trade" class="module-shortcut" type="button" aria-expanded="false" aria-controls="trade-module" aria-label="交换热度" title="交换热度"><span aria-hidden="true">换</span></button>
+    <button id="toggle-sell" class="module-shortcut" type="button" aria-expanded="false" aria-controls="sell-module" aria-label="卖道具" title="卖道具"><span aria-hidden="true">卖</span></button>
     <button id="toggle-rail-edit" class="module-shortcut rail-edit-shortcut" type="button" aria-expanded="false" aria-controls="rail-edit-module" aria-label="自定义侧边栏" title="自定义侧边栏"><svg class="rail-pen-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.12 2.12 0 0 1 3 3L7 19l-4 1 1-4Z"/></svg></button>
   </nav>
   <div class="module-pane">
@@ -503,6 +504,12 @@
       </summary>
       <div id="filter-battle-sub" class="filter-fold-body">
         <label class="filter-sub-item"><span>树果效果显示</span><input id="filter-berry-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <div class="filter-sub-label">跳过动画（替您点游戏自己的「跳过」，结果窗口留给您自己关）</div>
+        <div class="filter-sub-grid">
+          <label class="filter-sub-item" title="进入治疗画面后自动点「跳过」"><span>跳过治疗动画</span><input id="filter-skip-heal" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
+          <label class="filter-sub-item" title="开晶洞时自动点「跳过」，开出的宝石照常停在屏幕上"><span>跳过开晶洞动画</span><input id="filter-skip-geode" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
+          <label class="filter-sub-item" title="升阶画面自动点「跳过」，升到的阶数照常停在屏幕上"><span>跳过升阶动画</span><input id="filter-skip-rank" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
+        </div>
         <div class="filter-sub-label">Mega 巨大化（战斗）</div>
         <div class="filter-mega-grid">
           <label class="filter-mega-field">
@@ -584,6 +591,10 @@
       </summary>
       <div class="filter-fold-body">
         <label class="filter-sub-item"><span>寄养中满级时间</span><input id="filter-pen-xp-eta" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <div class="filter-sub-label">跳过动画（替您点游戏自己的「跳过」，孵化结果留给您自己关）</div>
+        <div class="filter-sub-grid">
+          <label class="filter-sub-item" title="孵蛋弹出孵化画面时自动点「跳过」，孵化出的精灵照常显示"><span>跳过孵蛋动画</span><input id="filter-skip-hatch" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
+        </div>
         <div id="filter-pen-subcard">
           <div class="filter-sub-label">培育屋快捷筛选</div>
           <div id="filter-scope-pen" class="filter-sub-grid">
@@ -707,6 +718,21 @@
       <p class="total-plan-hint">标签页保活：防止游戏标签页被浏览器自动丢弃；系统唤醒：开启期间阻止电脑休眠。开启自动离线等待或一键扫荡时建议同时打开。</p>
       <span id="total-plan-status" class="total-plan-status" role="status"></span>
     </section>
+    <section class="casino-block prefs-block" aria-labelledby="prefs-title">
+      <h3 id="prefs-title">设置导出 / 导入</h3>
+      <p class="prefs-hint">只带选项，不带存档、运行记录、登录信息和账号数据；换设备、重装插件或留备份时用。导入前会自动留一份当前设置，可以随时退回。</p>
+      <div class="prefs-actions">
+        <button id="prefs-export" type="button">导出设置</button>
+        <button id="prefs-copy" type="button">复制成文字</button>
+        <button id="prefs-import" type="button">导入设置</button>
+        <button id="prefs-paste" type="button">粘贴设置</button>
+        <button id="prefs-undo" type="button" hidden>退回导入前</button>
+        <button id="prefs-reload" type="button" hidden>刷新面板</button>
+        <input id="prefs-file" type="file" accept="application/json,.json" hidden>
+      </div>
+      <p id="prefs-status" class="prefs-status" role="status"></p>
+      <div id="prefs-card" class="prefs-card" hidden></div>
+    </section>
   </div>
 </section>
 <section id="trade-module" class="module-content" hidden aria-labelledby="trade-title">
@@ -749,6 +775,33 @@
     <p class="trade-readonly">目标视角：列出推荐换到的目标精灵与最优挂出方案。仅本地只读计算，不挂单、不自动交换、不改存档、不联网。</p>
   </div>
 </section>
+<section id="sell-module" class="module-content casino-module" hidden aria-labelledby="sell-title">
+<header class="module-header"><h2 id="sell-title">卖道具</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <div class="casino-scroll sell-scroll">
+    <div class="craft-status-row">
+      <p id="sell-status" role="status">等待读取背包道具…</p>
+      <button id="sell-stop" type="button" hidden>停止售卖</button>
+    </div>
+    <div class="sell-toolbar">
+      <button id="sell-start" class="primary" type="button" disabled>开始售卖</button>
+      <input id="sell-search" type="search" placeholder="搜索道具名称、编号或分类" autocomplete="off">
+      <button id="sell-refresh" type="button">刷新</button>
+    </div>
+    <div class="sell-toolbar sell-action-bar">
+      <button id="sell-select-all" type="button" disabled>全选</button>
+      <button id="sell-clear" type="button" disabled>清空</button>
+      <button id="sell-all-max" type="button" disabled title="当前列表里可卖的道具全部勾选并卖到只剩要留的数量">数量拉满</button>
+      <label class="sell-keep btn-has-tip" title="每种道具留下现在数量的 10%，不满 1 个算 1 个，其余才卖。留多少在点「开始售卖」时算好；当天再卖一次，之前留的数量不会变少，第二天重新算。">
+        <span>保留 10%</span>
+        <input id="sell-keep10" type="checkbox">
+        <span class="info-tip" aria-hidden="true" data-tip="每种道具留下现在数量的 10%，不满 1 个算 1 个，其余才卖。留多少在点「开始售卖」时算好；当天再卖一次，之前留的数量不会变少，第二天重新算。您自己填的卖出数量比 10% 更少时，按您填的卖。">ⓘ</span>
+      </label>
+      <span id="sell-sum" class="sell-sum"></span>
+    </div>
+    <p class="sell-note">只卖您勾选的道具，走游戏自己的出售逻辑；不会打开商店页，也不会直接改存档。与独立蛛扩展同时运行时本功能会自动让路。</p>
+    <div id="sell-list" class="sell-list"></div>
+  </div>
+</section>
   </div>
 </div>
 <dialog id="craft-confirm" aria-labelledby="craft-confirm-title">
@@ -777,7 +830,7 @@
     <button id="spider-confirm-go" class="primary" type="button" autofocus>确定</button>
   </div>
 </dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="craft-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="pcg-embed-utils.js"></script><script src="fold-panel.js"></script><script src="trade-heat-data.js"></script><script src="trade-panel.js"></script><script src="split-panel.js"></script><script src="legacy-panel.js"></script><script src="train-panel.js"></script><script src="battle-panel.js"></script><script src="mine-panel.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="craft-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="pcg-embed-utils.js"></script><script src="fold-panel.js"></script><script src="trade-heat-data.js"></script><script src="trade-panel.js"></script><script src="sell-panel.js"></script><script src="split-panel.js"></script><script src="legacy-panel.js"></script><script src="train-panel.js"></script><script src="battle-panel.js"></script><script src="mine-panel.js"></script><script src="settings-file.js"></script><script src="panel.js"></script>
 </body></html>
 
 

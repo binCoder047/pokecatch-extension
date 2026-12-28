@@ -168,6 +168,80 @@
     // 拆超级石/存档已并入培育组的子功能，不再单独占顶部一块
     return pcgEmbedHTML('pokeblock', { group: 'cultivate', fill: true, height: '680px', title: '培育' });
   }
+  // ---- 外部「自动」页签：集中配置自动喂果（培育屋）/ 自动挖矿 / 对战一键日常 ----
+  const PCG_AUTO_PEN_TARGET_KEY = 'pcgPenFeedTarget';
+  const PCG_AUTO_PEN_ON_KEY = 'pcgPenAutoFeedOn';
+  const PCG_AUTO_PEN_STATE_KEY = 'pcgPenFeedState';
+  const PCG_AUTO_PEN_STATUS_KEY = 'pcgPenFeedStatus';
+  function pcgAutoFmt(ms) {
+    const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+    if (h) return `${h}时${String(m).padStart(2, '0')}分`;
+    return s ? `${m}分${String(s).padStart(2, '0')}秒` : `${m}分`;
+  }
+  function pcgAutoPenSnap() {
+    let target = '', auto = false, state = null, status = null;
+    try { target = localStorage.getItem(PCG_AUTO_PEN_TARGET_KEY) || ''; } catch {}
+    try { auto = localStorage.getItem(PCG_AUTO_PEN_ON_KEY) === '1'; } catch {}
+    try { state = JSON.parse(localStorage.getItem(PCG_AUTO_PEN_STATE_KEY) || 'null'); } catch {}
+    try { status = JSON.parse(localStorage.getItem(PCG_AUTO_PEN_STATUS_KEY) || 'null'); } catch {}
+    return { target, auto, state, status };
+  }
+  function pcgAutoPenStateText(st) {
+    if (!st || !st.at || Date.now() - st.at > 20000) return '等待培育屋状态同步（进入培育屋页面后更新）';
+    if (!st.onPension) return '当前不在培育屋页面';
+    if (!st.hasGoal) return '当前没有可生蛋的亲代 / 百变怪';
+    if (st.full) return '孵化器满（生蛋暂停中）';
+    if (!(Number(st.remaining) > 0)) return '下一颗蛋已就绪，无需喂果';
+    return `下一颗蛋剩余 ${pcgAutoFmt(st.remaining)}${st.cap ? ` · 已有蛋 ${st.eggs}/${st.cap}` : ''}`;
+  }
+  function pcgAutoPenTargetInput() {
+    return document.querySelector('#cc-panel [data-auto-pen-target]');
+  }
+  function pcgAutoSetPenTarget() {
+    const input = pcgAutoPenTargetInput();
+    const val = input ? String(input.value || '').trim() : '';
+    try { localStorage.setItem(PCG_AUTO_PEN_TARGET_KEY, val); } catch {}
+    document.dispatchEvent(new Event('pcg-pen-config'));
+    return val;
+  }
+  function pcgAutoTogglePenAuto() {
+    let on = false;
+    try { on = localStorage.getItem(PCG_AUTO_PEN_ON_KEY) === '1'; } catch {}
+    const next = !on;
+    try { localStorage.setItem(PCG_AUTO_PEN_ON_KEY, next ? '1' : '0'); } catch {}
+    document.dispatchEvent(new Event('pcg-pen-config'));
+    try { showToast(next ? '已开启：进入培育屋自动喂果' : '已关闭培育屋自动喂果'); } catch {}
+    return next;
+  }
+  function pcgAutoConfigHTML() {
+    const pen = pcgAutoPenSnap();
+    const stateTxt = pcgAutoPenStateText(pen.state);
+    const status = pen.status && pen.status.text && Date.now() - (pen.status.at || 0) < 300000 ? pen.status : null;
+    const penCard = `<div class="cc-sec pcg-auto-wrap">
+      <div class="cc-label"><span>自动喂果（培育屋）</span></div>
+      <div class="pcg-auto-row">
+        <label class="pcg-auto-field">目标剩余时间
+          <input class="cc-num pcg-auto-input" type="text" inputmode="decimal" autocomplete="off" data-auto-pen-target placeholder="30 或 12:30" value="${esc(pen.target)}">
+        </label>
+        <button type="button" class="cc-radd" data-auto-pen-save>保存目标</button>
+        <button type="button" class="cc-radd" data-auto-pen-run>立即喂果</button>
+        <button type="button" class="cc-tog${pen.auto ? ' cc-on' : ''}" data-auto-pen-auto aria-pressed="${pen.auto}"><span>进入培育屋自动喂果</span><span class="cc-switch"><i></i></span></button>
+      </div>
+      <div class="pcg-auto-note">当前：${esc(stateTxt)}</div>
+      ${status ? `<div class="pcg-auto-note ${status.err ? 'pcg-auto-bad' : 'pcg-auto-ok'}">${esc(status.text)}</div>` : ''}
+      <div class="pcg-auto-note">支持剩余分钟（如 30）、时间 HH:MM（如 12:30）或 0（立刻生蛋）。开启后每 5 秒检查培育屋，达到目标前自动喂树果；需要先进入培育屋页面。</div>
+    </div>`;
+    const mineCard = `<div class="cc-sec pcg-auto-wrap">
+      <div class="cc-label"><span>自动挖矿</span><small>与「地下」页共用同一个面板</small></div>
+      ${pcgEmbedHTML('mine', { group: 'single', fill: true, height: '640px', title: '自动挖矿' })}
+    </div>`;
+    const dailyCard = `<div class="cc-sec pcg-auto-wrap">
+      <div class="cc-label"><span>一键日常</span><small>对战 · 日常任务配置与执行</small></div>
+      ${pcgEmbedHTML('elite', { sub: 'daily', fill: true, height: '560px', title: '一键日常' })}
+    </div>`;
+    return penCard + mineCard + dailyCard;
+  }
   function pcgBattleExtra() { return ''; }
   (function pcgExtraBind(){
     if (window.__pcgExtraBound) return;

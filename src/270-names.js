@@ -332,9 +332,11 @@
   }
   const rankBadge = (r) => (r > 0 ? `<i class="cc-rn">${RANKS[r] || r}</i>` : '');
   const shinyBadge = (m) => (m?.shiny ? `<img class="cc-shm" src="${GAME_PX.spark}" alt="">` : '');
-  function sprRank(m, cls = '', more = '') {
-    const r = rankOf(m), tip = [`${rawName(m.id)} Lv.${+m.level || 1}`, m.shiny && T().monShiny, r && T().rankTip(RANKS[r] || r), more].filter(Boolean).join(' · ');
-    return `<span class="cc-pic${cls ? ` ${cls}` : ''}" title="${esc(tip)}">${spr(m.id, 30, 26, !!m.shiny)}${shinyBadge(m)}${rankBadge(r)}</span>`;
+  function sprRank(m, cls = '', more = '', forceLent = false) {
+    const r = rankOf(m), lent = !!(m?.lent || forceLent), from = m?.lent?.name ? String(m.lent.name).split('#')[0] : '';
+    const lentTip = lent ? T().btLentTag(from) : '';
+    const tip = [`${rawName(m.id)} Lv.${+m.level || 1}`, m.shiny && T().monShiny, r && T().rankTip(RANKS[r] || r), lentTip, more].filter(Boolean).join(' · ');
+    return `<span class="cc-pic${cls ? ` ${cls}` : ''}" title="${esc(tip)}">${spr(m.id, 30, 26, !!m.shiny)}${shinyBadge(m)}${rankBadge(r)}${lent ? `<i class="cc-lent">借</i>` : ''}</span>`;
   }
   // Something done, said with a check: a team applied
   const doneHTML = (text) => `<span class="cc-done">${ico('check')}${text}</span>`;

@@ -89,6 +89,10 @@
     const simExpandedTastes=new Set();
     const DAILY_WAIT_TIMEOUT_MS=30*60*1000;
     const DAILY_POLL_MS=3*60*1000;
+    const DAILY_RESUME_KEY='pcgDailyResumeV1';
+    function dailyDayKey(){try{return new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Paris'});}catch{return new Date().toISOString().slice(0,10);}}
+    function saveDailyJob(job){try{return chrome.storage.local.set({[DAILY_RESUME_KEY]:job});}catch{return Promise.resolve();}}
+    function clearDailyJob(){try{return chrome.storage.local.remove(DAILY_RESUME_KEY);}catch{return Promise.resolve();}}
     let searchTimer=null;
     const saved=chrome.storage.local.get([exclusionKey,ignoreMiningKey,hideClearedKey,hideTiersKey,sweepCatchNormalKey,sweepCatchShinyKey,sweepLegendsKey,sweepLeaguesKey,activeModeKey,sweepRateKey,runsKey,autoBanKey,skipGemKey,dailyTasksKey,dailyOrderKey,simBoxKey]).then(data=>{
       if(Array.isArray(data[exclusionKey])){
@@ -1581,7 +1585,7 @@
       dailyActiveTimer=null;
       markDailyActive(false);
     }
-    async function startDailySweep(){
+    async function startDailySweep(opts={}){
       if(dailyRunning)return;
       if(simulating||autoGoRunning||rosterBusy){
         setDailyStatus('请先等待当前模拟或扫荡结束。','err');
@@ -1614,6 +1618,7 @@
         if(!catalog)throw Error('本地模拟引擎尚未初始化，请稍后重试。');
         if(dailyStop)return;
         const order=dailyOrder.filter(key=>tasks.has(key));
+        await saveDailyJob({day:dailyDayKey(),tasks:[...tasks],order:[...order],active:true,startedAt:Date.now()});
         const raidFirst=order.indexOf('raid')>=0&&(order.indexOf('candy')<0||order.indexOf('raid')<order.indexOf('candy'));
         if(raidFirst)await runDailyRaidTask();
         if(tasks.has('candy')&&!dailyStop){
@@ -1700,6 +1705,7 @@
         appendDailyLog(message,'err');
         setDailyStatus(message,'err');
       }finally{
+        void clearDailyJob();
         dailyRunning=false;
         dailyStop=false;
         stopDailyHeartbeat();
@@ -1712,6 +1718,7 @@
       dailyBtn.onclick=()=>{
         if(dailyRunning){
           dailyStop=true;
+          void clearDailyJob();
           dailyBtn.textContent='正在停止…';
           dailyBtn.disabled=true;
           setDailyStatus('已请求停止：当前这轮仍会在游戏里继续跑完，不再自动开始下一次。');
@@ -2261,13 +2268,45 @@
       }
       if(area==='local'&&changes.spiderStopAllTasksAt?.newValue&&dailyRunning){
         dailyStop=true;
+        void clearDailyJob();
         if(dailyBtn){
           dailyBtn.textContent='正在停止…';
           dailyBtn.disabled=true;
         }
       }
     });
+    let dailyResumeTrying=false;
+    async function maybeResumeDaily(){
+      if(dailyResumeTrying||dailyRunning)return;
+      dailyResumeTrying=true;
+      try{
+        let data=null;
+        try{data=await chrome.storage.local.get([DAILY_RESUME_KEY,'spiderRefreshResume']);}catch{return;}
+        const job=data?.[DAILY_RESUME_KEY];
+        if(!job||job.active!==true)return;
+        if(data.spiderRefreshResume!==true)return;
+        if(job.day!==dailyDayKey()){await clearDailyJob();return;}
+        if(!catalog&&load&&!load.disabled)await load.onclick();
+        if(!catalog){setTimeout(()=>{dailyResumeTrying=false;void maybeResumeDaily();},4000);return;}
+        if(otherAutoBusy('daily')){setTimeout(()=>{dailyResumeTrying=false;void maybeResumeDaily();},3000);return;}
+        let castBlocks=false;
+        try{castBlocks=await castAutoBlocksSweep();}catch{}
+        if(castBlocks){setTimeout(()=>{dailyResumeTrying=false;void maybeResumeDaily();},15000);return;}
+        dailyTasks.clear();
+        for(const key of job.tasks||[])if(key==='candy'||key==='raid')dailyTasks.add(key);
+        if(Array.isArray(job.order)&&job.order.length){
+          const order=job.order.filter(key=>key==='candy'||key==='raid');
+          if(order.length)dailyOrder=order;
+        }
+        syncDailyTaskChecks();
+        renderDailyPanel();
+        setDailyStatus('正在接续上次未完成的一键日常…');
+        dailyResumeTrying=false;
+        void startDailySweep({resumed:true});
+      }finally{dailyResumeTrying=false;}
+    }
     if(resume&&autoGoBtn)queueSweepResume(0);
+    setTimeout(()=>void maybeResumeDaily(),1200);
 
     async function onOpen(){
       if(!catalog&&!load.disabled){
@@ -2275,6 +2314,7 @@
       }
       if(activeMode==='daily')void refreshDailyStatus(true);
       if(resume)queueSweepResume(0);
+      setTimeout(()=>void maybeResumeDaily(),700);
     }
     return { onOpen, resumeSweep:()=>queueSweepResume(0) };
   }

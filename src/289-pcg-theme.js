@@ -72,6 +72,15 @@ html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:
 .pcg-split-details>summary .cc-meta{margin-left:auto}
 .pcg-split-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-bottom:1px solid rgba(230,184,63,.14)}
 .pcg-split-row:last-child{border-bottom:0}
+/* 自动页签 */
+#cc-panel .pcg-auto-wrap{display:flex;flex-direction:column;gap:6px;min-height:0}
+#cc-panel .pcg-auto-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#cc-panel .pcg-auto-field{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#e2d3bb;white-space:nowrap}
+#cc-panel .pcg-auto-input{width:108px;height:28px;padding:0 7px;border:1px solid #51483d;border-radius:7px;font-size:12px}
+#cc-panel .pcg-auto-note{font-size:11.5px;line-height:1.5;color:#cfc0a6}
+#cc-panel .pcg-auto-note.pcg-auto-ok{color:#b7f0c6}
+#cc-panel .pcg-auto-note.pcg-auto-bad{color:#ffb4b4}
+#cc-panel .pcg-auto-wrap .cc-label small{margin-left:auto;color:#c9a978;font-size:11px;font-weight:500}
 .pcg-split-row .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f5ead8}
 .pcg-split-row .nm small{display:block;color:#c9a978;font-size:11px}
 .pcg-split-row .nm .sw{color:#ffb648}

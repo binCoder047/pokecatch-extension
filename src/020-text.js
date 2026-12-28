@@ -2,7 +2,7 @@
   const ordinal = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
   const TEXT = {
     zh: {
-      title: 'Pokémon', tabChapter: '本章', tabHunt: '追捕', tabDex: '图鉴', tabShiny: '路闪', tabSlots: '游戏城', tabMine: '地下', tabBattle: '对战', tabCultivate: '培育', tabOptimize: '优化',
+      title: 'Pokémon', tabChapter: '本章', tabHunt: '追捕', tabDex: '图鉴', tabShiny: '路闪', tabSlots: '游戏城', tabMine: '地下', tabBattle: '对战', tabCultivate: '培育', tabAuto: '自动', tabOptimize: '优化',
       aHelp: '说明', aClose: '关闭', aSheet: '上下拖动移动，点按切换全高', aRemove: '移除', undo: '撤销', fold: '折叠', unfold: '展开',
       indoor: '室内', other: '其他时段或天气', uncaught: '未收录', unknown: '无法推算',
       last: (s, n) => `最后目标在第 ${s} 步，还剩 ${n} 步`, lastHere: '本步即最后目标',
@@ -16,7 +16,7 @@
       offNext: (n, what) => `队列 ${num(n)}${what ? ` · ${what}` : ''}`, nextHit: (n, s, d) => `第 ${num(s)} 步 ${n} · 还剩 ${num(d)} 步`, shinyWatch: '等待下一只异色',
       setReport: '反馈', reportCopy: (n) => (n ? `复制诊断信息（${n} 处出错）` : '复制诊断信息'), reportCopied: '已复制：版本、开关和出错位置，不含存档。贴到反馈里即可', reportFail: '浏览器不让复制，请换个浏览器试试',
       setVer: '版本', setAuthor: '原作者', setStar: '去 GitHub 点个 Star', updLatest: '已是最新版', updNotes: '更新内容', updNow: '检查更新', updAsking: '检查更新中…', updChipFail: '检查更新失败', updRecheck: '点击重新检查更新',
-      setUpdater: '自有更新器', updOpen: '打开更新页', setKeepTab: '标签页保活', setKeepAwake: '系统唤醒', setResume: '刷新接续', setStopAll: '全部任务',
+      setUpdater: '自有更新器', updOpen: '打开更新页', setKeepTab: '标签页保活', setKeepAwake: '系统唤醒', setResume: '刷新接续', setAutoTitle: '标题页自动继续', setAutoBackup: '自动备份存档', setStopAll: '全部任务',
       setSideBtn: '侧边按钮图片', sideBtnUpload: '上传图片', sideBtnReset: '恢复默认', sideBtnUploaded: '已更新侧边按钮图片', sideBtnResetDone: '已恢复默认侧边按钮图片', sideBtnFail: '图片读取或保存失败，请重试', sideBtnScale: '侧边按钮大小', sideBtnName: '侧边按钮名字', sideBtnNamePh: '留空不显示',
       keepOn: '已开启', keepOff: '已关闭', stopAllBtn: '全任务中止', stopAllDone: '已发送全任务中止', keepSaveFail: '设置失败，请重试',
       secBerries: '果子', keepBerries: '保持生效', renewLeft: (m) => `生效中，剩 ${m} 分钟`, renewOff: '没在生效', renewHave: (n) => `背包 ${n} 个`,
@@ -544,7 +544,7 @@
       },
     },
     en: {
-      title: 'Pokémon', tabChapter: 'Chapter', tabHunt: 'Hunt', tabDex: 'Dex', tabShiny: 'Route Shinies', tabSlots: 'Casino', tabMine: 'Mining', tabBattle: 'Battles', tabCultivate: 'Train', tabOptimize: 'Optimize',
+      title: 'Pokémon', tabChapter: 'Chapter', tabHunt: 'Hunt', tabDex: 'Dex', tabShiny: 'Route Shinies', tabSlots: 'Casino', tabMine: 'Mining', tabBattle: 'Battles', tabCultivate: 'Train', tabAuto: 'Auto', tabOptimize: 'Optimize',
       aHelp: 'Help', aClose: 'Close', aSheet: 'Drag to move it up or down; tap for full height', aRemove: 'Remove', undo: 'Undo', fold: 'Collapse', unfold: 'Expand',
       indoor: 'Indoors', other: 'Needs another time or weather', uncaught: 'Not caught', unknown: 'Unavailable',
       last: (s, n) => `Last target at step ${s}, ${n} to go`, lastHere: 'This is the last target step',
@@ -560,6 +560,7 @@
       setVer: 'Version', setAuthor: 'Original author', setStar: 'Star it on GitHub', updLatest: 'Up to date', updNotes: "What's new", updNow: 'Check now', updAsking: 'Checking for updates…', updChipFail: 'Update check failed', updRecheck: 'Click to check again',
       setUpdater: 'Own updater', updOpen: 'Open updater', setKeepTab: 'Tab keep-alive', setKeepAwake: 'Keep system awake', setResume: 'Resume after refresh', setStopAll: 'All tasks',
       setSideBtn: 'Side button image', sideBtnUpload: 'Upload', sideBtnReset: 'Default', sideBtnUploaded: 'Side button image updated', sideBtnResetDone: 'Default side button image restored', sideBtnFail: 'Could not read or save the image; try again', sideBtnScale: 'Side button size', sideBtnName: 'Side button name', sideBtnNamePh: 'Leave empty to hide',
+      setAutoTitle: 'Auto-continue on title', setAutoBackup: 'Auto backup saves',
       keepOn: 'On', keepOff: 'Off', stopAllBtn: 'Stop all tasks', stopAllDone: 'Stop signal sent to all tasks', keepSaveFail: 'Could not save; try again',
       secBerries: 'Berries', keepBerries: 'Keep on', renewLeft: (m) => `working, ${m} min left`, renewOff: 'not working now', renewHave: (n) => `${n} in the bag`,
       renewRest: 'Paused: eats again after Resume', renewPlace: 'No wild battles here, so the berries for them wait',

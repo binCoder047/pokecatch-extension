@@ -350,6 +350,7 @@
       if(value&&typeof value==='object'&&'STORY' in value&&'Adventure' in value&&'Game' in value&&'Underground' in value){
         NS=value;
         if(Object.freeze===freezeHook)Object.freeze=nativeFreeze;
+        setTimeout(()=>{try{initCandyQuickOnce();}catch{}},0);
       }
       return value;
     }
@@ -2138,7 +2139,7 @@
     const translated=name&&NS._t?.(name);
     return translated&&translated!==name?translated:themeLabels[key]||name||key;
   };
-  const monInfo=mon=>({uid:mon?.uid,id:mon?.id,name:NS.Game.DEX?.[mon.id]?.name||'#'+mon.id,shiny:!!(mon.shiny??mon.s),level:mon.level,rank:mon.rank||0});
+  const monInfo=mon=>({uid:mon?.uid,id:mon?.id,name:NS.Game.DEX?.[mon.id]?.name||'#'+mon.id,shiny:!!(mon.shiny??mon.s),level:mon.level,rank:mon.rank||0,lent:!!mon?.lent,lentFrom:mon?.lent?.name?String(mon.lent.name).split('#')[0]:''});
   const itemInfo=id=>NS._t?.(NS.ITEM_NAMES?.[id]||id)||id;
   const nativeReady=()=>!!NS?.Game?.S?.trainer;
   const safeTeam=team=>(team||[]).map(monInfo);
@@ -2165,7 +2166,7 @@
         pool:res.pool||0,
         scope:res.scope||{},
         plan:{
-          ten:res.plan.ten===true,schedules:res.plan.schedules,
+          ten:res.plan.ten===true,schedules:res.plan.schedules,scenario:Math.max(0,Number(res.plan.scenario)||0),
           steps:res.plan.steps.map(s=>({
             bay:s.bay,th:s.th,k:s.k||0,runN:s.runN,tripNum:s.tripNum,verified:s.verified,
             uids:(s.mons||[]).map(m=>m.uid),
@@ -2195,7 +2196,7 @@
           mons:mons.length===3?mons:null,start:s.start,floors:s.floors,at:s.at||[],startOptions:s.startOptions||[]};
       }).filter(Boolean);
       if(!steps.length)return null;
-      return {day:raw.day,savedAt:Number(raw.savedAt)||0,restored:true,scoreSig:raw.scoreSig||'',rulesSig:raw.rulesSig||'',ids:raw.ids||[],pool:raw.pool||0,rows:[],scope:raw.scope||{},plan:{steps,ten:raw.plan.ten===true,schedules:raw.plan.schedules,autoSkippedDeep:raw.plan.autoSkippedDeep||[],reserveInfo:raw.plan.reserveInfo||null}};
+      return {day:raw.day,savedAt:Number(raw.savedAt)||0,restored:true,scoreSig:raw.scoreSig||'',rulesSig:raw.rulesSig||'',ids:raw.ids||[],pool:raw.pool||0,rows:[],scope:raw.scope||{},plan:{steps,ten:raw.plan.ten===true,schedules:raw.plan.schedules,scenario:Math.max(0,Number(raw.plan.scenario)||0),autoSkippedDeep:raw.plan.autoSkippedDeep||[],reserveInfo:raw.plan.reserveInfo||null}};
     }catch{return null;}
   }
   function selectOwner(){
@@ -2831,6 +2832,18 @@
   // ---- 自动挖矿（引擎侧执行，面板关闭后仍可继续） ----
   let mineAuto=(()=>{try{const raw=JSON.parse(localStorage.getItem('pcgMineAuto')||'null');return raw&&typeof raw==='object'?{on:raw.on===true,day:raw.day||null,startedAt:+raw.startedAt||0,sent:+raw.sent||0,collected:+raw.collected||0,status:raw.status||'',fail:0,scope:raw.scope||null}:{on:false,day:null,startedAt:0,sent:0,collected:0,status:'',fail:0,scope:null};}catch{return {on:false,day:null,startedAt:0,sent:0,collected:0,status:'',fail:0,scope:null};}})();
   let mineAutoTimer=null,mineAutoBusy=false;
+  let mineAutoResumePending=!!mineAuto.on,mineAutoResumeChecking=false;
+  let mineExtSeq=900000;
+  function mineExtStorageGet(keys){
+    return new Promise(resolve=>{
+      let done=false;
+      const id=mineExtSeq++;
+      const finish=(ok,value)=>{if(done)return;done=true;try{window.removeEventListener('message',onMsg);}catch{}resolve({ok:!!ok,value});};
+      const onMsg=(e)=>{try{if(e.origin!==location.origin)return;const d=e.data;if(!d||d.type!=='pcg-ext-response'||d.id!==id)return;finish(d.ok,d.ok?d.value:null);}catch{}};
+      try{window.addEventListener('message',onMsg);window.postMessage({type:'pcg-ext-request',id,method:'storage-get',payload:{keys}},location.origin);}catch{finish(false,null);return;}
+      setTimeout(()=>finish(false,null),1500);
+    });
+  }
   const mineAutoState=()=>({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status});
   function mineAutoPersist(){try{localStorage.setItem('pcgMineAuto',JSON.stringify({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status,scope:mineAuto.scope}))}catch{}}
   function mineAutoSetTimer(on){if(on){if(!mineAutoTimer)mineAutoTimer=setInterval(()=>{void mineAutoTick();},800);}else{if(mineAutoTimer)clearInterval(mineAutoTimer);mineAutoTimer=null;}}
@@ -2842,7 +2855,11 @@
     if(mineAuto.on)return {ok:true,auto:mineAutoState()};
     if(st.left<=0&&!st.slots.length){mineAuto.status='今日挖矿已完成';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
     if(NS?.TabLock?.mine?.()===false){mineAuto.status='当前标签不是主存档页';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
+    const excludedAuto=new Set((Array.isArray(mineAuto.scope.excludedUids)?mineAuto.scope.excludedUids:[]).map(String));
+    if(ugPool(st).filter((p)=>!excludedAuto.has(String(p.mon.uid))).length<3){mineAuto.status='目前凑不出三只可出发的宝可梦';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
     mineAuto={...mineAuto,on:true,day:st.day,startedAt:Date.now(),sent:0,collected:0,status:'自动挖矿中',fail:0};
+    mineAutoResumePending=false;
+    mineAutoResumeChecking=false;
     mineAutoPersist(); mineAutoSetTimer(true); setTimeout(()=>{void mineAutoTick();},200);
     return {ok:true,auto:mineAutoState()};
   }
@@ -2855,6 +2872,9 @@
         const text=modal.textContent||'', label=btn.textContent||'';
         if(/正在战斗中|combat en ce moment|combattent en ce moment/i.test(text)||/仍然派出|Envoyer quand même/i.test(label))btn.click();
       }
+      // 地下领回结算弹窗：点完领回会出现「太棒了 / Super !」确认按钮，点掉才能继续派遣下一队
+      const paid=document.querySelector('#ug-root [data-ug-paid], #modal-root [data-ug-paid], .ug-rc [data-ug-paid]');
+      if(paid&&!paid.disabled)paid.click();
     }catch{}
   }
   function mineAutoRefreshGame(){
@@ -2862,7 +2882,22 @@
   }
   async function mineAutoTick(){
     if(!mineAuto.on||mineAutoBusy)return;
+    if(mineAutoResumePending){
+      if(mineAutoResumeChecking)return;
+      mineAutoResumeChecking=true;
+      let pref=null;
+      for(let i=0;i<3;i++){
+        const res=await mineExtStorageGet(['spiderRefreshResume']);
+        if(res.ok){pref=!!(res.value&&res.value.spiderRefreshResume===true);break;}
+        await new Promise((r)=>setTimeout(r,300));
+      }
+      mineAutoResumeChecking=false;
+      mineAutoResumePending=false;
+      if(pref===false){mineAutoStop('自动挖矿已停止：浏览器刷新后自动继续未开启');return;}
+    }
     const st0=ugState(); if(!st0)return;
+    // 页面刷新后先恢复训练家与本地保存的十次排班，避免首次自动计算出的方案随后被面板的首次快照覆盖
+    try{if(nativeReady())selectOwner();}catch{}
     mineAutoConfirmModals();
     if(NS?.TabLock?.mine?.()===false){mineAutoStop('自动挖矿已停止：当前标签不是主存档页');return;}
     if(mineAuto.day&&mineAuto.day!==st0.day){mineAutoStop('自动挖矿已停止：日期已变化');return;}
@@ -2879,14 +2914,22 @@
       st=ugState(); if(!st)return;
       if(st.left<=0&&!st.slots.length){mineAutoStop('今日挖矿已完成');return;}
       if(st.left<=0){if(mineAuto.status!=='今日次数已派完，等待领取…'){mineAuto.status='今日次数已派完，等待领取…';mineAutoPersist();}return;}
+      const scope=mineAuto.scope;
       const baysNow=ugBays(st);
       if(!baysNow.some((b)=>!b.slot)){if(!mineAuto.status){mineAuto.status='自动挖矿中';mineAutoPersist();}return;}
       if(ugJob){if(mineAuto.status!=='正在计算/重算排班…'){mineAuto.status='正在计算/重算排班…';mineAutoPersist();}return;}
       const n0=Number.isInteger(st.U.n)&&st.U.n>=0?st.U.n:0;
-      const scope=mineAuto.scope;
       const result=ugResults.ten;
+      // 剩余次数用不完但已凑不齐三人组：还有队伍在外就等领取完再停，不触发无意义的计算/重排
+      const stopIfNoPool=()=>{
+        const excluded=new Set((Array.isArray(scope?.excludedUids)?scope.excludedUids:[]).map(String));
+        if(ugPool(st).filter((p)=>!excluded.has(String(p.mon.uid))).length>=3)return false;
+        if(st.slots.length){if(!mineAuto.status){mineAuto.status='自动挖矿中';mineAutoPersist();}return true;}
+        mineAutoStop('自动挖矿已停止：目前凑不出三只可出发的宝可梦');return true;
+      };
       const planOk=result&&result.day===st.day&&result.plan?.ten&&ugMatches(result,scope);
       if(!planOk){
+        if(stopIfNoPool())return;
         mineAuto.fail=(mineAuto.fail||0)+1;
         if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}
         mineAuto.status='正在计算/重算排班…'; mineAutoPersist();
@@ -2895,13 +2938,15 @@
       }
       const sc=result.plan.schedules?.scenarios?.[result.plan.scenario||0];
       const action=sc?.actions?.find?.((x)=>x?.kind==='send'&&x.runN===n0);
-      if(!action){mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;}
+      if(!action){if(stopIfNoPool())return;mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;}
       const bay=baysNow.find((b)=>b.bay===action.bay);
       const team=(result.plan.schedules?.teams?.[action.teamKey]||[]).map((m)=>({...m}));
       const uids=team.map((m)=>m&&m.uid).filter((u)=>u!=null);
       const start=Math.max(1,Number(action.result?.start)||1);
       const teamOk=team.length===3&&new Set(uids.map(String)).size===3&&ugStepOk(st,{mons:team});
-      if(!bay||bay.slot||!ugStarts(st).includes(start)||!teamOk){
+      // 方案时间线里这趟可能本就排在该栏位归来之后（多栏位时选择等它）：栏位还在探险就等待领取，不算失败、不重排
+      if(bay&&bay.slot){if(!mineAuto.status){mineAuto.status='自动挖矿中';mineAutoPersist();}return;}
+      if(!bay||!ugStarts(st).includes(start)||!teamOk){
         mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;
       }
       let actualTheme=bay.next||null;
@@ -3098,7 +3143,7 @@
         if(!lg||!lg.n||!Array.isArray(lg.t)||!lg.t.length)continue;
         themeRecords.push({themeKey:th.key,theme:labelTheme(th.key),n:lg.n,entries:lg.t.map((e)=>({
           floor:Math.max(0,Number(e?.[0])||0),from:Math.max(1,Number(e?.[1])||1),at:Number(e?.[2])||0,
-          team:(Array.isArray(e?.[3])?e[3]:[]).map((x)=>({uid:String(x?.[0]??''),id:+x?.[1]||0,shiny:!!x?.[2],name:NS.Game.DEX?.[x?.[1]]?.name||('#'+(+x?.[1]||0))})),
+          team:(Array.isArray(e?.[3])?e[3]:[]).map((x)=>({uid:String(x?.[0]??''),id:+x?.[1]||0,shiny:!!x?.[2],name:NS.Game.DEX?.[x?.[1]]?.name||('#'+(+x?.[1]||0)),lent:!!NS.FriendLend?.isCopy?.(String(x?.[0]??''))})),
         }))});
       }
     }catch{}
@@ -3107,7 +3152,7 @@
     try{geodeNextData=UG_GEODES.map((_,tier)=>tier===4&&!ugMegaOpen()?[]:ugGeodeNext(tier,8));}catch{}
     const scoreCfgNow=ugScoreCfg();
     return {day:st.day,left:st.left,perDay:st.perDay,best:st.best,top:st.top,deepest:st.deepest,miles:st.miles||{},rulesSig:ugRulesSig(),now:NS.Game.time(),bays:summaries,plans,laterPlans,currentRunN:st.U.n||0,unplanned:live.more,teams,active,fossils,log,logDays,themeRecords,geodeNext:geodeNextData,auto:mineAutoState(),scoreCfg:scoreCfgNow,scorePresets:window.PcgMineScore?.PRESETS||null,scoreTierNames:UG_GEODES, themes:themesInfo, milestones:UGC().MILESTONES||[], notice,
-      xray,reserveInfo,autoSkippedDeep,planTen,schedules:planTen?best.plan.schedules:null,savedPlanAt:best?.restored&&best?.savedAt?best.savedAt:null,
+      xray,reserveInfo,autoSkippedDeep,planTen,planScenario:planTen?Math.max(0,Number(best?.plan?.scenario)||0):0,schedules:planTen?best.plan.schedules:null,savedPlanAt:best?.restored&&best?.savedAt?best.savedAt:null,
       starts:ugStarts(st),availableMons:availPool,usedUids,
       partial:!!recommendations?.partial,stale:!!best&&(best.day!==st.day||live.since)||!!recommendations&&recommendations.day!==st.day,
       planCalculated:!!best,start150Locked,elapsedMs:!start150Locked&&!!ugCompleted?.scope?.ten===scope.ten&&ugMatches(ugCompleted,scope)?ugCompleted.elapsedMs:null,
@@ -3779,9 +3824,11 @@
       const bagBlock=game.bagOk?.(mon);
       if(bagBlock)throw new Error(typeof bagBlock==='string'?bagBlock:'游戏当前限制对该宝可梦使用糖果。');
 
+      const levelTarget=Math.max(1,Math.min(100,Math.floor(Number(options?.levelTarget)||100)));
+      const maxUse=Math.max(1,Math.min(20000,Math.floor(Number(options?.maxUse)||1000)));
       const requestedTarget=Number(options?.expTarget);
-      const expTarget=Number.isInteger(requestedTarget)&&requestedTarget>=(resuming?1:mon.level)&&requestedTarget<=100
-        ?requestedTarget:Math.max(mon.level,100-counts['rare-candy']);
+      const expTarget=Number.isInteger(requestedTarget)&&requestedTarget>=(resuming?1:mon.level)&&requestedTarget<=levelTarget
+        ?requestedTarget:Math.max(mon.level,Math.min(levelTarget,levelTarget-counts['rare-candy']));
       const remaining={...counts};
       const saveRemaining=()=>rememberMine('candy',{uid,items:remaining,snapshot:snap,expTarget});
       let used=0;
@@ -3795,10 +3842,10 @@
           if(batchSave)game.holdSave(true);
           try{
             for(;n<end;n++){
-              if(candyFeedCancelled||used>=1000){result.cancelled=true;return result;}
+              if(candyFeedCancelled||used>=maxUse){result.cancelled=true;return result;}
               const live=game.getMon(uid);
               if(!live)throw new Error('宝可梦已不可用，喂食已停止。');
-              if(live.level>=100||(game.capped&&game.capped(live)))return result;
+              if(live.level>=levelTarget||(game.capped&&game.capped(live)))return result;
               if(key!=='rare-candy'&&live.level>=expTarget){n=counts[key];remaining[key]=0;break;}
               if(key==='rare-candy'&&live.level<expTarget)throw new Error('实际升级低于方案预期，神奇糖果暂不使用，请重新计算。');
               const before=game.itemCount(key);
@@ -3826,6 +3873,302 @@
       try{if(Object.keys(result.used).length)NS.App?.refresh?.();}catch{}
     }
     return result;
+  }
+  // ---- 宝可梦详情弹窗：一键喂经验（自定目标等级；某级升下一级所需经验超过阈值后改用神奇糖果 +1 Lv.） ----
+  const CQ_EXP_KEYS=['exp-candy-big','exp-candy-xl','exp-candy-m','exp-candy-s'];
+  const CQ_NAMES={'exp-candy-big':'超大经验糖果','exp-candy-xl':'经验糖果 XL','exp-candy-m':'经验糖果 M','exp-candy-s':'经验糖果 S','rare-candy':'神奇糖果'};
+  const CQ_TARGET_KEY='pcgCandyQuickTarget', CQ_XP_KEY='pcgCandyQuickXp';
+  const CQ_DEFAULT_TARGET=100, CQ_DEFAULT_XP=6000000;
+  let cqInited=false, cqFeeding=false;
+  const cqFmt=n=>{try{return Number(n).toLocaleString('zh-CN');}catch{return String(n);}};
+  const cqSaved=(key,fallback)=>{try{const v=Math.floor(Number(localStorage.getItem(key)));if(Number.isFinite(v)&&v>=1&&v<=100)return v;}catch{}return fallback;};
+  const cqSavedXp=(key,fallback)=>{try{const v=Math.floor(Number(localStorage.getItem(key)));if(Number.isFinite(v)&&v>=0)return v;}catch{}return fallback;};
+  const cqParseXp=v=>{const n=Math.floor(Number(v));return Number.isFinite(n)&&n>=0?n:CQ_DEFAULT_XP;};
+  // 经验糖果组合：在库存约束下求 ≥lo 的最小总经验（同溢出优先更少颗数）。
+  // 4 种面额，按最大两种糖果在最优值附近开窗枚举，后两种（M/S）按差值补齐。
+  function cqBestCover(lo,stock,values){
+    const ks=CQ_EXP_KEYS.slice().sort((a,b)=>values[b]-values[a]);
+    const v=ks.map(k=>values[k]||1), c=ks.map(k=>Math.max(0,Math.floor(stock[k]||0)));
+    const need=Math.max(0,Math.ceil(lo));
+    if(!need)return {use:{},xp:0,count:0,over:0};
+    if(v.reduce((s,x,i)=>s+x*c[i],0)<need)return null;
+    let best=null;
+    const consider=(vals,xp,count)=>{
+      if(xp<need)return;
+      const over=xp-need;
+      if(best&&(over>best.over||(over===best.over&&count>=best.count)))return;
+      const use={};
+      vals.forEach((n,i)=>{if(n>0)use[ks[i]]=n;});
+      best={over,count,xp,use};
+    };
+    const [v0,v1,v2,v3]=v, [c0,c1,c2,c3]=c;
+    const p0=Math.floor(need/v0);
+    const n0lo=Math.max(0,Math.min(c0,p0-24)), n0hi=Math.min(c0,Math.ceil(need/v0));
+    for(let n0=n0lo;n0<=n0hi;n0++){
+      const x0=n0*v0, rem0=need-x0;
+      if(rem0<=0){consider([n0,0,0,0],x0,n0);continue;}
+      if(x0+c1*v1+c2*v2+c3*v3<need)continue;
+      const p1=Math.floor(rem0/v1);
+      const n1lo=Math.max(0,Math.min(c1,p1-16)), n1hi=Math.min(c1,Math.ceil(rem0/v1));
+      for(let n1=n1lo;n1<=n1hi;n1++){
+        const x1=x0+n1*v1, rem1=need-x1;
+        if(rem1<=0){consider([n0,n1,0,0],x1,n0+n1);continue;}
+        if(x1+c2*v2+c3*v3<need)continue;
+        const n2lo=Math.max(0,Math.ceil((rem1-c3*v3)/v2)), n2hi=Math.min(c2,Math.ceil(rem1/v2));
+        if(n2lo>n2hi)continue;
+        const step=n2hi-n2lo>600?Math.ceil((n2hi-n2lo)/600):1;
+        for(let n2=n2lo;n2<=n2hi;n2+=step){
+          const x2=x1+n2*v2, rem2=need-x2;
+          const n3=rem2<=0?0:Math.ceil(rem2/v3);
+          if(n3>c3)continue;
+          consider([n0,n1,n2,n3],x2+n3*v3,n0+n1+n2+n3);
+        }
+      }
+    }
+    return best;
+  }
+  function planCandyQuick(mon,targetIn,thresholdIn){
+    const game=NS?.Game;
+    if(!game||typeof game.xpForNext!=='function'||typeof game.expCandyXp!=='function')return {error:'等待游戏载入糖果与经验规则。'};
+    const rank=Math.max(0,Math.floor(Number(game.rankOf?.(mon)??mon.rank)||0));
+    const L=Math.max(1,Math.floor(Number(mon.level)||1));
+    const xp0=Math.max(0,Math.floor(Number(mon.xp)||0));
+    const cap=Math.max(L,Math.min(100,Math.floor(Number(game.capFor?.(mon))||100)));
+    let target=Math.floor(Number(targetIn)); if(!Number.isFinite(target))target=CQ_DEFAULT_TARGET;
+    target=Math.max(L,Math.min(cap,target));
+    let thresholdXp=Math.floor(Number(thresholdIn)); if(!Number.isFinite(thresholdXp)||thresholdXp<0)thresholdXp=CQ_DEFAULT_XP;
+    const values={}, items={};
+    for(const k of CQ_EXP_KEYS){
+      values[k]=Math.max(1,Math.round(Number(game.expCandyXp(k))||0)||1);
+      items[k]=Math.max(0,Math.floor(Number(game.itemCount?.(k)??game.S?.items?.[k])||0));
+    }
+    const rareStock=Math.max(0,Math.floor(Number(game.itemCount?.('rare-candy')??game.S?.items?.['rare-candy'])||0));
+    const need=lv=>Math.max(1,Math.floor(Number(game.xpForNext(lv,{rank}))||1));
+    const base={ok:false,mon,uid:String(mon.uid||''),rank,cap,target,thresholdXp,thresholdSwitch:target,needAtSwitch:0,switchLevel:target,requiredXp:0,expUse:{},expXp:0,expCount:0,afterExp:{level:L,xp:xp0},rareUse:0,finalLevel:L,maxReach:L,values,items,rareStock,level:L,xp:xp0,needNow:L<cap?need(L):0};
+    if(target<=L)return {...base,reason:'当前已是目标等级'};
+    const xpTo=lv=>{if(lv<=L)return 0;let t=-xp0;for(let l=L;l<lv;l++)t+=need(l);return Math.max(0,t);};
+    const sim=total=>{let lv=L,x=xp0+Math.max(0,Math.round(total));while(lv<cap){const n=need(lv);if(x<n)break;x-=n;lv++;}return {level:lv,xp:lv>=cap?0:Math.max(0,x)};};
+    // 每级所需经验不同：升到下一级所需经验超过阈值的第一级起改用神奇糖果
+    let thresholdSwitch=target;
+    for(let lv=L;lv<target;lv++){if(need(lv)>thresholdXp){thresholdSwitch=lv;break;}}
+    const needAtSwitch=thresholdSwitch<cap?need(thresholdSwitch):0;
+    base.thresholdSwitch=thresholdSwitch; base.needAtSwitch=needAtSwitch;
+    let switchLevel=thresholdSwitch;
+    if(target-switchLevel>rareStock)switchLevel=Math.max(switchLevel,target-rareStock);
+    switchLevel=Math.min(target,Math.max(L,switchLevel));
+    const requiredXp=xpTo(switchLevel);
+    let expUse={}, expXp=0, expCount=0;
+    if(switchLevel>L){
+      const maxExp=CQ_EXP_KEYS.reduce((s,k)=>s+items[k]*values[k],0);
+      if(maxExp<requiredXp){
+        const afterAll=sim(maxExp);
+        const maxReach=Math.min(target,Math.min(cap,afterAll.level+rareStock));
+        return {...base,switchLevel,requiredXp,expUse:{},expXp:0,expCount:0,afterExp:sim(0),rareUse:0,finalLevel:L,maxReach,reason:`经验糖果不足以升到 Lv.${switchLevel}`};
+      }
+      const picked=cqBestCover(requiredXp,items,values);
+      if(!picked)return {...base,switchLevel,requiredXp,expUse:{},expXp:0,expCount:0,afterExp:sim(0),rareUse:0,finalLevel:L,maxReach:L,reason:'找不到可用的经验糖果组合'};
+      expUse=picked.use; expXp=picked.xp; expCount=picked.count;
+    }
+    const afterExp=expXp>0?sim(expXp):{level:L,xp:xp0};
+    const rareUse=afterExp.level<target?Math.min(rareStock,target-afterExp.level):0;
+    const finalLevel=Math.min(cap,afterExp.level+rareUse);
+    const ok=finalLevel>=target;
+    return {...base,ok,switchLevel,requiredXp,expUse,expXp,expCount,afterExp,rareUse,finalLevel,maxReach:finalLevel,reason:ok?'':(rareStock<target-afterExp.level?'神奇糖果不足':'未知原因')};
+  }
+  function cqEnsureStyle(){
+    if(document.getElementById('pcg-cq-style'))return;
+    const st=document.createElement('style'); st.id='pcg-cq-style';
+    st.textContent=`
+.dc-candies .pcg-cq-open{flex:0 0 auto;min-width:92px;height:88px;border-radius:14px;border:1px solid rgba(255,255,255,.14);background:linear-gradient(180deg,#2a3557,#1a2137);color:#f4f6fb;font:700 12px/1.3 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;cursor:pointer;padding:6px 8px;box-shadow:inset 0 1px 0 rgba(255,255,255,.08)}
+.dc-candies .pcg-cq-open:hover{border-color:#f6c445;color:#f6c445}
+.pcg-cq-mask{position:fixed;inset:0;z-index:99999;background:rgba(5,8,18,.62);display:flex;align-items:center;justify-content:center;font:13px/1.5 system-ui,-apple-system,"PingFang SC","Microsoft YaHei",sans-serif;color:#eef1f8}
+.pcg-cq-panel{width:min(368px,92vw);max-height:88vh;overflow:auto;background:#161c30;border:1px solid #3a466b;border-radius:14px;box-shadow:0 18px 48px rgba(0,0,0,.55);padding:14px 16px}
+.pcg-cq-title{font-size:15px;font-weight:800;margin:0 0 2px}
+.pcg-cq-sub{color:#9aa6c4;font-size:12px;margin-bottom:10px}
+.pcg-cq-row{display:flex;align-items:center;gap:8px;margin:8px 0}
+.pcg-cq-row label{flex:0 0 74px;color:#c8d0e6}
+.pcg-cq-row input{width:88px;background:#0f1424;border:1px solid #3a466b;border-radius:8px;color:#fff;padding:5px 8px;font:600 13px/1.2 inherit}
+.pcg-cq-unit{color:#9aa6c4;font-size:12px}
+.pcg-cq-hint{color:#8f9aba;font-size:11px;margin:-2px 0 8px}
+.pcg-cq-preview{background:#0f1424;border:1px solid #2a3352;border-radius:10px;padding:9px 10px;margin:8px 0;font-size:12px;line-height:1.65}
+.pcg-cq-preview b{color:#f6c445}
+.pcg-cq-bad{color:#ff8080}
+.pcg-cq-good{color:#7fe0a0}
+.pcg-cq-status{min-height:18px;font-size:12px;color:#bfc8e0;margin:4px 0}
+.pcg-cq-status.bad{color:#ff8080}
+.pcg-cq-actions{display:flex;gap:8px;justify-content:flex-end;margin-top:10px}
+.pcg-cq-btn{background:#222b44;border:1px solid #40507a;color:#eef1f8;border-radius:9px;padding:6px 12px;font:700 12px/1.2 inherit;cursor:pointer}
+.pcg-cq-btn.primary{background:#f6c445;border-color:#f6c445;color:#231c04}
+.pcg-cq-btn.danger{background:#5a2330;border-color:#8a3344;color:#ffd9df}
+.pcg-cq-btn:disabled{opacity:.45;cursor:not-allowed}`;
+    document.documentElement.appendChild(st);
+  }
+  const cqEl=(tag,cls,text)=>{const el=document.createElement(tag);if(cls)el.className=cls;if(text!=null)el.textContent=text;return el;};
+  function cqRenderPreview(box,plan){
+    const lines=[]; const add=(text,cls)=>{lines.push({text,cls});};
+    if(plan.error){add(plan.error,'pcg-cq-bad');}
+    else{
+      const cur=plan.level<plan.cap?`（${cqFmt(plan.xp)} / ${cqFmt(plan.needNow)} XP）`:'';
+      add(`当前 Lv.${plan.level}${cur} → 目标 Lv.${plan.target}`);
+      if(plan.level<plan.target){
+        if(plan.thresholdSwitch>=plan.target)add(`经验阈值 ${cqFmt(plan.thresholdXp)} XP：目标范围内每级所需经验未超过阈值，只用经验糖果`);
+        else if(plan.thresholdSwitch<=plan.level)add(`经验阈值 ${cqFmt(plan.thresholdXp)} XP：当前 Lv.${plan.level} 升下一级需 ${cqFmt(plan.needAtSwitch)} XP，已超过阈值 → 直接用神奇糖果`);
+        else add(`经验阈值 ${cqFmt(plan.thresholdXp)} XP：Lv.${plan.thresholdSwitch} 起改用神奇糖果（该级升下一级需 ${cqFmt(plan.needAtSwitch)} XP）`);
+      }
+      if(plan.expCount>0){
+        const parts=CQ_EXP_KEYS.filter(k=>plan.expUse[k]>0).map(k=>`${CQ_NAMES[k]}×${plan.expUse[k]}`);
+        add(`经验糖果：${parts.join('、')} = +${cqFmt(plan.expXp)} XP → Lv.${plan.afterExp.level}（余 ${cqFmt(plan.afterExp.xp)} XP）`);
+      }else add('经验糖果：不使用');
+      if(plan.switchLevel>plan.thresholdSwitch)add(`神奇糖果库存不足，经验糖阶段继续喂到 Lv.${plan.switchLevel}`,'pcg-cq-bad');
+      if(plan.rareUse>0)add(`神奇糖果（+1 Lv.）：×${plan.rareUse} → Lv.${plan.finalLevel}`);
+      else add('神奇糖果：不使用');
+      if(plan.ok&&plan.switchLevel<plan.target&&plan.afterExp.level>plan.switchLevel)add(`经验糖果已超过切换点 Lv.${plan.switchLevel}，神奇糖果相应减少`);
+      if(!plan.ok){
+        if(plan.reason==='当前已是目标等级')add('当前已是目标等级，无需喂食');
+        else add(`无法达到目标：${plan.reason}`+(plan.target>plan.level&&plan.maxReach>plan.level?`，最多可到 Lv.${plan.maxReach}`:''),'pcg-cq-bad');
+      }
+    }
+    box.replaceChildren(...lines.map(x=>cqEl('div',x.cls,x.text)));
+  }
+  function cqCloseDialog(){
+    const mask=document.querySelector('.pcg-cq-mask'); if(mask)mask.remove();
+  }
+  async function cqRunFeed(uid,targetStr,thresholdXp,ui){
+    if(cqFeeding)return;
+    const game=NS?.Game;
+    const live=game?.getMon?.(uid);
+    if(!live){ui.setStatus('宝可梦当前不可用。',true);return;}
+    const plan=planCandyQuick(live,targetStr,thresholdXp);
+    if(!plan.ok){ui.setStatus(plan.reason||'库存不足，无法开始喂食。',true);return;}
+    if(!plan.expCount&&!plan.rareUse){ui.setStatus('没有需要喂食的糖果。',true);return;}
+    const items={...plan.expUse};
+    if(plan.rareUse>0)items['rare-candy']=plan.rareUse;
+    const totalUse=plan.expCount+plan.rareUse;
+    const snap=JSON.stringify([live.id,Number(game.rankOf?.(live)??live.rank)||0]);
+    const startStock={};
+    for(const k of [...CQ_EXP_KEYS,'rare-candy'])startStock[k]=Math.max(0,Math.floor(Number(game.itemCount?.(k))||0));
+    cqFeeding=true; ui.setBusy(true);
+    ui.setStatus('正在喂食…');
+    const timer=setInterval(()=>{
+      try{
+        const m=game.getMon(uid);
+        let used=0; for(const k of Object.keys(startStock))used+=Math.max(0,startStock[k]-Math.max(0,Math.floor(Number(game.itemCount?.(k))||0)));
+        ui.setStatus(`正在喂食… 当前 Lv.${m?.level??'?'} · 已用 ${used} 颗`);
+      }catch{}
+    },250);
+    let res=null;
+    try{
+      res=await candyFeed({uid,items,expTarget:plan.switchLevel,levelTarget:plan.target,snapshot:snap,maxUse:Math.max(1000,totalUse+10)});
+    }catch(e){res={error:String(e?.message||e)};}
+    clearInterval(timer);
+    cqFeeding=false; candyFeedCancelled=false;
+    const resLevel=Number(res?.level)||Number(game.getMon(uid)?.level)||null;
+    const usedParts=[...CQ_EXP_KEYS,'rare-candy']
+      .filter(k=>Number(res?.used?.[k]||0)>0)
+      .map(k=>`${CQ_NAMES[k]}×${res.used[k]}`);
+    const usedText=usedParts.join('、');
+    const usedSuffix=usedText?` · 已用：${usedText}`:'';
+    if(res?.error)ui.setStatus(`喂食失败：${res.error}`+usedSuffix,true);
+    else if(res?.cancelled)ui.setStatus(`已停止`+usedSuffix+(resLevel?` · Lv.${resLevel}`:''),false);
+    else if(resLevel!=null&&resLevel<plan.target)ui.setStatus(`喂食结束但未达目标`+usedSuffix+` · Lv.${resLevel}`,true);
+    else ui.setStatus(`喂食完成`+usedSuffix+(resLevel?` · Lv.${resLevel}`:''),false);
+    ui.setBusy(false); ui.refresh();
+    // 重新打开详情面板以刷新等级与经验条（原面板自己不会重绘经验条）
+    try{
+      const openCard=openOwnedMonCard();
+      if(openCard){
+        const closeBtn=openCard.closest('.modal-root')?.querySelector('.dc-x');
+        if(closeBtn)closeBtn.click();
+        setTimeout(()=>{try{NS?.UI?.monDetail?.(uid);}catch{}},120);
+      }
+    }catch{}
+  }
+  function cqOpenDialog(uid){
+    try{cqCloseDialog();}catch{}
+    cqEnsureStyle();
+    const game=NS?.Game, mon=game?.getMon?.(uid);
+    if(!mon)return;
+    const L=Math.max(1,Math.floor(Number(mon.level)||1));
+    const cap=Math.max(L,Math.min(100,Math.floor(Number(game.capFor?.(mon))||100)));
+    const defT=Math.min(cap,Math.max(L,cqSaved(CQ_TARGET_KEY,CQ_DEFAULT_TARGET)));
+    const defXp0=cqSavedXp(CQ_XP_KEY,CQ_DEFAULT_XP);
+    const defXp=defXp0>100000000?CQ_DEFAULT_XP:defXp0;
+    const mask=cqEl('div','pcg-cq-mask');
+    const panel=cqEl('div','pcg-cq-panel');
+    const rawName=NS?.Game?.DEX?.[mon.id]?.name||('#'+mon.id);
+    let dispName=rawName; try{dispName=NS?._t?.(rawName)||rawName;}catch{}
+    const sub=cqEl('div','pcg-cq-sub',`${dispName} · Lv.${L} · 目标上限 Lv.${cap}`);
+    const rowT=cqEl('div','pcg-cq-row');
+    const labT=cqEl('label',null,'目标等级'); labT.htmlFor='pcg-cq-target';
+    const targetInput=cqEl('input'); targetInput.id='pcg-cq-target'; targetInput.type='number'; targetInput.min=String(L); targetInput.max=String(cap); targetInput.step='1'; targetInput.value=String(defT);
+    rowT.append(labT,targetInput);
+    const rowS=cqEl('div','pcg-cq-row');
+    const labS=cqEl('label',null,'经验阈值'); labS.htmlFor='pcg-cq-xp';
+    const switchInput=cqEl('input'); switchInput.id='pcg-cq-xp'; switchInput.type='number'; switchInput.min='0'; switchInput.step='100000'; switchInput.value=String(defXp);
+    switchInput.style.width='118px';
+    rowS.append(labS,switchInput,cqEl('span','pcg-cq-unit','XP'));
+    const hint=cqEl('div','pcg-cq-hint','每级所需经验不同：升到下一级所需经验超过该值时，改用神奇糖果（+1 Lv.）升到目标等级。默认 6,000,000（600 万）XP。');
+    const preview=cqEl('div','pcg-cq-preview');
+    const status=cqEl('div','pcg-cq-status');
+    const actions=cqEl('div','pcg-cq-actions');
+    const closeBtn=cqEl('button','pcg-cq-btn','关闭'); closeBtn.type='button';
+    const stopBtn=cqEl('button','pcg-cq-btn danger','停止'); stopBtn.type='button'; stopBtn.hidden=true;
+    const startBtn=cqEl('button','pcg-cq-btn primary','开始喂食'); startBtn.type='button';
+    actions.append(closeBtn,stopBtn,startBtn);
+    panel.append(cqEl('div','pcg-cq-title','一键喂经验'),sub,rowT,rowS,hint,preview,status,actions);
+    mask.appendChild(panel); document.body.appendChild(mask);
+    const refresh=()=>{
+      const live=game.getMon(uid);
+      if(!live){preview.replaceChildren(cqEl('div','pcg-cq-bad','宝可梦已不可用。')); if(!cqFeeding)startBtn.disabled=true; return;}
+      const plan=planCandyQuick(live,targetInput.value,cqParseXp(switchInput.value));
+      cqRenderPreview(preview,plan);
+      if(!cqFeeding)startBtn.disabled=!(plan.ok&&(plan.expCount+plan.rareUse)>0);
+    };
+    const ui={
+      setBusy(busy){
+        targetInput.disabled=busy; switchInput.disabled=busy;
+        startBtn.hidden=busy; stopBtn.hidden=!busy;
+        if(busy)startBtn.disabled=true;
+      },
+      setStatus(text,bad){status.textContent=text||''; status.classList.toggle('bad',!!bad);},
+      refresh,
+    };
+    const save=()=>{try{localStorage.setItem(CQ_TARGET_KEY,String(Math.max(1,Math.min(100,Math.floor(Number(targetInput.value))||0))));localStorage.setItem(CQ_XP_KEY,String(cqParseXp(switchInput.value)));}catch{}};
+    targetInput.addEventListener('input',()=>{refresh();});
+    switchInput.addEventListener('input',()=>{refresh();});
+    targetInput.addEventListener('change',save);
+    switchInput.addEventListener('change',save);
+    startBtn.onclick=()=>{if(cqFeeding)return; save(); void cqRunFeed(uid,targetInput.value,cqParseXp(switchInput.value),ui);};
+    stopBtn.onclick=()=>{if(cqFeeding){candyFeedCancelled=true; ui.setStatus('正在停止…');}};
+    closeBtn.onclick=()=>{if(cqFeeding){candyFeedCancelled=true;}else cqCloseDialog();};
+    mask.addEventListener('click',e=>{if(e.target===mask&&!cqFeeding)cqCloseDialog();});
+    refresh();
+  }
+  function initCandyQuickOnce(){
+    if(cqInited)return; cqInited=true;
+    try{cqEnsureStyle();}catch{}
+    const tick=()=>{
+      try{
+        if(!NS?.Game?.S)return;
+        const card=openOwnedMonCard(); if(!card)return;
+        const candies=card.querySelector('.dc-candies'); if(!candies)return;
+        if(candies.querySelector('.pcg-cq-open'))return;
+        const btn=document.createElement('button');
+        btn.type='button'; btn.className='pcg-cq-open'; btn.textContent='一键喂经验';
+        btn.title='设置目标等级与每级经验阈值，自动按最优糖果组合喂经验';
+        btn.addEventListener('pointerdown',e=>e.stopPropagation());
+        btn.addEventListener('click',e=>{
+          e.preventDefault(); e.stopPropagation();
+          const owned=typeof NS.Game.allMons==='function'?NS.Game.allMons():(NS.Game.S?.mons||[]);
+          const uid=openOwnedMonUid(card,owned);
+          if(!uid){btn.title='无法识别这只宝可梦，请重新打开详情面板';return;}
+          cqOpenDialog(uid);
+        });
+        candies.appendChild(btn);
+      }catch{}
+    };
+    try{setInterval(tick,500);}catch{}
+    tick();
   }
   function moveLabel(key){
     const mv=NS?.Game?.MOVES?.[key]||NS?.MOVES?.[key];
@@ -4086,15 +4429,22 @@
   }
   function ugApplyTenAction(bay,scope,selection){
     const st=ugState(), result=ugResults.ten;
-    if(!st||st.left<=0||result?.day!==st.day||!ugMatches(result,scope))return false;
+    if(!st||st.left<=0||result?.day!==st.day||!result.plan?.ten||!ugMatches(result,scope))return false;
     if(!Number.isSafeInteger(selection?.scenario)||!Number.isSafeInteger(selection?.action))return false;
     const action=result.plan?.schedules?.scenarios?.[selection.scenario]?.actions?.[selection.action];
     if(action?.kind!=='send'||action.bay!==bay||action.runN!==selection.runN||
         action.th!==selection.theme||action.teamKey!==selection.teamKey||
-        action.result?.start!==selection.start||typeof action.teamKey!=='string')return false;
+        typeof action.teamKey!=='string'||!Number.isInteger(action.result?.start))return false;
+    // 允许使用该趟已评估过的其他起始层候选（默认是计划选择的那层）
+    const start=Number.isSafeInteger(Number(selection?.start))?Number(selection.start):action.result.start;
+    if(start!==action.result.start){
+      const step=(result.plan.steps||[]).find((x)=>x.runN===action.runN);
+      const starts=new Set((Array.isArray(step?.startOptions)?step.startOptions:[]).map((o)=>Number(o?.start)).filter((s)=>Number.isInteger(s)));
+      if(!starts.has(start))return false;
+    }
     const uids=action.teamKey.split('|');
     if(uids.length!==3||new Set(uids).size!==3)return false;
-    return ugApplyPreset(bay,uids,action.result.start,{runN:action.runN,theme:action.th});
+    return ugApplyPreset(bay,uids,start,{runN:action.runN,theme:action.th});
   }
   function ugApplyPreset(bay,uids,start,expected){
     const G=NS.Game, st=ugState();
@@ -5040,7 +5390,7 @@
 
   let legacyMine;
   const legacyOperations = new Set(['status', 'plan', 'recommend', 'stop', 'apply']);
-  const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','search-run','stop','apply','apply-preset','apply-ten','clear-ten','clear-slots']);
+  const calculationOperations=new Set(['status','plan','plan-ten','verify-ten','recommend','search-run','stop','apply','apply-preset','apply-ten','scenario','clear-ten','clear-slots']);
   const operations=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan','trade-prepare','exact-loot','claim-all','auto-start','auto-stop','theme-record-apply','score-preset','score-save','score-reset','split-info','split-unmega','save-backup','save-restore','pachi-forecast','train-op','battle-op','ui-op']);
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
@@ -5173,6 +5523,13 @@
         const clearing=op==='clear-ten'||op==='clear-slots';
         const clearBlocked=clearing&&ugJob&&!!ugJob.ten===(op==='clear-ten');
         if(clearing&&!clearBlocked)clearSavedSchedule(op==='clear-ten');
+        if(op==='scenario'){
+          const best=ugResults.ten, scs=best?.plan?.schedules?.scenarios, stNow=ugState();
+          if(best&&stNow&&best.day===stNow.day&&best.plan?.ten&&Array.isArray(scs)&&scs.length&&ugMatches(best,scope)){
+            const idx=Math.max(0,Math.min(scs.length-1,Math.floor(Number(options?.scenario)||0)));
+            if(best.plan.scenario!==idx){best.plan.scenario=idx;ugSavePlan(owner,best);}
+          }
+        }
         if(op==='apply'||op==='apply-preset'||op==='apply-ten'){
           const allowed=Number.isInteger(bay)&&bay>=0&&bay<12&&NS.TabLock?.mine?.()!==false;
           const start=Number(event.data.start);
@@ -5181,7 +5538,7 @@
             : op==='apply-ten'?ugApplyTenAction(bay,scope,options)
             : ugApplyCalculationPreset(bay,options?.uids,options?.start));
           notice=ok?(op==='apply-ten'?'已应用该趟队伍和起始层，出发仍由你确认。':'已应用队伍，出发仍由你确认。')
-            :'无法应用，请刷新计划并检查栏位与精灵状态。';
+            :(op==='apply-ten'?'无法应用：栏位、队伍、出发序号或矿道主题已变化，请点「核验本趟」或重新计算。':'无法应用，请刷新计划并检查栏位与精灵状态。');
         }
         data=snapshot(typeof day==='string'?day:'',scope);
         if(blocked)data.notice=blocked;

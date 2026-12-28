@@ -3,7 +3,7 @@
 
   const ORDER_KEY = 'spiderRailOrderV1';
   const HIDDEN_KEY = 'spiderRailHiddenV1';
-  const DEFAULT_ORDER = ['mega', 'chapter', 'dex', 'shiny', 'casino', 'mine', 'pokeblock', 'elite', 'battle', 'train', 'craft', 'loop', 'candy', 'filter', 'ban', 'egg', 'trade', 'split'];
+  const DEFAULT_ORDER = ['mega', 'chapter', 'dex', 'shiny', 'casino', 'mine', 'pokeblock', 'elite', 'battle', 'train', 'craft', 'loop', 'candy', 'filter', 'ban', 'egg', 'trade', 'split', 'sell'];
   const HIDEABLE_KEYS = new Set(DEFAULT_ORDER);
   const LABELS = {
     mega: 'Mega 石自动刷',
@@ -24,6 +24,7 @@
     ban: '禁用技能精灵',
     egg: '异色',
     trade: '交换热度',
+    sell: '卖道具',
   };
 
   function setup(modules) {

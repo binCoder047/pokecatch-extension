@@ -184,3 +184,66 @@ body.pcg-embed .trade-seg button[aria-pressed="true"]{background:linear-gradient
 .trade-market-modebar{align-self:flex-start}
 .trade-heat-row{cursor:default}
 .trade-region-tag{flex:none;padding:1px 5px;border-radius:5px;background:rgba(255,255,255,.08);color:#cfc2ae;font-size:9.5px;line-height:1.3}
+
+/* v5.4：对战扫荡/日常嵌入页统一为暗金风格（与整体面板一致） */
+body.pcg-embed{color-scheme:dark}
+body.pcg-embed .elite-card{background:linear-gradient(145deg,rgba(27,33,42,.9),rgba(20,25,32,.86))!important;border-color:#51483d!important}
+body.pcg-embed #elite-module .elite-grid label,
+body.pcg-embed #elite-module .elite-left-col label:not(.elite-mining-toggle),
+body.pcg-embed .elite-left-col label.elite-mining-toggle,
+body.pcg-embed .elite-action-row .elite-mining-toggle{
+  background:rgba(27,33,42,.82)!important;border:1px solid #51483d!important;color:#f5ead8!important;border-radius:9px!important;
+}
+body.pcg-embed #elite-module .elite-grid select,
+body.pcg-embed #elite-module .elite-grid input,
+body.pcg-embed #elite-module .elite-left-col select,
+body.pcg-embed .elite-form select,
+body.pcg-embed .elite-form input[type="number"],
+body.pcg-embed .elite-form input[type="search"],
+body.pcg-embed .elite-form input[type="text"]{
+  background:rgba(20,16,22,.72)!important;border:1px solid #51483d!important;color:#f5ead8!important;
+  color-scheme:dark;border-radius:8px!important;font-weight:600!important;
+}
+body.pcg-embed .elite-form select{padding:5px 9px!important}
+body.pcg-embed .elite-form select option{background:#1b1722!important;color:#f5ead8!important}
+body.pcg-embed .elite-mining-toggle>span{color:#f5ead8!important}
+body.pcg-embed .elite-mining-toggle input[role="switch"]{
+  appearance:none!important;-webkit-appearance:none!important;position:relative!important;flex:none!important;
+  width:34px!important;height:18px!important;margin:0!important;padding:0!important;border-radius:999px!important;
+  background:rgba(20,16,22,.72)!important;border:1px solid #6f5944!important;box-shadow:none!important;cursor:pointer!important;box-sizing:border-box!important;
+}
+body.pcg-embed .elite-mining-toggle input[role="switch"]::after{
+  content:''!important;position:absolute!important;top:2px!important;left:2px!important;width:12px!important;height:12px!important;
+  border-radius:50%!important;background:#d8c8a8!important;box-shadow:0 1px 3px rgba(0,0,0,.35)!important;transition:transform .18s,background .18s!important;
+}
+body.pcg-embed .elite-mining-toggle input[role="switch"]:checked{
+  background:linear-gradient(180deg,#d8a72f,#b98a22)!important;border-color:#f4d267!important;
+}
+body.pcg-embed .elite-mining-toggle input[role="switch"]:checked::after{transform:translateX(16px)!important;background:#21170c!important}
+body.pcg-embed .elite-mining-toggle input[role="switch"]:disabled{opacity:.5!important}
+body.pcg-embed .elite-exclusions-wrap{background:rgba(27,33,42,.82)!important;border:1px solid #51483d!important;border-radius:9px!important}
+body.pcg-embed .elite-exclusions-wrap summary{color:#f5ead8!important;background:transparent!important}
+body.pcg-embed #elite-exclusion-count{color:#cfc0a6!important}
+body.pcg-embed #elite-exclusion-list{background:rgba(20,16,22,.55)!important;border:1px solid #51483d!important;border-radius:9px!important}
+body.pcg-embed #elite-exclusion-list label{border-bottom-color:rgba(230,184,63,.14)!important;color:#f5ead8!important}
+body.pcg-embed .elite-exclusion-tools input{background:rgba(20,16,22,.65)!important;color:#f5ead8!important;border:1px solid #51483d!important}
+body.pcg-embed .elite-sweep-hint{background:rgba(20,16,22,.55)!important;color:#cfc0a6!important;border:1px solid #51483d!important;border-radius:9px!important;padding:7px 10px!important;line-height:1.55!important;font-size:11.5px!important}
+body.pcg-embed .elite-sweep-hint.is-on{background:rgba(126,217,87,.12)!important;color:#b7f0c6!important;border-color:rgba(126,217,87,.35)!important}
+body.pcg-embed .elite-sweep-head strong{color:#fff4d2!important;font-weight:700!important}
+body.pcg-embed .elite-sweep-head-btns button{padding:3px 9px!important;border-radius:8px!important;font-size:11px!important}
+body.pcg-embed .elite-sweep-reg-head{background:rgba(32,27,31,.85)!important;color:#f4d267!important;border-left:3px solid #e2b94d!important;border-radius:0 8px 8px 0!important;padding:4px 9px!important}
+body.pcg-embed .elite-sweep-reg-head button{background:rgba(216,167,47,.14)!important;color:#f4d267!important;border:1px solid #7d6348!important;border-radius:7px!important;padding:2px 8px!important}
+body.pcg-embed .elite-sweep-chip{background:rgba(22,20,28,.72)!important;border:1px solid #51483d!important;color:#e2d3bb!important;padding:4px 9px!important;border-radius:9px!important}
+body.pcg-embed .elite-sweep-chip:hover{border-color:#e2b94d!important}
+body.pcg-embed .elite-sweep-chip.is-checked{background:rgba(216,167,47,.18)!important;border-color:#e2b94d!important;color:#ffe9b0!important}
+body.pcg-embed .elite-sweep-chip input{accent-color:#d8a72f!important}
+body.pcg-embed .elite-sweep-chip.is-locked{opacity:.55!important}
+body.pcg-embed .elite-sweep-subnote{color:#cfc0a6!important}
+body.pcg-embed .elite-sweep-chips{padding:2px 0!important}
+/* 卖道具：嵌入培育页时的可读性补丁 */
+body.pcg-embed .sell-sub{color:#9be08a!important}
+body.pcg-embed .sell-sum,body.pcg-embed .sell-note,body.pcg-embed .sell-keep-all,body.pcg-embed .sell-info small,body.pcg-embed .sell-empty{color:#cfc0a6!important}
+body.pcg-embed .sell-info strong,body.pcg-embed .sell-keep{color:#fff4d2!important}
+body.pcg-embed .sell-group h3{color:#f4d267!important}
+body.pcg-embed .sell-row.is-selected{background:rgba(216,167,47,.16)!important}
+body.pcg-embed .sell-toolbar input{flex:1 1 120px}

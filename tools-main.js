@@ -107,7 +107,7 @@
   const ordinal = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
   const TEXT = {
     zh: {
-      title: 'Pokémon', tabChapter: '本章', tabHunt: '追捕', tabDex: '图鉴', tabShiny: '路闪', tabSlots: '游戏城', tabMine: '地下', tabBattle: '对战', tabCultivate: '培育', tabOptimize: '优化',
+      title: 'Pokémon', tabChapter: '本章', tabHunt: '追捕', tabDex: '图鉴', tabShiny: '路闪', tabSlots: '游戏城', tabMine: '地下', tabBattle: '对战', tabCultivate: '培育', tabAuto: '自动', tabOptimize: '优化',
       aHelp: '说明', aClose: '关闭', aSheet: '上下拖动移动，点按切换全高', aRemove: '移除', undo: '撤销', fold: '折叠', unfold: '展开',
       indoor: '室内', other: '其他时段或天气', uncaught: '未收录', unknown: '无法推算',
       last: (s, n) => `最后目标在第 ${s} 步，还剩 ${n} 步`, lastHere: '本步即最后目标',
@@ -121,7 +121,7 @@
       offNext: (n, what) => `队列 ${num(n)}${what ? ` · ${what}` : ''}`, nextHit: (n, s, d) => `第 ${num(s)} 步 ${n} · 还剩 ${num(d)} 步`, shinyWatch: '等待下一只异色',
       setReport: '反馈', reportCopy: (n) => (n ? `复制诊断信息（${n} 处出错）` : '复制诊断信息'), reportCopied: '已复制：版本、开关和出错位置，不含存档。贴到反馈里即可', reportFail: '浏览器不让复制，请换个浏览器试试',
       setVer: '版本', setAuthor: '原作者', setStar: '去 GitHub 点个 Star', updLatest: '已是最新版', updNotes: '更新内容', updNow: '检查更新', updAsking: '检查更新中…', updChipFail: '检查更新失败', updRecheck: '点击重新检查更新',
-      setUpdater: '自有更新器', updOpen: '打开更新页', setKeepTab: '标签页保活', setKeepAwake: '系统唤醒', setResume: '刷新接续', setStopAll: '全部任务',
+      setUpdater: '自有更新器', updOpen: '打开更新页', setKeepTab: '标签页保活', setKeepAwake: '系统唤醒', setResume: '刷新接续', setAutoTitle: '标题页自动继续', setAutoBackup: '自动备份存档', setStopAll: '全部任务',
       setSideBtn: '侧边按钮图片', sideBtnUpload: '上传图片', sideBtnReset: '恢复默认', sideBtnUploaded: '已更新侧边按钮图片', sideBtnResetDone: '已恢复默认侧边按钮图片', sideBtnFail: '图片读取或保存失败，请重试', sideBtnScale: '侧边按钮大小', sideBtnName: '侧边按钮名字', sideBtnNamePh: '留空不显示',
       keepOn: '已开启', keepOff: '已关闭', stopAllBtn: '全任务中止', stopAllDone: '已发送全任务中止', keepSaveFail: '设置失败，请重试',
       secBerries: '果子', keepBerries: '保持生效', renewLeft: (m) => `生效中，剩 ${m} 分钟`, renewOff: '没在生效', renewHave: (n) => `背包 ${n} 个`,
@@ -649,7 +649,7 @@
       },
     },
     en: {
-      title: 'Pokémon', tabChapter: 'Chapter', tabHunt: 'Hunt', tabDex: 'Dex', tabShiny: 'Route Shinies', tabSlots: 'Casino', tabMine: 'Mining', tabBattle: 'Battles', tabCultivate: 'Train', tabOptimize: 'Optimize',
+      title: 'Pokémon', tabChapter: 'Chapter', tabHunt: 'Hunt', tabDex: 'Dex', tabShiny: 'Route Shinies', tabSlots: 'Casino', tabMine: 'Mining', tabBattle: 'Battles', tabCultivate: 'Train', tabAuto: 'Auto', tabOptimize: 'Optimize',
       aHelp: 'Help', aClose: 'Close', aSheet: 'Drag to move it up or down; tap for full height', aRemove: 'Remove', undo: 'Undo', fold: 'Collapse', unfold: 'Expand',
       indoor: 'Indoors', other: 'Needs another time or weather', uncaught: 'Not caught', unknown: 'Unavailable',
       last: (s, n) => `Last target at step ${s}, ${n} to go`, lastHere: 'This is the last target step',
@@ -665,6 +665,7 @@
       setVer: 'Version', setAuthor: 'Original author', setStar: 'Star it on GitHub', updLatest: 'Up to date', updNotes: "What's new", updNow: 'Check now', updAsking: 'Checking for updates…', updChipFail: 'Update check failed', updRecheck: 'Click to check again',
       setUpdater: 'Own updater', updOpen: 'Open updater', setKeepTab: 'Tab keep-alive', setKeepAwake: 'Keep system awake', setResume: 'Resume after refresh', setStopAll: 'All tasks',
       setSideBtn: 'Side button image', sideBtnUpload: 'Upload', sideBtnReset: 'Default', sideBtnUploaded: 'Side button image updated', sideBtnResetDone: 'Default side button image restored', sideBtnFail: 'Could not read or save the image; try again', sideBtnScale: 'Side button size', sideBtnName: 'Side button name', sideBtnNamePh: 'Leave empty to hide',
+      setAutoTitle: 'Auto-continue on title', setAutoBackup: 'Auto backup saves',
       keepOn: 'On', keepOff: 'Off', stopAllBtn: 'Stop all tasks', stopAllDone: 'Stop signal sent to all tasks', keepSaveFail: 'Could not save; try again',
       secBerries: 'Berries', keepBerries: 'Keep on', renewLeft: (m) => `working, ${m} min left`, renewOff: 'not working now', renewHave: (n) => `${n} in the bag`,
       renewRest: 'Paused: eats again after Resume', renewPlace: 'No wild battles here, so the berries for them wait',
@@ -1233,7 +1234,7 @@
   let lang = oneOf(store.get('lang', defaultLang), ['zh', 'en'], defaultLang);
   // Up to v4.3 roaming legendaries and eggs had tabs of their own; they live under the hunt and shiny tabs now
   const savedTab = store.get('tab', 'chapter');
-  let tab = oneOf({ roam: 'chapter', queue: 'chapter', eggs: 'shiny' }[savedTab] || savedTab, ['chapter', 'dex', 'shiny', 'slots', 'mine', 'battle', 'cultivate', 'optimize'], 'chapter');
+  let tab = oneOf({ roam: 'chapter', queue: 'chapter', eggs: 'shiny' }[savedTab] || savedTab, ['chapter', 'dex', 'shiny', 'slots', 'mine', 'battle', 'cultivate', 'auto', 'optimize'], 'chapter');
   let picks = new Set(idList(store.get('picks', [])));
   let queue = queueList(store.get('queue', []));
   // One automatic mode at a time (the mode bar). A saved pair from before it keeps the queue, then the item, then the
@@ -14103,9 +14104,11 @@
   }
   const rankBadge = (r) => (r > 0 ? `<i class="cc-rn">${RANKS[r] || r}</i>` : '');
   const shinyBadge = (m) => (m?.shiny ? `<img class="cc-shm" src="${GAME_PX.spark}" alt="">` : '');
-  function sprRank(m, cls = '', more = '') {
-    const r = rankOf(m), tip = [`${rawName(m.id)} Lv.${+m.level || 1}`, m.shiny && T().monShiny, r && T().rankTip(RANKS[r] || r), more].filter(Boolean).join(' · ');
-    return `<span class="cc-pic${cls ? ` ${cls}` : ''}" title="${esc(tip)}">${spr(m.id, 30, 26, !!m.shiny)}${shinyBadge(m)}${rankBadge(r)}</span>`;
+  function sprRank(m, cls = '', more = '', forceLent = false) {
+    const r = rankOf(m), lent = !!(m?.lent || forceLent), from = m?.lent?.name ? String(m.lent.name).split('#')[0] : '';
+    const lentTip = lent ? T().btLentTag(from) : '';
+    const tip = [`${rawName(m.id)} Lv.${+m.level || 1}`, m.shiny && T().monShiny, r && T().rankTip(RANKS[r] || r), lentTip, more].filter(Boolean).join(' · ');
+    return `<span class="cc-pic${cls ? ` ${cls}` : ''}" title="${esc(tip)}">${spr(m.id, 30, 26, !!m.shiny)}${shinyBadge(m)}${rankBadge(r)}${lent ? `<i class="cc-lent">借</i>` : ''}</span>`;
   }
   // Something done, said with a check: a team applied
   const doneHTML = (text) => `<span class="cc-done">${ico('check')}${text}</span>`;
@@ -14143,7 +14146,7 @@
   const GAME_PX = { egg: 'assets/items/mystery-egg.png', spark: 'assets/ui/sparkle.svg', mine: 'assets/ui/explorer-kit.png', mega: 'assets/ui/mega-symbol.png' };
   // The game's icons for a step's kind: its timeline's grass and Pokémon Center, and its icon set's other kinds
   const STEP_PX = { wild: 'assets/ui/tallgrass-icon.png', heal: 'assets/ui/pokecenter.png', item: 'assets/ui/calcium.png', static: 'assets/ui/shiny-charm.png', berry: 'assets/ui/berry-leppa.png', gift: 'assets/items/premier-ball.png' };
-  const TABS = [['chapter', 'tabChapter', PX.map], ['dex', 'tabDex', PX.dex], ['shiny', 'tabShiny', PX.shiny], ['slots', 'tabSlots', PX.slots], ['mine', 'tabMine', GAME_PX.mine], ['battle', 'tabBattle', PX.battle], ['cultivate', 'tabCultivate', PX.ball], ['optimize', 'tabOptimize', PX.xp]];
+  const TABS = [['chapter', 'tabChapter', PX.map], ['dex', 'tabDex', PX.dex], ['shiny', 'tabShiny', PX.shiny], ['slots', 'tabSlots', PX.slots], ['mine', 'tabMine', GAME_PX.mine], ['battle', 'tabBattle', PX.battle], ['cultivate', 'tabCultivate', PX.ball], ['auto', 'tabAuto', PX.time], ['optimize', 'tabOptimize', PX.xp]];
   // Control glyphs: 24-unit line drawings in the text colour
   const SVG = {
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -14277,6 +14280,15 @@ html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:
 .pcg-split-details>summary .cc-meta{margin-left:auto}
 .pcg-split-row{display:flex;align-items:center;justify-content:space-between;gap:8px;padding:6px 4px;border-bottom:1px solid rgba(230,184,63,.14)}
 .pcg-split-row:last-child{border-bottom:0}
+/* 自动页签 */
+#cc-panel .pcg-auto-wrap{display:flex;flex-direction:column;gap:6px;min-height:0}
+#cc-panel .pcg-auto-row{display:flex;align-items:center;gap:6px;flex-wrap:wrap}
+#cc-panel .pcg-auto-field{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#e2d3bb;white-space:nowrap}
+#cc-panel .pcg-auto-input{width:108px;height:28px;padding:0 7px;border:1px solid #51483d;border-radius:7px;font-size:12px}
+#cc-panel .pcg-auto-note{font-size:11.5px;line-height:1.5;color:#cfc0a6}
+#cc-panel .pcg-auto-note.pcg-auto-ok{color:#b7f0c6}
+#cc-panel .pcg-auto-note.pcg-auto-bad{color:#ffb4b4}
+#cc-panel .pcg-auto-wrap .cc-label small{margin-left:auto;color:#c9a978;font-size:11px;font-weight:500}
 .pcg-split-row .nm{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;color:#f5ead8}
 .pcg-split-row .nm small{display:block;color:#c9a978;font-size:11px}
 .pcg-split-row .nm .sw{color:#ffb648}
@@ -15327,7 +15339,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       try { const b = pcgExtBaseUrl(); if (b) window.open(b + 'updater.html', '_blank', 'noopener'); } catch {}
     });
   }
-  const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume' };
+  const PCG_KEEP_KEYS = { tab: 'spiderKeepTabAlive', awake: 'spiderKeepSystemAwake', resume: 'spiderRefreshResume', title: 'spiderAutoTitleContinue', backup: 'spiderAutoSaveBackup' };
   const PCG_SIDE_BTN_KEY = 'spiderSideBtnImage';
   const PCG_SIDE_BTN_SCALE_KEY = 'spiderSideBtnScale';
   const PCG_SIDE_BTN_NAME_KEY = 'spiderSideBtnName';
@@ -15398,7 +15410,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       reader.readAsDataURL(file);
     });
   }
-  const pcgKeepState = { tab: false, awake: false, resume: false };
+  const pcgKeepState = { tab: false, awake: false, resume: false, title: false, backup: true };
   function pcgRenderKeep() {
     if (!panel) return;
     const t = T();
@@ -15413,7 +15425,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     pcgExtRequest('storage-get', { keys: [...Object.values(PCG_KEEP_KEYS), PCG_SIDE_BTN_KEY, PCG_SIDE_BTN_SCALE_KEY, PCG_SIDE_BTN_NAME_KEY] }).then((res) => {
       const v = res?.ok ? res.value : null;
       if (v) {
-        for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = v[key] === true;
+        for (const [k, key] of Object.entries(PCG_KEEP_KEYS)) pcgKeepState[k] = k === 'backup' ? v[key] !== false : v[key] === true;
         if (typeof v[PCG_SIDE_BTN_KEY] === 'string') pcgApplySideBtnImage(v[PCG_SIDE_BTN_KEY]);
         if (v[PCG_SIDE_BTN_SCALE_KEY] != null) pcgApplySideBtnScale(v[PCG_SIDE_BTN_SCALE_KEY]);
         if (typeof v[PCG_SIDE_BTN_NAME_KEY] === 'string') pcgApplySideBtnName(v[PCG_SIDE_BTN_NAME_KEY]);
@@ -15447,6 +15459,8 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   <div class="cc-poprow"><span data-t="setLang"></span><span class="cc-seg"><button type="button" data-l="zh">中文</button><button type="button" data-l="en">English</button></span></div>
   <div class="cc-poprow"><span data-t="extra"></span><span><input class="cc-num" type="number" min="0" max="20" data-min><span class="cc-dim">–</span><input class="cc-num" type="number" min="0" max="20" data-max><span class="cc-dim" data-t="extraUnit"></span></span></div>
   <div class="cc-poprow"><span data-t="setResume"></span><button type="button" class="cc-link" data-keep="resume"></button></div>
+  <div class="cc-poprow"><span data-t="setAutoTitle"></span><button type="button" class="cc-link" data-keep="title"></button></div>
+  <div class="cc-poprow"><span data-t="setAutoBackup"></span><button type="button" class="cc-link" data-keep="backup"></button></div>
   <div class="cc-poprow"><span data-t="setKeepTab"></span><button type="button" class="cc-link" data-keep="tab"></button></div>
   <div class="cc-poprow"><span data-t="setKeepAwake"></span><button type="button" class="cc-link" data-keep="awake"></button></div>
   <div class="cc-poprow"><span data-t="setSideBtn"></span><span><button type="button" class="cc-link" data-sidebtn-upload data-t="sideBtnUpload"></button><button type="button" class="cc-link" data-sidebtn-reset data-t="sideBtnReset"></button></span></div>
@@ -16030,6 +16044,9 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (e.target.closest('[data-cast-auto-start]')) { if (castAutoStartCurrent()) setOpen(false); else render(true); return; }
       if (e.target.closest('[data-cast-auto-stop]')) { castAutoStop(); render(true); return; }
       if (e.target.closest('[data-cast-auto-clear]')) { store.del('castAutoHistory'); render(true); return; }
+      if (e.target.closest('[data-auto-pen-save]')) { pcgAutoSetPenTarget(); try { showToast('已保存培育屋自动喂果目标'); } catch {} render(true); return; }
+      if (e.target.closest('[data-auto-pen-run]')) { pcgAutoSetPenTarget(); document.dispatchEvent(new Event('pcg-pen-run')); try { showToast('已通知培育屋执行自动喂果'); } catch {} render(true); return; }
+      if (e.target.closest('[data-auto-pen-auto]')) { pcgAutoTogglePenAuto(); render(true); return; }
       const tryo = e.target.closest('[data-try-open]');
       if (tryo) { tryToggle(tryo.dataset.tryOpen); render(true); return; }
       const trb = e.target.closest('[data-try]');
@@ -16088,6 +16105,13 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     wireDrag();
     wirePickDrag();
     wireSearch();
+    body.addEventListener('input', (e) => {
+      const inp = e.target.closest('[data-auto-pen-target]');
+      if (inp) { try { localStorage.setItem(PCG_AUTO_PEN_TARGET_KEY, String(inp.value || '')); } catch {} }
+    });
+    body.addEventListener('change', (e) => {
+      if (e.target.closest('[data-auto-pen-target]')) { pcgAutoSetPenTarget(); render(true); }
+    });
 
     const pos = store.get('pos', null);
     if (pos) Object.assign(panel.style, { left: pos.x + 'px', top: pos.y + 'px', right: 'auto', bottom: 'auto' });
@@ -19593,7 +19617,7 @@ ${manual}
     }).join('')}${more}</span>`;
   }
   // A raid's allies, after your two: those each friend lends, then each trainer's, set apart, with whose they are on hover
-  const btAlliesHTML = (groups) => groups.map((g) => g.mons.map((m, i) => sprRank(m, i ? '' : 'cc-btsep', g.friend ? T().btLentTag(String(g.name).split('#')[0]) : g.name)).join('')).join('');
+  const btAlliesHTML = (groups) => groups.map((g) => g.mons.map((m, i) => sprRank(m, i ? '' : 'cc-btsep', g.friend ? T().btLentTag(String(g.name).split('#')[0]) : g.name, !!g.friend)).join('')).join('');
   // A story step's trainer (a gym leader, a chapter boss, a challenger) as the game draws them, from its own assets
   const btTrainerSrc = (s) => (/^[\w-]+$/.test(s?.sprite || '') ? `assets/trainers/${s.sprite}.png` : '');
   const BT_TOWER_PIC = 'assets/trainers/anabel.png';   // Anabel, a Tower Tycoon
@@ -20510,7 +20534,7 @@ ${manual}
     if (!NS) html = `<div class="cc-sec cc-empty">${document.readyState === 'complete' ? t.noHook : t.loading}</div>`;
     else if (!ADV() || !NS.STORY?.CHAPTERS) html = `<div class="cc-sec cc-empty">${t.loading}</div>`;
     else {
-      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? pcgEmbedHTML('dex', { group: 'single', fill: true, height: '680px', title: '图鉴' }) : tab === 'shiny' ? pcgEmbedHTML('shiny', { group: 'single', fill: true, height: '680px', title: '异色' }) : tab === 'slots' ? pcgEmbedHTML('casino', { group: 'single', fill: true, height: '680px', title: '游戏城预测' }) : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : pcgEmbedHTML('chapter', { group: 'single', fill: true, height: '680px', title: '章节' })))
+      html = part(`page ${tab}`, () => (tab === 'queue' ? huntHTML() : tab === 'dex' ? pcgEmbedHTML('dex', { group: 'single', fill: true, height: '680px', title: '图鉴' }) : tab === 'shiny' ? pcgEmbedHTML('shiny', { group: 'single', fill: true, height: '680px', title: '异色' }) : tab === 'slots' ? pcgEmbedHTML('casino', { group: 'single', fill: true, height: '680px', title: '游戏城预测' }) : tab === 'mine' ? mineHTML() : tab === 'battle' ? battleHTML() : tab === 'cultivate' ? pcgCultivateHTML() : tab === 'auto' ? pcgAutoConfigHTML() : tab === 'optimize' ? pcgEmbedHTML('filter', { group: 'optimize', fill: true, height: '560px', title: '优化' }) : pcgEmbedHTML('chapter', { group: 'single', fill: true, height: '680px', title: '章节' })))
         ?? `<div class="cc-sec cc-empty">${t.tabFault}</div>`;
     }
     if (force || html !== lastHtml) { morph(body, html); lastHtml = html; hydrate(body); }
@@ -20772,6 +20796,80 @@ ${manual}
   function pcgCultivateHTML() {
     // 拆超级石/存档已并入培育组的子功能，不再单独占顶部一块
     return pcgEmbedHTML('pokeblock', { group: 'cultivate', fill: true, height: '680px', title: '培育' });
+  }
+  // ---- 外部「自动」页签：集中配置自动喂果（培育屋）/ 自动挖矿 / 对战一键日常 ----
+  const PCG_AUTO_PEN_TARGET_KEY = 'pcgPenFeedTarget';
+  const PCG_AUTO_PEN_ON_KEY = 'pcgPenAutoFeedOn';
+  const PCG_AUTO_PEN_STATE_KEY = 'pcgPenFeedState';
+  const PCG_AUTO_PEN_STATUS_KEY = 'pcgPenFeedStatus';
+  function pcgAutoFmt(ms) {
+    const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
+    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
+    if (h) return `${h}时${String(m).padStart(2, '0')}分`;
+    return s ? `${m}分${String(s).padStart(2, '0')}秒` : `${m}分`;
+  }
+  function pcgAutoPenSnap() {
+    let target = '', auto = false, state = null, status = null;
+    try { target = localStorage.getItem(PCG_AUTO_PEN_TARGET_KEY) || ''; } catch {}
+    try { auto = localStorage.getItem(PCG_AUTO_PEN_ON_KEY) === '1'; } catch {}
+    try { state = JSON.parse(localStorage.getItem(PCG_AUTO_PEN_STATE_KEY) || 'null'); } catch {}
+    try { status = JSON.parse(localStorage.getItem(PCG_AUTO_PEN_STATUS_KEY) || 'null'); } catch {}
+    return { target, auto, state, status };
+  }
+  function pcgAutoPenStateText(st) {
+    if (!st || !st.at || Date.now() - st.at > 20000) return '等待培育屋状态同步（进入培育屋页面后更新）';
+    if (!st.onPension) return '当前不在培育屋页面';
+    if (!st.hasGoal) return '当前没有可生蛋的亲代 / 百变怪';
+    if (st.full) return '孵化器满（生蛋暂停中）';
+    if (!(Number(st.remaining) > 0)) return '下一颗蛋已就绪，无需喂果';
+    return `下一颗蛋剩余 ${pcgAutoFmt(st.remaining)}${st.cap ? ` · 已有蛋 ${st.eggs}/${st.cap}` : ''}`;
+  }
+  function pcgAutoPenTargetInput() {
+    return document.querySelector('#cc-panel [data-auto-pen-target]');
+  }
+  function pcgAutoSetPenTarget() {
+    const input = pcgAutoPenTargetInput();
+    const val = input ? String(input.value || '').trim() : '';
+    try { localStorage.setItem(PCG_AUTO_PEN_TARGET_KEY, val); } catch {}
+    document.dispatchEvent(new Event('pcg-pen-config'));
+    return val;
+  }
+  function pcgAutoTogglePenAuto() {
+    let on = false;
+    try { on = localStorage.getItem(PCG_AUTO_PEN_ON_KEY) === '1'; } catch {}
+    const next = !on;
+    try { localStorage.setItem(PCG_AUTO_PEN_ON_KEY, next ? '1' : '0'); } catch {}
+    document.dispatchEvent(new Event('pcg-pen-config'));
+    try { showToast(next ? '已开启：进入培育屋自动喂果' : '已关闭培育屋自动喂果'); } catch {}
+    return next;
+  }
+  function pcgAutoConfigHTML() {
+    const pen = pcgAutoPenSnap();
+    const stateTxt = pcgAutoPenStateText(pen.state);
+    const status = pen.status && pen.status.text && Date.now() - (pen.status.at || 0) < 300000 ? pen.status : null;
+    const penCard = `<div class="cc-sec pcg-auto-wrap">
+      <div class="cc-label"><span>自动喂果（培育屋）</span></div>
+      <div class="pcg-auto-row">
+        <label class="pcg-auto-field">目标剩余时间
+          <input class="cc-num pcg-auto-input" type="text" inputmode="decimal" autocomplete="off" data-auto-pen-target placeholder="30 或 12:30" value="${esc(pen.target)}">
+        </label>
+        <button type="button" class="cc-radd" data-auto-pen-save>保存目标</button>
+        <button type="button" class="cc-radd" data-auto-pen-run>立即喂果</button>
+        <button type="button" class="cc-tog${pen.auto ? ' cc-on' : ''}" data-auto-pen-auto aria-pressed="${pen.auto}"><span>进入培育屋自动喂果</span><span class="cc-switch"><i></i></span></button>
+      </div>
+      <div class="pcg-auto-note">当前：${esc(stateTxt)}</div>
+      ${status ? `<div class="pcg-auto-note ${status.err ? 'pcg-auto-bad' : 'pcg-auto-ok'}">${esc(status.text)}</div>` : ''}
+      <div class="pcg-auto-note">支持剩余分钟（如 30）、时间 HH:MM（如 12:30）或 0（立刻生蛋）。开启后每 5 秒检查培育屋，达到目标前自动喂树果；需要先进入培育屋页面。</div>
+    </div>`;
+    const mineCard = `<div class="cc-sec pcg-auto-wrap">
+      <div class="cc-label"><span>自动挖矿</span><small>与「地下」页共用同一个面板</small></div>
+      ${pcgEmbedHTML('mine', { group: 'single', fill: true, height: '640px', title: '自动挖矿' })}
+    </div>`;
+    const dailyCard = `<div class="cc-sec pcg-auto-wrap">
+      <div class="cc-label"><span>一键日常</span><small>对战 · 日常任务配置与执行</small></div>
+      ${pcgEmbedHTML('elite', { sub: 'daily', fill: true, height: '560px', title: '一键日常' })}
+    </div>`;
+    return penCard + mineCard + dailyCard;
   }
   function pcgBattleExtra() { return ''; }
   (function pcgExtraBind(){

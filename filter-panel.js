@@ -17,6 +17,10 @@
     pcItems: 'spiderPcFilterItems',
     penItems: 'spiderPenFilterItems',
     berry: 'spiderBerryEffectEnabled',
+    skipHeal: 'spiderSkipHealFxEnabled',
+    skipGeode: 'spiderSkipGeodeFxEnabled',
+    skipRank: 'spiderSkipRankFxEnabled',
+    skipHatch: 'spiderSkipHatchFxEnabled',
     familyCaught: 'spiderFamilyCaughtEnabled',
     pcStatTags: 'spiderPcStatTagsEnabled',
     megaTeamScale: 'spiderMegaTeamScale',
@@ -52,6 +56,12 @@
     const pcItemToggles = [...document.querySelectorAll('[data-pc-item]')];
     const penItemToggles = [...document.querySelectorAll('[data-pen-item]')];
     const berryToggle = byId('filter-berry-toggle');
+    const skipToggles = [
+      [byId('filter-skip-heal'), KEYS.skipHeal, '跳过治疗动画'],
+      [byId('filter-skip-geode'), KEYS.skipGeode, '跳过开晶洞动画'],
+      [byId('filter-skip-rank'), KEYS.skipRank, '跳过升阶动画'],
+      [byId('filter-skip-hatch'), KEYS.skipHatch, '跳过孵蛋动画'],
+    ];
     const familyToggle = byId('filter-family-caught-toggle');
     const pcStatTagsToggle = byId('filter-pc-stat-tags-toggle');
     const megaTeamSel = byId('filter-mega-team-scale');
@@ -109,6 +119,7 @@
       for (const el of penItemToggles) el.checked = penMap[el.dataset.penItem] !== false;
 
       berryToggle.checked = data?.[KEYS.berry] !== false;
+      for (const [toggle, key] of skipToggles) if (toggle) toggle.checked = data?.[key] === true;
       familyToggle.checked = data?.[KEYS.familyCaught] !== false;
       if (pcStatTagsToggle) pcStatTagsToggle.checked = data?.[KEYS.pcStatTags] !== false;
       const legacyBox = clampScale(data?.[KEYS.legacyMegaBoxScale]);
@@ -236,6 +247,14 @@
       await chrome.storage.local.set({ [KEYS.berry]: berryToggle.checked }).catch(() => {});
       note.textContent = (berryToggle.checked ? '已开启' : '已关闭') + '树果效果显示。';
     };
+
+    for (const [toggle, key, name] of skipToggles) {
+      if (!toggle) continue;
+      toggle.onchange = async () => {
+        await chrome.storage.local.set({ [key]: toggle.checked }).catch(() => {});
+        note.textContent = (toggle.checked ? '已开启' : '已关闭') + name + '。';
+      };
+    }
 
     familyToggle.onchange = async () => {
       await chrome.storage.local.set({ [KEYS.familyCaught]: familyToggle.checked }).catch(() => {});

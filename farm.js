@@ -203,6 +203,7 @@
   let sweepLease=null;
   let sweepAccount=null;
   let refreshResume=false;
+  let autoTitleContinue=false;
   let resumeConfigured=false;
   let stopAllAt=0;
   function loadResume(key){
@@ -1935,6 +1936,210 @@
     if(craftRun)scheduleCraftStep();
     return craftStatus();
   }
+  // ---- 卖道具 ----
+  const SELL_CATALOG={
+    'exp-candy-s':{name:'经验糖果 S',price:300,category:'经验糖果'},
+    'exp-candy-m':{name:'经验糖果 M',price:1800,category:'经验糖果'},
+    'exp-candy-xl':{name:'经验糖果 XL',price:12000,category:'经验糖果'},
+    'exp-candy-big':{name:'特大经验糖果',price:24000,category:'经验糖果'},
+    'rare-candy':{name:'神奇糖果',price:5000,category:'经验糖果'},
+    'fire-stone':{name:'火之石',price:25000,category:'进化道具'},
+    'water-stone':{name:'水之石',price:25000,category:'进化道具'},
+    'thunder-stone':{name:'雷之石',price:25000,category:'进化道具'},
+    'leaf-stone':{name:'叶之石',price:25000,category:'进化道具'},
+    'moon-stone':{name:'月之石',price:25000,category:'进化道具'},
+    'sun-stone':{name:'日之石',price:25000,category:'进化道具'},
+    'shiny-stone':{name:'光之石',price:25000,category:'进化道具'},
+    'dusk-stone':{name:'暗之石',price:25000,category:'进化道具'},
+    'dawn-stone':{name:'觉醒之石',price:25000,category:'进化道具'},
+    'ice-stone':{name:'冰之石',price:25000,category:'进化道具'},
+    'link-cable':{name:'联系绳',price:125000,category:'进化道具'},
+    'soothe-bell':{name:'安抚之铃',price:125000,category:'进化道具'},
+    'kings-rock':{name:'王者之证',price:125000,category:'进化道具'},
+    'metal-coat':{name:'金属膜',price:125000,category:'进化道具'},
+    'dragon-scale':{name:'龙之鳞片',price:125000,category:'进化道具'},
+    'prism-scale':{name:'美丽鳞片',price:125000,category:'进化道具'},
+    'deep-sea-tooth':{name:'深海之牙',price:125000,category:'进化道具'},
+    'deep-sea-scale':{name:'深海鳞片',price:125000,category:'进化道具'},
+    'oval-stone':{name:'浑圆之石',price:125000,category:'进化道具'},
+    'protector':{name:'护具',price:125000,category:'进化道具'},
+    'electirizer':{name:'电力增幅器',price:125000,category:'进化道具'},
+    'magmarizer':{name:'熔岩增幅器',price:125000,category:'进化道具'},
+    'reaper-cloth':{name:'灵界之布',price:125000,category:'进化道具'},
+    'razor-claw':{name:'锐利之爪',price:125000,category:'进化道具'},
+    'razor-fang':{name:'锐利之牙',price:125000,category:'进化道具'},
+    'sachet':{name:'香袋',price:125000,category:'进化道具'},
+    'whipped-dream':{name:'泡沫奶油',price:125000,category:'进化道具'},
+    'berry-oran':{name:'橙橙果',price:500,category:'树果'},
+    'berry-pecha':{name:'桃桃果',price:500,category:'树果'},
+    'berry-sitrus':{name:'文柚果',price:1000,category:'树果'},
+    'razz-berry':{name:'蔓莓果',price:1000,category:'树果'},
+    'pinap-berry':{name:'凰梨果',price:1000,category:'树果'},
+    'cheri-berry':{name:'樱子果',price:1000,category:'树果'},
+    'bluk-berry':{name:'墨莓果',price:3000,category:'树果'},
+    'nanab-berry':{name:'蕉香果',price:3000,category:'树果'},
+    'golden-razz-berry':{name:'金色蔓莓果',price:3000,category:'树果'},
+    'lansat-berry':{name:'兰萨果',price:3000,category:'树果'},
+    'enigma-berry':{name:'谜芝果',price:3000,category:'树果'},
+    'rowap-berry':{name:'嘉珍果',price:3000,category:'树果'},
+    'pomeg-berry':{name:'榴石果',price:3000,category:'树果'},
+    'belue-berry':{name:'靛莓果',price:10000,category:'树果'},
+    'starf-berry':{name:'星桃果',price:10000,category:'树果'},
+    'helix-fossil':{name:'贝壳化石',price:10000,category:'化石'},
+    'dome-fossil':{name:'甲壳化石',price:10000,category:'化石'},
+    'old-amber':{name:'秘密琥珀',price:10000,category:'化石'},
+    'root-fossil':{name:'根状化石',price:10000,category:'化石'},
+    'claw-fossil':{name:'爪子化石',price:10000,category:'化石'},
+    'skull-fossil':{name:'头盖化石',price:10000,category:'化石'},
+    'armor-fossil':{name:'盾甲化石',price:10000,category:'化石'},
+    'cover-fossil':{name:'背盖化石',price:10000,category:'化石'},
+    'plume-fossil':{name:'羽毛化石',price:10000,category:'化石'},
+    'jaw-fossil':{name:'颚之化石',price:10000,category:'化石'},
+    'sail-fossil':{name:'鳍之化石',price:10000,category:'化石'}
+  };
+  let sellRun=null, sellTimer=null;
+  let sellExecution={running:false,done:0,total:0,earned:0,message:''};
+  const pcgMainWait=new Map();
+  let pcgMainSerial=0;
+  document.addEventListener('pcg-main-result',event=>{
+    try{
+      const {rid,data}=JSON.parse(event.detail);
+      pcgMainWait.get(rid)?.(data);
+    }catch{}
+  });
+  function pcgMainOp(op,options,limit=15000){
+    return new Promise(resolve=>{
+      const rid=Date.now()+'-'+ ++pcgMainSerial;
+      const done=data=>{clearTimeout(timer);pcgMainWait.delete(rid);resolve(data);};
+      const timer=setTimeout(()=>done({error:'游戏页没有回应，请刷新后再试。'}),limit);
+      pcgMainWait.set(rid,done);
+      document.dispatchEvent(new CustomEvent('pcg-main-request',{detail:JSON.stringify({rid,op,options})}));
+    });
+  }
+  // 与独立蛛扩展共存：蛛也有卖道具，两边都在场时由面板/后端明确拒绝，避免同时卖同一份背包
+  const spiderExtPresent=()=>document.documentElement?.dataset?.pcgSpider==='1';
+  function listSellItems(save){
+    const bag=save?.items||{};
+    const domMeta=new Map();
+    if(on('shop')){
+      for(const card of document.querySelectorAll('#screen-shop.active .sh-sell[data-id]')){
+        const id=card.dataset.id;
+        const name=card.querySelector('.sh-name h4')?.textContent?.trim()||'';
+        const pText=card.querySelector('.sh-name small')?.textContent||'';
+        const pm=pText.replace(/[\s,\u00a0]/g,'').match(/(\d+)/);
+        if(id&&pm)domMeta.set(id,{name,price:Number(pm[1])});
+      }
+    }
+    const out=[];
+    for(const [id,raw] of Object.entries(bag)){
+      const have=Math.floor(Number(raw)||0);
+      if(have<=0)continue;
+      const cat=SELL_CATALOG[id];
+      const live=domMeta.get(id);
+      const price=live?.price||cat?.price||0;
+      if(price<=0)continue;
+      out.push({id,name:cat?.name||live?.name||id,price,have,category:cat?.category||'其他'});
+    }
+    const order={'经验糖果':0,'进化道具':1,'树果':2,'化石':3,'其他':4};
+    out.sort((a,b)=>(order[a.category]??9)-(order[b.category]??9)||b.have-a.have||a.id.localeCompare(b.id));
+    return out;
+  }
+  // 留一成：按开始卖那一刻的数量算好；同一天再卖，之前留下的照样留着，不会越卖越少
+  const SELL_KEPT_KEY='spiderSellKept';
+  // 每个存档各记各的，隔天的不留
+  let sellKept=null;
+  chrome.storage.local.get(SELL_KEPT_KEY).then(saved=>{
+    const old=saved[SELL_KEPT_KEY]||{};
+    sellKept??=old.account?{[old.account]:{day:old.day,keep:old.keep}}:old;
+  }).catch(()=>{});
+  const sellDay=()=>new Date().toLocaleDateString('sv');
+  const keptToday=save=>{const kept=sellKept?.[accountOf(save)];return kept?.day===sellDay()?kept.keep:{};};
+  const sellKeep=(save,id,have)=>Math.min(have,Math.max(Math.ceil(have/10),keptToday(save)[id]||0));
+  function sellStatus(){
+    if(spiderExtPresent())return {error:'检测到独立蛛扩展正在运行，卖道具请用蛛扩展，避免两个扩展同时操作存档。',items:[],execution:sellExecution};
+    if(!gameLoaded())return {error:'等待游戏载入后再使用自动售卖。',items:[],execution:sellExecution};
+    const save=read();
+    if(!save?.adv)return {error:'还没有读到本地游戏存档。',items:[],execution:sellExecution};
+    return {items:listSellItems(save).map(item=>({...item,keep:sellKeep(save,item.id,item.have)})),execution:sellExecution};
+  }
+  function stopSellRun(msg){
+    rememberFarm('sell',null);
+    sellRun=null;
+    clearTimeout(sellTimer);
+    sellTimer=null;
+    sellExecution={...sellExecution,running:false,message:msg||''};
+    return sellStatus();
+  }
+  function scheduleSellStep(){
+    clearTimeout(sellTimer);
+    if(!sellRun){sellTimer=null;return;}
+    rememberFarm('sell',sellRun,sellExecution);
+    sellTimer=setTimeout(async()=>{
+      const run=sellRun;
+      if(!run)return;
+      await runSellStep(run);
+      if(sellRun===run)scheduleSellStep();
+    },jitter(700,0.8,1.45));
+  }
+  const sellGain=run=>'共 '+run.sold.toLocaleString('zh-CN')+' 个，+'+run.earned.toLocaleString('zh-CN')+' ₽';
+  // 用游戏自己的出售函数，不用打开商店页；每卖一项都核对存档里的余量
+  async function runSellStep(run){
+    const save=read();
+    if(!save?.adv||accountOf(save)!==run.account){stopSellRun('存档换了，自动售卖已停止。');return;}
+    const count=(sold,got,left)=>{
+      run.index++;
+      if(!sold)return;
+      run.done++;run.sold+=sold;run.earned+=got;
+      run.left+=left;
+      sellExecution={running:true,done:run.done,total:run.items.length,earned:run.earned,message:`自动售卖中（${run.done}/${run.items.length} 项 · ${sellGain(run)}）`};
+    };
+    const cur=run.items[run.index];
+    // 刷新前这一项已经卖掉了，只是还没来得及记
+    if(run.pending){
+      const {id,beforeHave,price}=run.pending,left=Math.floor(Number(save.items?.[id])||0),sold=beforeHave-left;
+      run.pending=null;
+      count(sold,sold*price,left);
+      return;
+    }
+    if(!cur){
+      stopSellRun(run.done?`售卖完成：卖了 ${run.done} 种，${sellGain(run)}${run.left?`，还留着 ${run.left.toLocaleString('zh-CN')} 个`:''}。`:'没有可以卖的：剩下的都是要留的。');
+      return;
+    }
+    const have=Math.floor(Number(save.items?.[cur.id])||0);
+    run.pending={id:cur.id,beforeHave:have,price:cur.price};
+    if(!rememberFarm('sell',run,sellExecution)){stopSellRun('无法保存售卖进度。');return;}
+    const reply=await pcgMainOp('sell-item',{id:cur.id,qty:cur.mode==='all'?null:cur.qty,keep:cur.keep,account:run.account},6000);
+    if(sellRun!==run)return;
+    run.pending=null;
+    if(!reply||reply.error){stopSellRun((reply?.error||'游戏没有回应。')+'已停止'+(run.done?'，已卖 '+run.done+' 种，'+sellGain(run):'')+'。');return;}
+    count(reply.sold,reply.got,reply.have);
+  }
+  function startSellRun(request){
+    if(sellRun)return sellStatus();
+    if(spiderExtPresent())return stopSellRun('检测到独立蛛扩展正在运行，卖道具请用蛛扩展，避免两个扩展同时操作存档。');
+    const save=read(), bundle=bundleSeen(), keep10=request.keep10===true;
+    if(!save?.adv||!bundle)return stopSellRun('请先打开游戏。');
+    if(!sellKept)return stopSellRun('正在读取今天留过的数量，请再点一次。');
+    const stock=new Map(listSellItems(save).map(item=>[item.id,item])), items=[];
+    for(const entry of (Array.isArray(request.items)?request.items:[])){
+      const item=stock.get(String(entry?.id||''));
+      if(!item)continue;
+      const {id,have,price}=item, keep=keep10?sellKeep(save,id,have):0;
+      if(have<=keep)continue;
+      const mode=entry?.mode==='all'?'all':'qty';
+      items.push({id,mode,keep,price,qty:mode==='all'?have-keep:Math.max(1,Math.min(have-keep,Math.floor(Number(entry?.qty)||1)))});
+    }
+    if(!items.length)return stopSellRun(keep10?'选中的道具都只剩要留的数量，没有可以卖的。':'没有可售卖的已选道具。');
+    if(keep10){
+      sellKept={...Object.fromEntries(Object.entries(sellKept).filter(([,kept])=>kept?.day===sellDay())),
+        [accountOf(save)]:{day:sellDay(),keep:{...keptToday(save),...Object.fromEntries(items.map(({id,keep})=>[id,keep]))}}};
+      void chrome.storage.local.set({[SELL_KEPT_KEY]:sellKept}).catch(()=>{});
+    }
+    sellRun={items,index:0,done:0,sold:0,earned:0,left:0,account:accountOf(save),bundle,pending:null};
+    sellExecution={running:true,done:0,total:items.length,earned:0,message:`自动售卖中（0/${items.length} 项）`};
+    scheduleSellStep();
+    return sellStatus();
+  }
   const SPIRITOMB_GHOSTS=[92,93,94,200,429,302,353,354,355,356,477,292,425,426,478,479];
   const QUEST_ITEMS=[
     {key:'adamant-orb',name:'金刚宝珠',boss:'帝牙卢卡',region:'sinnoh',need:1,rate:'5%',
@@ -2325,7 +2530,27 @@
     return loopStatus();
   }
   globalThis.SpiderLoopActive = () => !!loopRun;
+  const PAGE_PREF_KEYS=new Set(['cc-mineScoreCfg','pcgFriendSortMode','pcgPenAutoFeedOn','pcgPenFeedTarget','pcgCandyQuickTarget','pcgCandyQuickXp']);
+  function handlePrefs(request){
+    const op=request.op||'read';
+    if(op==='read'){
+      const items={};
+      for(const key of PAGE_PREF_KEYS){try{items[key]=localStorage.getItem(key);}catch{items[key]=null;}}
+      return {items};
+    }
+    if(op==='write'){
+      const items=request.items&&typeof request.items==='object'?request.items:{};
+      let n=0;
+      for(const [key,value] of Object.entries(items)){
+        if(!PAGE_PREF_KEYS.has(key))continue;
+        try{if(value==null)localStorage.removeItem(key);else localStorage.setItem(key,String(value));n++;}catch{}
+      }
+      return {ok:true,n};
+    }
+    return {error:'不支持的操作。'};
+  }
   function handle(request){
+    if(request.type==='mega-prefs')return handlePrefs(request);
     if(request.type==='mega-egg-dock')return globalThis.SpiderEggDock?.() || {html:''};
     if(request.type==='mega-verify')return verifyBuild();
     if(request.type==='mega-loop-status')return loopStatus();
@@ -2334,6 +2559,9 @@
     if(request.type==='mega-craft-status')return craftStatus();
     if(request.type==='mega-craft-start')return startCraftRun(request);
     if(request.type==='mega-craft-stop')return stopCraftRun('已手动停止自动合成。');
+    if(request.type==='mega-sell-status')return sellStatus();
+    if(request.type==='mega-sell-start')return startSellRun(request);
+    if(request.type==='mega-sell-stop')return stopSellRun('已手动停止自动售卖。');
     if(request.type==='mega-slot-start')return {slotExecution:startSlotRun(request)};
     if(request.type==='mega-slot-stop')return {slotExecution:stopSlotRun('已手动停止。')};
     if(request.type==='mega-sweep-resume')return sweepResume(request);
@@ -2483,7 +2711,7 @@
     }catch{}
   }
   function restoreFarmRuns(){
-    const kinds=['slot','craft','loop'];
+    const kinds=['slot','craft','sell','loop'];
     if(!refreshResume){
       for(const kind of kinds)rememberFarm(kind,null);
       return;
@@ -2497,8 +2725,8 @@
     }
     for(const [kind,{run,execution}] of records){
       if(run.account!==accountOf(save)){rememberFarm(kind,null);continue;}
-      if((kind==='slot'&&slotRun)||(kind==='craft'&&craftRun)||(kind==='loop'&&loopRun))continue;
-      if(job||queueTimer!==null||slotRun||craftRun||loopRun){
+      if((kind==='slot'&&slotRun)||(kind==='craft'&&craftRun)||(kind==='sell'&&sellRun)||(kind==='loop'&&loopRun))continue;
+      if(job||queueTimer!==null||slotRun||craftRun||sellRun||loopRun){
         setTimeout(restoreFarmRuns,1200);
         return;
       }
@@ -2518,6 +2746,12 @@
         craftRun=run;
         craftExecution={...execution,message:'刷新后已接续合成'};
         scheduleCraftStep();
+      }else if(kind==='sell'){
+        const pending=run.pending;
+        if(pending&&Math.floor(Number(save.items?.[pending.id])||0)>=pending.beforeHave)run.pending=null;
+        sellRun=run;
+        sellExecution={...execution,message:'刷新后已接续售卖'};
+        scheduleSellStep();
       }else{
         loopRun=run;
         loopExecution={...execution,message:'刷新后已接续定点循环'};
@@ -2528,12 +2762,14 @@
   }
   function stopAllTasks(){
     const reason='已全任务中止';
+    try{chrome.storage.local.remove('pcgDailyResumeV1');}catch{}
     for(const kind of ['candy','blocks','mine']){
       try{sessionStorage.removeItem(MINE_RESUME_PREFIX+kind);}catch{}
     }
     stopQueue(reason);
     stopLoopRun(reason);
     stopCraftRun(reason);
+    stopSellRun(reason);
     stopSlotRun(reason);
     globalThis.SpiderRoadStopAll?.();
     const wasSweeping=!!sweepLease;
@@ -2549,8 +2785,9 @@
       Promise.resolve(window.MegaMineRequest?.(request,gameLoaded())).catch(()=>{});
     }
   }
-  const resumeSettings=chrome.storage.local.get(['spiderRefreshResume','spiderStopAllTasksAt']).then(values=>{
+  const resumeSettings=chrome.storage.local.get(['spiderRefreshResume','spiderAutoTitleContinue','spiderStopAllTasksAt']).then(values=>{
     refreshResume=values.spiderRefreshResume===true;
+    autoTitleContinue=values.spiderAutoTitleContinue===true;
     resumeConfigured=true;
     stopAllAt=Math.max(stopAllAt,Number(values.spiderStopAllTasksAt)||0);
     prepareMineRecovery();
@@ -2564,6 +2801,7 @@
   chrome.storage.onChanged.addListener((changes,area)=>{
     if(area!=='local')return;
     if(changes.spiderRefreshResume)refreshResume=changes.spiderRefreshResume.newValue===true;
+    if(changes.spiderAutoTitleContinue)autoTitleContinue=changes.spiderAutoTitleContinue.newValue===true;
     if(changes.spiderStopAllTasksAt){
       stopAllAt=Number(changes.spiderStopAllTasksAt.newValue)||0;
       if(stopAllAt)stopAllTasks();
@@ -2575,9 +2813,84 @@
     while(!await loadSweepRun())await new Promise(resolve=>setTimeout(resolve,1500));
     return !!sweepRun;
   };
+
+  // 标题页自动点「继续」：仅刷新接续开启且存在待接续任务时生效，不碰「新游戏」，与自动离线倒计时互斥
+  function castAutoActiveNow(){
+    try{
+      const cfg=JSON.parse(localStorage.getItem('cc-castAuto')||'null');
+      const run=JSON.parse(localStorage.getItem('cc-castAutoRun')||'null');
+      if(cfg?.on===true)return true;
+      return ['away','waiting','rerolling','entering'].includes(String(run?.phase||''));
+    }catch{return false;}
+  }
+  async function hasResumeTask(){
+    try{
+      const mine=JSON.parse(localStorage.getItem('pcgMineAuto')||'null');
+      if(mine&&mine.on===true)return true;
+    }catch{}
+    try{
+      const keys=['spider-mega-resume','spider-farm-resume:slot','spider-farm-resume:craft','spider-farm-resume:sell','spider-farm-resume:loop','spider-sweep-resume'];
+      for(const key of keys){
+        const raw=sessionStorage.getItem(key);
+        if(!raw)continue;
+        try{
+          const obj=JSON.parse(raw);
+          if(!obj?.savedAt||obj.savedAt>stopAllAt)return true;
+        }catch{return true;}
+      }
+    }catch{}
+    try{
+      const daily=await new Promise(resolve=>{
+        try{chrome.storage.local.get(['pcgDailyResumeV1'],o=>{void chrome.runtime.lastError;resolve(o?.pcgDailyResumeV1||null);});}
+        catch{resolve(null);}
+      });
+      if(daily&&daily.active===true&&daily.day===new Date().toLocaleDateString('en-CA',{timeZone:'Europe/Paris'}))return true;
+    }catch{}
+    try{
+      await loadSweepRun();
+      if(sweepRun&&sweepRun.savedAt>stopAllAt)return true;
+    }catch{}
+    return false;
+  }
+  let titleContinueChecking=false, titleContinueClickedAt=0;
+  async function titleContinueTick(){
+    try{
+      await resumeSettings;
+      if((!refreshResume&&!autoTitleContinue)||titleContinueChecking)return;
+      if(!document.querySelector('.ti-menu .ti-go'))return;
+      if(castAutoActiveNow())return;
+      const btn=document.querySelector('.ti-menu .ti-go');
+      if(!btn||btn.disabled)return;
+      const label=String(btn.textContent||'').trim();
+      if(!/^(继续|繼續|Continuer|Continue)$/i.test(label))return;
+      if(Date.now()-titleContinueClickedAt<5000)return;
+      titleContinueChecking=true;
+      const pending=autoTitleContinue?true:await hasResumeTask();
+      titleContinueChecking=false;
+      if(!pending)return;
+      if(castAutoActiveNow())return;
+      titleContinueClickedAt=Date.now();
+      try{btn.click();}catch{}
+    }catch{}
+  }
+  setTimeout(titleContinueTick,1200);
+  setInterval(titleContinueTick,1800);
+
   window.MegaFarmHandle=handle;
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{
     if(sender.id!==chrome.runtime.id)return;
+    if(request&&request.type==='pcg-save-read'){
+      try{
+        const raw=localStorage.getItem('gachamon-save-v1')||'';
+        if(!raw){reply({ok:false,error:'没有本地存档'});return;}
+        let save=null;
+        try{save=JSON.parse(raw);}catch{}
+        const mons=Array.isArray(save?.mons)?save.mons.length:0;
+        const dex=save&&save.dex&&typeof save.dex==='object'?Object.keys(save.dex).length:0;
+        reply({ok:true,raw,mons,dex,size:raw.length});
+      }catch(e){reply({ok:false,error:String(e?.message||e)});}
+      return;
+    }
     const result=handle(request);
     if(result?.then){
       result.then(reply,()=>reply({error:'本地读取失败，请重试。'}));

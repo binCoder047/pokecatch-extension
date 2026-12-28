@@ -25,7 +25,7 @@
     }).join('')}${more}</span>`;
   }
   // A raid's allies, after your two: those each friend lends, then each trainer's, set apart, with whose they are on hover
-  const btAlliesHTML = (groups) => groups.map((g) => g.mons.map((m, i) => sprRank(m, i ? '' : 'cc-btsep', g.friend ? T().btLentTag(String(g.name).split('#')[0]) : g.name)).join('')).join('');
+  const btAlliesHTML = (groups) => groups.map((g) => g.mons.map((m, i) => sprRank(m, i ? '' : 'cc-btsep', g.friend ? T().btLentTag(String(g.name).split('#')[0]) : g.name, !!g.friend)).join('')).join('');
   // A story step's trainer (a gym leader, a chapter boss, a challenger) as the game draws them, from its own assets
   const btTrainerSrc = (s) => (/^[\w-]+$/.test(s?.sprite || '') ? `assets/trainers/${s.sprite}.png` : '');
   const BT_TOWER_PIC = 'assets/trainers/anabel.png';   // Anabel, a Tower Tycoon

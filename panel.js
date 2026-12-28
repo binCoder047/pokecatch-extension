@@ -5,7 +5,7 @@
   const pcgEmbed = pcgQuery.has('pcg');
   const pcgGroup = pcgEmbed ? (pcgQuery.get('group') || 'single') : '';
   const pcgMod = pcgEmbed ? (pcgQuery.get('mod') || '') : '';
-  const PCG_GROUPS = { cultivate: ['pokeblock','candy','craft','egg','trade','split'], optimize: ['filter','ban'] };
+  const PCG_GROUPS = { cultivate: ['pokeblock','candy','craft','egg','trade','split','sell'], optimize: ['filter','ban'] };
   const pcgSub = pcgEmbed ? (pcgQuery.get('sub') || '') : '';
   const pcgAllowed = pcgEmbed ? (pcgGroup === 'single' ? [pcgMod || 'elite'] : (PCG_GROUPS[pcgGroup] || null)) : null;
   const list = byId('list');
@@ -111,6 +111,7 @@
       if (!battleModule.hidden) battlePanel?.refresh?.();
       if (!trainModule.hidden) trainPanel?.refresh?.();
       if (!splitModule.hidden) splitPanel?.refresh?.();
+      if (!sellModule.hidden) sellPanel?.refresh?.();
       if (!mineModule.hidden) mine?.refresh?.();
       void poll();
     }
@@ -153,6 +154,7 @@
   const banModule=byId('ban-module');
   const eggModule=byId('egg-module');
   const tradeModule=byId('trade-module');
+  const sellModule=byId('sell-module');
   const railEditModule=byId('rail-edit-module');
   const craft=window.SpiderCraftPanel.setup(send);
   const loop=window.SpiderLoopPanel.setup(send);
@@ -161,7 +163,9 @@
   const banPanel=window.SpiderBanPanel.setup(send);
   const eggPanel=window.SpiderEggPanel.setup(send);
   const tradePanel=window.SpiderTradePanel.setup(send);
+  const sellPanel=window.SpiderSellPanel.setup(send);
   const elitePanel=window.SpiderElitePanel.setup(send,{resume:floating});
+  const settingsFile=window.SpiderSettingsFile.setup(send);
   const resumeTasks=byId('total-plan-resume');
   const keepAliveTasks=byId('total-plan-keepalive');
   const keepAwakeTasks=byId('total-plan-keepawake');
@@ -248,6 +252,7 @@
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
     {key:'trade',el:tradeModule,button:byId('toggle-trade')},
+    {key:'sell',el:sellModule,button:byId('toggle-sell')},
     {key:'railEdit',el:railEditModule,button:byId('toggle-rail-edit')},
     {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
   ];
@@ -297,6 +302,8 @@
     if(name==='ban')void banPanel.refresh();
     if(name==='egg')void eggPanel.refresh();
     if(name==='trade')void tradePanel.refresh();
+    if(name==='sell')void sellPanel.refresh();
+    if(name==='totalPlan')void settingsFile.refresh?.();
   }
   function chooseModule(name){
     moduleChanged=true;

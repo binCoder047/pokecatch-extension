@@ -42,7 +42,7 @@
   let lang = oneOf(store.get('lang', defaultLang), ['zh', 'en'], defaultLang);
   // Up to v4.3 roaming legendaries and eggs had tabs of their own; they live under the hunt and shiny tabs now
   const savedTab = store.get('tab', 'chapter');
-  let tab = oneOf({ roam: 'chapter', queue: 'chapter', eggs: 'shiny' }[savedTab] || savedTab, ['chapter', 'dex', 'shiny', 'slots', 'mine', 'battle', 'cultivate', 'optimize'], 'chapter');
+  let tab = oneOf({ roam: 'chapter', queue: 'chapter', eggs: 'shiny' }[savedTab] || savedTab, ['chapter', 'dex', 'shiny', 'slots', 'mine', 'battle', 'cultivate', 'auto', 'optimize'], 'chapter');
   let picks = new Set(idList(store.get('picks', [])));
   let queue = queueList(store.get('queue', []));
   // One automatic mode at a time (the mode bar). A saved pair from before it keeps the queue, then the item, then the
