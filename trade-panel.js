@@ -46,6 +46,7 @@
     const scopeDex = byId('trade-scope-dex');
     const viewSure = byId('trade-view-sure');
     const viewHeat = byId('trade-view-heat');
+    const viewMarket = byId('trade-view-market');
     const filterBtns = FILTERS.map(f => ({ ...f, el: byId(f.id) }));
     const refreshBtn = byId('trade-refresh');
     const marketEl = byId('trade-market');
@@ -56,6 +57,7 @@
     let mode = 'normal';
     let scope = 'box';
     let view = 'sure';
+    let marketBoost = false;
     const filters = { ...DEFAULT_FILTERS };
     let data = null;
     let loading = false;
@@ -70,7 +72,7 @@
       const savedScope = localStorage.getItem(SCOPE_KEY);
       if (savedScope === 'box' || savedScope === 'dex') scope = savedScope;
       const savedView = localStorage.getItem(VIEW_KEY);
-      if (savedView === 'sure' || savedView === 'heat') view = savedView;
+      if (savedView === 'sure' || savedView === 'heat' || savedView === 'market') view = savedView;
       let savedFilters = null;
       try { savedFilters = JSON.parse(localStorage.getItem(FILTER_KEY) || 'null'); } catch {}
       if (savedFilters && typeof savedFilters === 'object') {
@@ -110,6 +112,8 @@
       scopeDex.setAttribute('aria-pressed', String(scope === 'dex'));
       viewSure.setAttribute('aria-pressed', String(view === 'sure'));
       viewHeat.setAttribute('aria-pressed', String(view === 'heat'));
+      if (viewMarket) viewMarket.setAttribute('aria-pressed', String(view === 'market'));
+      module.classList.toggle('trade-market-mode', view === 'market');
       for (const f of filterBtns) {
         if (!f.el) continue;
         f.el.setAttribute('aria-pressed', String(!!filters[f.key]));
@@ -281,8 +285,116 @@
       return item;
     }
 
+    const MARKET_TOP_N = 10;
+
+    function marketRegionOf(id) {
+      const regions = window.TradeHeatData?.regions || [];
+      for (const [key, label, from, to] of regions) {
+        if (id >= from && id <= to) return { key, label };
+      }
+      return { key: '', label: '未知' };
+    }
+
+    function marketRegionMultiplier(regionKey) {
+      const cfg = window.TradeHeatData || {};
+      const boost = cfg.regionBoost;
+      if (!boost || regionKey !== cfg.latestRegion) return 1;
+      const since = Date.parse(boost.since);
+      if (!Number.isFinite(since)) return 1;
+      const days = Math.max(0, Math.floor((Date.now() - since) / 86400000));
+      const max = Number(boost.max) || 1;
+      const half = Number(boost.halfLifeDays) || 1;
+      return 1 + (max - 1) * Math.pow(0.5, days / half);
+    }
+
+    function fmtCoeff(value) {
+      return (Math.round((Number(value) || 0) * 100) / 100).toFixed(2);
+    }
+
+    function renderMarketRanking() {
+      const cfg = window.TradeHeatData;
+      if (!cfg || !Array.isArray(cfg.species) || !Array.isArray(cfg.tiers)) {
+        marketEl.textContent = '';
+        summaryEl.textContent = '';
+        listEl.replaceChildren();
+        setStatus('热度系数表缺失（trade-heat-data.js），请重新安装扩展。');
+        return;
+      }
+      marketEl.textContent = '按游戏内置隐藏异色系数排行：常见 / 少见 / 稀有各前 10。热度比值 = 给出系数 ÷ 想要系数 × 个体值系数（0.9~1.1），比值 ≥ 0.45 / 0.8 / 2.5 依次点亮 1~3 格。';
+      summaryEl.textContent = `数据来源 ${cfg.source || '游戏主包'} · 更新于 ${cfg.updatedAt || '—'} · 当前按${marketBoost ? '当前有效系数（含地区限时）' : '基础系数'}`;
+      setStatus('');
+      listEl.replaceChildren();
+
+      const modeBar = el('div', 'trade-seg trade-market-modebar');
+      for (const [flag, label, tip] of [
+        [false, '基础系数', '按隐藏异色系数基础值排行'],
+        [true, '含限时加成', '按叠加最新地区限时加成后的当前有效系数排行'],
+      ]) {
+        const btn = el('button', '', label);
+        btn.type = 'button';
+        btn.title = tip;
+        btn.setAttribute('aria-pressed', String(marketBoost === flag));
+        btn.onclick = () => {
+          if (marketBoost === flag) return;
+          marketBoost = flag;
+          renderMarketRanking();
+        };
+        modeBar.append(btn);
+      }
+      listEl.append(modeBar);
+
+      cfg.tiers.forEach(([, tierLabel], tierIdx) => {
+        const items = cfg.species
+          .filter(row => row[2] === tierIdx)
+          .map(row => {
+            const id = Number(row[0]) || 0;
+            const coeff = Number(row[3]) || 1;
+            const region = marketRegionOf(id);
+            const mult = marketRegionMultiplier(region.key);
+            return { id, name: row[1], coeff, regionLabel: region.label, mult, effective: coeff * mult };
+          })
+          .sort((a, b) => (marketBoost ? b.effective - a.effective : b.coeff - a.coeff) || a.id - b.id);
+        const section = el('details', 'trade-tier');
+        section.open = true;
+        const head = el('summary', 'trade-tier-head');
+        head.append(el('strong', '', tierLabel));
+        head.append(el('span', '', `前 ${Math.min(MARKET_TOP_N, items.length)} / 共 ${items.length} 种`));
+        section.append(head);
+        const box = el('div', 'trade-rows');
+        items.slice(0, MARKET_TOP_N).forEach((item, index) => {
+          const boosted = item.mult > 1.0001;
+          const row = el('div', 'trade-row trade-heat-row');
+          row.title = `隐藏异色系数（基础）${item.coeff.toFixed(3)}` + (boosted ? `，当前限时 ×${item.mult.toFixed(2)} → ${item.effective.toFixed(3)}` : '');
+          const main = el('div', 'trade-main');
+          const title = el('div', 'trade-title');
+          title.append(el('span', 'trade-rank', String(index + 1)));
+          title.append(el('strong', '', item.name));
+          title.append(el('small', '', '#' + item.id));
+          title.append(el('span', 'trade-region-tag', item.regionLabel));
+          if (boosted) title.append(el('span', 'trade-heat-tag', '限时 ×' + item.mult.toFixed(2)));
+          main.append(title);
+          if (boosted) {
+            main.append(el('div', 'trade-sub', marketBoost
+              ? '基础 ' + fmtCoeff(item.coeff) + ' × 限时 ' + item.mult.toFixed(2) + ' → 当前有效 ' + fmtCoeff(item.effective)
+              : '基础 ' + fmtCoeff(item.coeff) + ' → 当前有效 ' + fmtCoeff(item.effective)));
+          }
+          row.append(main);
+          const side = el('div', 'trade-side');
+          side.append(el('span', 'trade-pct', fmtCoeff(marketBoost ? item.effective : item.coeff)));
+          row.append(side);
+          box.append(row);
+        });
+        section.append(box);
+        listEl.append(section);
+      });
+    }
+
     function render() {
       syncButtons();
+      if (view === 'market') {
+        renderMarketRanking();
+        return;
+      }
       if (!data) {
         marketEl.textContent = '';
         summaryEl.textContent = '';
@@ -444,6 +556,11 @@
     };
     viewHeat.onclick = () => {
       view = 'heat';
+      try { localStorage.setItem(VIEW_KEY, view); } catch {}
+      render();
+    };
+    if (viewMarket) viewMarket.onclick = () => {
+      view = 'market';
       try { localStorage.setItem(VIEW_KEY, view); } catch {}
       render();
     };

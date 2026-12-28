@@ -179,3 +179,8 @@ body.pcg-embed .trade-seg button[aria-pressed="true"]{background:linear-gradient
 .trade-dem i:nth-child(3){height:11px}
 .trade-dem.d1 i:nth-child(1),.trade-dem.d2 i:nth-child(-n+2),.trade-dem.d3 i{background:#f4d267}
 .trade-empty{margin:2px 0;font-size:11.5px;color:var(--muted)}
+/* v5.3：市场热度榜 */
+.trade-market-mode .trade-filters,.trade-market-mode .trade-scope-bar>.trade-seg:not(.trade-views){display:none}
+.trade-market-modebar{align-self:flex-start}
+.trade-heat-row{cursor:default}
+.trade-region-tag{flex:none;padding:1px 5px;border-radius:5px;background:rgba(255,255,255,.08);color:#cfc2ae;font-size:9.5px;line-height:1.3}
