@@ -60,8 +60,10 @@ html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:
 .pcg-embed iframe{display:block;width:100%;height:100%;min-height:180px;border:0;background:transparent;color-scheme:normal}
 #cc-panel .pcg-embed-live{position:fixed;margin:0;z-index:6;pointer-events:auto;box-sizing:border-box}
 #cc-panel .cc-pcg-embed-layer{position:fixed;inset:0;z-index:6;pointer-events:none}
-/* 设置弹层/提示要浮在嵌入式面板 iframe 之上，否则下半部分会被挡住 */
+/* 设置弹层/提示/搜索建议要浮在嵌入式面板 iframe 之上，否则会被挡住 */
 #cc-panel .cc-pop,#cc-panel .cc-tip{z-index:30!important}
+#cc-panel .cc-qtop{z-index:31;position:relative}
+#cc-panel .cc-sugs{z-index:32!important}
 #cc-panel .pcg-embed-slot{background:rgba(13,17,24,.35)}
 .pcg-split-details>summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:#f4d267;outline:none;list-style:none}
 .pcg-split-details>summary::-webkit-details-marker{display:none}

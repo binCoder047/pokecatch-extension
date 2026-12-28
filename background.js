@@ -7,6 +7,9 @@ var ALARM_NAME = 'pcg-update-check';
 var PERIOD_MIN = 30;
 var STATE_KEY = 'pcgUpdateStateV1';
 var RELOAD_KEY = 'pcgReloadAfterUpdateV1';
+var PENDING_UPDATE_KEY = 'pcgPendingUpdateV1';
+var UPDATE_RESULT_KEY = 'pcgUpdateResultV1';
+var PENDING_TTL_MS = 10 * 60 * 1000;
 var GAME_PATTERNS = [
   'https://pokecatch-online.app/*',
   'https://pokecatch-online.pages.dev/*',
@@ -54,6 +57,79 @@ function writeState(state) {
         resolve(state);
       });
     } catch (e) { resolve(state); }
+  });
+}
+
+function readStorageValue(key) {
+  return new Promise(function (resolve) {
+    try {
+      chrome.storage.local.get([key], function (o) {
+        void chrome.runtime.lastError;
+        resolve((o && o[key]) || null);
+      });
+    } catch (e) { resolve(null); }
+  });
+}
+
+function writeStorageValue(key, value) {
+  return new Promise(function (resolve) {
+    var o = {};
+    o[key] = value;
+    try {
+      chrome.storage.local.set(o, function () {
+        void chrome.runtime.lastError;
+        resolve();
+      });
+    } catch (e) { resolve(); }
+  });
+}
+
+function removeStorageValue(key) {
+  return new Promise(function (resolve) {
+    try {
+      chrome.storage.local.remove([key], function () {
+        void chrome.runtime.lastError;
+        resolve();
+      });
+    } catch (e) { resolve(); }
+  });
+}
+
+var verifyPendingInFlight = null;
+
+// 扩展重载后核对：写入的新版本是否真的成为当前加载版本；不是则说明覆盖目录选错了
+function verifyPendingUpdate() {
+  if (verifyPendingInFlight) return verifyPendingInFlight;
+  verifyPendingInFlight = (async function () {
+    var pending = await readStorageValue(PENDING_UPDATE_KEY);
+    if (!pending || typeof pending !== 'object') return null;
+    var at = Number(pending.at) || 0;
+    if (!at || Date.now() - at > PENDING_TTL_MS) {
+      await removeStorageValue(PENDING_UPDATE_KEY);
+      return null;
+    }
+    var detected = currentVersion();
+    var result = {
+      ok: String(detected) === String(pending.to || ''),
+      from: String(pending.from || ''),
+      to: String(pending.to || ''),
+      detected: String(detected || ''),
+      dirName: String(pending.dirName || ''),
+      at: at,
+      verifiedAt: Date.now()
+    };
+    await writeStorageValue(UPDATE_RESULT_KEY, result);
+    await removeStorageValue(PENDING_UPDATE_KEY);
+    return result;
+  })().finally(function () { verifyPendingInFlight = null; });
+  return verifyPendingInFlight;
+}
+
+function attachRuntimeInfo(state) {
+  return verifyPendingUpdate().then(function (fresh) {
+    return readStorageValue(UPDATE_RESULT_KEY).then(function (stored) {
+      return Object.assign({}, state, { current: currentVersion(), lastApply: fresh || stored || null });
+    });
   });
 }
 
@@ -229,7 +305,7 @@ function flushReloadFlag() {
       var flag = o && o[RELOAD_KEY];
       if (!flag) return;
       try { chrome.storage.local.remove([RELOAD_KEY], function () { void chrome.runtime.lastError; }); } catch (e0) { /* ignore */ }
-      if (!flag.at || Date.now() - flag.at > 180000) return;
+      if (!flag.at || Date.now() - flag.at > PENDING_TTL_MS) return;
       var ids = Array.isArray(flag.tabs) ? flag.tabs : [];
       var reloadList = function (list) {
         for (var i = 0; i < list.length; i++) {
@@ -256,11 +332,15 @@ function openUpdaterTab() {
 
 chrome.runtime.onInstalled.addListener(function () {
   ensureAlarm();
+  void verifyPendingUpdate();
+  flushReloadFlag();
   void checkForUpdates(false);
 });
 
 chrome.runtime.onStartup.addListener(function () {
   ensureAlarm();
+  void verifyPendingUpdate();
+  flushReloadFlag();
   void checkForUpdates(false);
 });
 
@@ -282,14 +362,14 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
   }
 
   if (msg.type === 'pcg-update-state') {
-    readState().then(function (state) {
-      sendResponse({ ok: true, state: Object.assign({}, state, { current: currentVersion() }) });
+    readState().then(attachRuntimeInfo).then(function (state) {
+      sendResponse({ ok: true, state: state });
     });
     return true;
   }
 
   if (msg.type === 'pcg-update-check') {
-    checkForUpdates(!!msg.force).then(function (state) {
+    checkForUpdates(!!msg.force).then(attachRuntimeInfo).then(function (state) {
       sendResponse({ ok: true, state: state });
     }, function (err) {
       sendResponse({ ok: false, error: (err && err.message) || String(err) });
@@ -304,7 +384,13 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 
   if (msg.type === 'pcg-update-reload') {
     var tabs = Array.isArray(msg.tabs) ? msg.tabs.filter(function (n) { return typeof n === 'number'; }) : [];
-    setReloadFlag(tabs).then(function () {
+    var pending = {
+      from: String(msg.from || currentVersion()),
+      to: String(msg.to || ''),
+      dirName: String(msg.dirName || ''),
+      at: Date.now()
+    };
+    Promise.all([setReloadFlag(tabs), writeStorageValue(PENDING_UPDATE_KEY, pending)]).then(function () {
       sendResponse({ ok: true });
       setTimeout(function () {
         try { chrome.runtime.reload(); } catch (e) { /* ignore */ }
@@ -315,5 +401,6 @@ chrome.runtime.onMessage.addListener(function (msg, sender, sendResponse) {
 });
 
 ensureAlarm();
+void verifyPendingUpdate();
 flushReloadFlag();
 syncKeepSettings();

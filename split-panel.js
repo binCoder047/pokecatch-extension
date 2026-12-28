@@ -2,7 +2,7 @@
 (() => {
   'use strict';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"'`]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;', '`': '&#96;' }[c]));
-  const GAME_ORIGIN = (() => { try { return location.ancestorOrigins?.[0] || (document.referrer ? new URL(document.referrer).origin : ''); } catch (_) { return ''; } })() || 'https://pokecatch-online.app';
+  const GAME_ORIGIN = (window.PcgEmbedUtil && window.PcgEmbedUtil.origin) || 'https://pokecatch-online.app';
   const RESTORE_KEY = 'gachamon-save-v1.before-restore';
   let send = null, moduleEl = null, rootEl = null;
   let info = null, infoErr = '', busy = false, note = '', noteBad = false, lastHtml = '';

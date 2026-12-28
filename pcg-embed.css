@@ -6,7 +6,7 @@ body.pcg-embed{width:100%!important;min-height:100vh;margin:0!important;padding:
   --glass-top:rgba(34,30,39,.92);--glass-bottom:rgba(22,19,27,.9);--glass-well:rgba(0,0,0,.24);
   --glass-mid:rgba(52,44,38,.92);--muted:#cfc2ae;--accent:#f4d267;--ink:#f5ead8;--gold:#f4d267;font:13px/1.45 system-ui,"PingFang SC","Microsoft YaHei UI",sans-serif}
 body.pcg-embed ::selection{background:#d8a72f;color:#21170c}
-body.pcg-embed .raid-strip,body.pcg-embed #build-warning,body.pcg-embed #risk-warning,body.pcg-embed #release-notes,body.pcg-embed #update-reminder,body.pcg-embed #mine-guide,body.pcg-embed .update-shortcut,body.pcg-embed #toggle-update,body.pcg-embed #toggle-rail-edit{display:none!important}
+body.pcg-embed .raid-strip,body.pcg-embed #build-warning,body.pcg-embed #risk-warning,body.pcg-embed #release-notes,body.pcg-embed #update-reminder,body.pcg-embed #mine-guide,body.pcg-embed #toggle-rail-edit{display:none!important}
 body.pcg-embed .module-workspace{grid-template-columns:40px minmax(0,1fr);gap:7px}
 body.pcg-single .module-workspace{grid-template-columns:minmax(0,1fr)}
 body.pcg-single .module-rail{display:none!important}
@@ -16,17 +16,19 @@ body.pcg-embed .module-rail .module-shortcut[aria-expanded="true"]{background:li
 body.pcg-embed .module-header{background:linear-gradient(90deg,rgba(51,37,31,.9),rgba(32,27,27,.82));border:1px solid #51402c;border-radius:11px;padding:7px 9px;margin-bottom:6px}
 body.pcg-embed .module-header h2{color:#fff4d2!important;font-size:15px;margin:0;letter-spacing:.3px}
 body.pcg-embed .free-notice{color:#c9a978!important}
-body.pcg-embed h1,body.pcg-embed h2,body.pcg-embed h3,body.pcg-embed h4,body.pcg-embed strong,body.pcg-embed b{color:#fff4d2}
-body.pcg-embed p,body.pcg-embed small,body.pcg-embed label,body.pcg-embed li,body.pcg-embed span{color:inherit}
-body.pcg-embed a{color:#f4d267}
-body.pcg-embed button{background:linear-gradient(145deg,rgba(48,40,34,.95),rgba(30,25,28,.95))!important;color:#f6e9d4!important;border:1px solid #6f5944!important;box-shadow:none!important}
-body.pcg-embed button:hover:not(:disabled){border-color:#e2b94d!important;background:#3a3024!important}
-body.pcg-embed button:disabled{opacity:.55}
-body.pcg-embed button[aria-pressed="true"],body.pcg-embed button.farm,body.pcg-embed button.primary{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;border-color:#f4d267!important;font-weight:700}
-body.pcg-embed button.primary,body.pcg-embed button.farm{background:linear-gradient(180deg,#e2b545,#c69525)!important}
-body.pcg-embed input,body.pcg-embed select,body.pcg-embed textarea{color:#f5ead8!important;background:rgba(20,16,22,.62)!important;border:1px solid #51483d!important;border-radius:7px}
-body.pcg-embed input::placeholder{color:#9c8e7d}
-body.pcg-embed option{background:#1b1722;color:#f5ead8}
+/* 迁移/自绘模块保留自己的完整样式，避免被通用暗金规则盖掉 */
+body.pcg-embed h1:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed h2:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed h3:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed h4:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed strong:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed b:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){color:#fff4d2}
+body.pcg-embed p:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed small:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed label:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed li:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed span:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){color:inherit}
+body.pcg-embed a:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){color:#f4d267}
+/* 只作用于扩展面板自身模块；迁移来的工具箱旧页面(.pcg-train-root)及自绘模块保留原样式 */
+body.pcg-embed button:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){background:linear-gradient(145deg,rgba(48,40,34,.95),rgba(30,25,28,.95))!important;color:#f6e9d4!important;border:1px solid #6f5944!important;box-shadow:none!important}
+body.pcg-embed button:hover:not(:disabled):not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){border-color:#e2b94d!important;background:#3a3024!important}
+body.pcg-embed button:disabled:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){opacity:.55}
+body.pcg-embed button[aria-pressed="true"]:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed button.farm:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed button.primary:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;border-color:#f4d267!important;font-weight:700}
+body.pcg-embed button.primary:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed button.farm:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){background:linear-gradient(180deg,#e2b545,#c69525)!important}
+body.pcg-embed input:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed select:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *),body.pcg-embed textarea:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){color:#f5ead8!important;background:rgba(20,16,22,.62)!important;border:1px solid #51483d!important;border-radius:7px}
+body.pcg-embed input:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *)::placeholder{color:#9c8e7d}
+body.pcg-embed option:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){background:#1b1722;color:#f5ead8}
 body.pcg-embed :is(.casino-block,.task,.search,article,.batch,.completed-table,.reward-setting,.compact-card,.elite-card,.elite-result-card,.block-feeder,.block-row,.craft-rank-row,.ban-detail,.ban-tile,.slot-option,.help-section,.filter-scope-tabs,.elite-mode-tab,.elite-mining-toggle,.elite-daily-info,.elite-exclusions-wrap,.elite-apply-msg,.elite-exclusion-tools input,.elite-rate-btn,.elite-sweep-chip,.elite-sweep-reg-head,.loop-tab,.loop-status,.loop-quest-item,.loop-loot-chip,.craft-chip,.sell-qty,.section,.card){background:rgba(27,33,42,.82)!important;border-color:#51483d!important;color:#f5ead8!important;box-shadow:none!important}
 body.pcg-embed :is(.elite-mode-tab,.loop-tab,.elite-rate-btn,.elite-sweep-chip)[aria-pressed="true"]{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;border-color:#f4d267!important}
 body.pcg-embed .elite-grid select,body.pcg-embed .elite-grid input,body.pcg-embed .craft-inline-field select,body.pcg-embed .craft-count-field input,body.pcg-embed .craft-rank-target select,body.pcg-embed .craft-rank-tools input,body.pcg-embed .block-form .block-field,body.pcg-embed .block-form input,body.pcg-embed .filter-mega-field select,body.pcg-embed .elite-exclusion-tools input{background:rgba(20,16,22,.62)!important;color:#f5ead8!important;border-color:#51483d!important}
@@ -45,11 +47,11 @@ body.pcg-embed ::-webkit-scrollbar{width:8px;height:8px}
 body.pcg-embed ::-webkit-scrollbar-thumb{background:#6f5944;border-radius:8px}
 body.pcg-embed ::-webkit-scrollbar-track{background:transparent}
 
-body.pcg-embed summary{background:rgba(27,33,42,.78)!important;color:#f5ead8!important;border-color:#51483d!important}
-body.pcg-embed details{background:rgba(27,33,42,.78)!important;border-color:#51483d!important;color:#f5ead8!important}
+body.pcg-embed summary:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){background:rgba(27,33,42,.78)!important;color:#f5ead8!important;border-color:#51483d!important}
+body.pcg-embed details:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){background:rgba(27,33,42,.78)!important;border-color:#51483d!important;color:#f5ead8!important}
 body.pcg-embed .shiny-section,body.pcg-embed .shiny-section-wrap,body.pcg-embed .egg-dock-option,body.pcg-embed .egg-option,body.pcg-embed .filter-sub-grid{background:transparent!important;color:#f5ead8!important;border-color:#51483d!important}
 body.pcg-embed .free-notice{display:none!important}
-body.pcg-embed input[type="checkbox"]{accent-color:#d8a72f}
+body.pcg-embed input[type="checkbox"]:not(.pcg-train-root *, .pcg-mine-root *, .pcg-split-root *){accent-color:#d8a72f}
 body.pcg-embed .filter-toggle{background:rgba(20,16,22,.6)!important;border-color:#6f5944!important}
 body.pcg-embed .filter-toggle:checked{background:#d8a72f!important}
 body.pcg-embed .egg-option-header{color:#f5ead8!important}

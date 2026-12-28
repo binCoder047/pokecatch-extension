@@ -2,7 +2,6 @@
    扫荡/日常/模拟/自定义模拟/循环视图通过嵌套 panel 子页面展示各自模块。 */
 (() => {
   'use strict';
-  const GAME_ORIGIN = (() => { try { return location.ancestorOrigins?.[0] || (document.referrer ? new URL(document.referrer).origin : ''); } catch (_) { return ''; } })() || 'https://pokecatch-online.app';
   const EMBED_VIEWS = ['sweep', 'daily', 'sim', 'train', 'loop'];
   const VIEW_LABELS = [['all', '全部'], ['raid', '活动'], ['zone', '传说'], ['elite', '精英'], ['league', '联盟'], ['gym', '开荒'], ['sweep', '扫荡'], ['daily', '日常'], ['sim', '模拟'], ['train', '自定义模拟'], ['loop', '循环']];
   let send = null, moduleEl = null, rootEl = null;
@@ -48,20 +47,13 @@ body.pcg-mod-battle .casino-scroll{overflow-y:auto!important;max-height:100%!imp
   }
   function isTyping() {
     const ae = document.activeElement;
-    return !!(ae && rootEl && rootEl.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName));
+    if (!ae || !rootEl || !rootEl.contains(ae)) return false;
+    if (ae.tagName === 'TEXTAREA') return true;
+    if (ae.tagName === 'INPUT') return !/^(checkbox|radio|button|submit|reset|file|range|color)$/i.test(ae.type || 'text');
+    return ae.tagName === 'SELECT';
   }
   function fixAssets(node) {
-    try {
-      node.querySelectorAll('img[data-spr]').forEach((img) => {
-        if (img.getAttribute('src')) return;
-        const rel = img.getAttribute('data-spr') || '';
-        if (rel) img.setAttribute('src', GAME_ORIGIN + '/' + rel.replace(/^\/+/, ''));
-      });
-      node.querySelectorAll('img[src]').forEach((img) => {
-        const s = img.getAttribute('src') || '';
-        if (/^assets\//.test(s)) img.setAttribute('src', GAME_ORIGIN + '/' + s);
-      });
-    } catch (_) {}
+    try { if (window.PcgEmbedUtil) window.PcgEmbedUtil.hydrate(node); } catch (_) {}
   }
   function embedSrc(view) {
     if (view === 'sweep' || view === 'daily') return `panel.html?pcg=1&group=single&mod=elite&sub=${view}`;
@@ -117,7 +109,8 @@ body.pcg-mod-battle .casino-scroll{overflow-y:auto!important;max-height:100%!imp
     const out = renderAll();
     if (out === lastOut) return;
     lastOut = out;
-    rootEl.innerHTML = out;
+    if (window.PcgEmbedUtil) window.PcgEmbedUtil.patchHTML(rootEl, out);
+    else rootEl.innerHTML = out;
     fixAssets(rootEl);
     try { window.PcgFold?.decorate(rootEl, 'battle:' + (embedView || 'native')); } catch (_) {}
     if (fk) {
@@ -208,6 +201,15 @@ body.pcg-mod-battle .casino-scroll{overflow-y:auto!important;max-height:100%!imp
         if (key && !busy) void act({ kind: 'opt', key, value: !options[key] });
         return;
       }
+      const queue = ev.target.closest?.('[data-queue-row]');
+      if (queue) { void act({ kind: 'queue-row', row: queue.dataset.queueRow, id: queue.dataset.queueId }); return; }
+      const cx = ev.target.closest?.('[data-cx-add]');
+      if (cx) { void act({ kind: 'cx-add', value: cx.dataset.cxAdd }); return; }
+      if (ev.target.closest?.('[data-cast-auto-toggle]')) { void act({ kind: 'cast-toggle' }); return; }
+      if (ev.target.closest?.('[data-cast-auto-start]')) { void act({ kind: 'cast-start' }); return; }
+      if (ev.target.closest?.('[data-cast-auto-stop]')) { void act({ kind: 'cast-stop' }); return; }
+      if (ev.target.closest?.('[data-cast-auto-clear]')) { void act({ kind: 'cast-clear' }); return; }
+      if (ev.target.closest?.('[data-cast-see]')) { void act({ kind: 'cast-see' }); return; }
       const tryOpen = ev.target.closest?.('[data-try-open]');
       if (tryOpen) { void act({ kind: 'try-open', value: tryOpen.dataset.tryOpen }); return; }
       const tryBtn = ev.target.closest?.('[data-try]');
@@ -216,6 +218,9 @@ body.pcg-mod-battle .casino-scroll{overflow-y:auto!important;max-height:100%!imp
     rootEl.addEventListener('change', (ev) => {
       const t = ev.target;
       if (t?.matches?.('[data-raid-min]')) { void act({ kind: 'raid-min', value: t.value }); return; }
+      if (t?.matches?.('[data-cast-cap]')) { void act({ kind: 'cast-cfg', key: 'capOn', value: t.checked }); return; }
+      if (t?.matches?.('[data-cast-cut]')) { void act({ kind: 'cast-cfg', key: 'cutMin', value: t.value }); return; }
+      if (t?.matches?.('[data-cast-rolls]')) { void act({ kind: 'cast-cfg', key: 'rolls', value: t.value }); return; }
       if (t?.dataset?.tryAsk) { void act({ kind: 'try-ask', k: t.dataset.tryAsk, value: t.value }); }
     });
     rootEl.addEventListener('input', (ev) => {

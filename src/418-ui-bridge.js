@@ -39,9 +39,19 @@
         container.innerHTML = lastHtml[page];
         let el = container;
         for (const i of Array.isArray(path) ? path : []) {
-          el = el && el.childNodes ? el.childNodes[i] : null;
+          if (!el || !el.childNodes) { el = null; break; }
+          let count = 0, next = null;
+          for (const c of el.childNodes) {
+            // 面板自己插入的折叠按钮不在原始 HTML 里，按路径计数时跳过
+            if (c.nodeType === 1 && c.hasAttribute && c.hasAttribute('data-pcg-fui')) continue;
+            if (count === i) { next = c; break; }
+            count++;
+          }
+          el = next;
         }
         if (!el || el === container || el.nodeType !== 1) return { ok: false, error: '界面元素已变化，请重试。' };
+        // 旧页面的搜索建议下拉在工具箱外壳里，点击 iframe 内其它位置时收起来（等价于原来点页面其它地方）
+        if (page === 'shiny' && type === 'click' && !el.closest('[data-shadd]')) { try { if (sugEl) sugEl.hidden = true; } catch (_) {} }
         const host = (typeof body !== 'undefined' && body) ? body : document.body;
         host.appendChild(container);
         try {
@@ -65,6 +75,7 @@
         applyPage(page);
         dexView = view;
         try { store.set('dexView', view); } catch (_) {}
+        try { render(true); } catch (_) {}
         return stateOf(page);
       }
       return { ok: false, error: '未知视图' };
@@ -78,6 +89,22 @@
           if (op === 'input') return replay(page, 'input', options.path, options.value);
           if (op === 'change') return replay(page, 'change', options.path, options.value);
           if (op === 'setview') return setView(page, options.view);
+          if (op === 'setfold') {
+            const key = String(options?.key || '');
+            if (key) {
+              try {
+                const state = foldOpenState();
+                if (options?.open === true) state[key] = true; else delete state[key];
+                try { store.set('foldOpenSections', state); } catch (_) {}
+              } catch (_) {}
+            }
+            return stateOf(page);
+          }
+          if (op === 'setpickorder') {
+            try { setShinyPickOrder(Array.isArray(options?.ids) ? options.ids : []); } catch (_) {}
+            return stateOf('shiny');
+          }
+          if (op === 'help') return { ok: true, text: String((typeof T === 'function' ? T().help?.[String(options?.key || '')] : '') || '') };
           return { ok: false, error: '未知操作：' + op };
         } catch (e) { return { ok: false, error: String(e?.message || e) }; }
       },

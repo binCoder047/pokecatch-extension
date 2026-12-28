@@ -4,7 +4,7 @@
   const els = {};
   const MODES = ['off', 'chapter', 'items', 'steps', 'queue'];
   // 自有 GitHub 更新源：后台每 30 分钟检查，主面板通过隔离世界桥请求检查结果、打开 updater.html 一键覆盖。
-  const REPO = 'SeaL773/pokecatch-tools', PCG_UPDATE_REPO = 'binCoder047/pokecatch-extension', UPDATE_EVERY = 5 * 60e3;
+  const UPDATE_EVERY = 5 * 60e3;
   let update = null, updateAsking = false, updateFailed = false, updateCheckedAt = 0;
   const pcgExtCalls = new Map();
   let pcgExtCallSeq = 0, pcgExtBridgeBound = false;
@@ -220,8 +220,6 @@
   <div class="cc-poprow"><span data-t="sideBtnScale"></span><span><input class="cc-num" type="number" min="50" max="180" step="5" inputmode="numeric" data-sidebtn-scale value="100"><span class="cc-dim">%</span></span></div>
   <div class="cc-poprow"><span data-t="setStopAll"></span><button type="button" class="cc-link" data-stopall data-t="stopAllBtn"></button></div>
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
-  <div class="cc-poprow"><span data-t="setUpdater"></span><button type="button" class="cc-link" data-t="updOpen" data-updopen></button></div>
-  <div class="cc-poprow" data-updrow hidden><span></span><span><button type="button" class="cc-link" data-t="updGo" data-updopen></button><a class="cc-link" target="_blank" rel="noopener" data-updnotes data-t="updNotes"></a></span></div>
 </div>
 <input type="file" accept="image/*" data-sidebtn-file hidden>
 <div class="cc-tip" data-tip role="tooltip" hidden></div>
@@ -244,8 +242,6 @@
     els.set = panel.querySelector('[data-set]');
     els.upd = panel.querySelector('[data-upd]');
     els.ver = panel.querySelector('[data-ver]');
-    els.updRow = panel.querySelector('[data-updrow]');
-    els.updNotes = panel.querySelector('[data-updnotes]');
     els.updNow = panel.querySelector('[data-updnow]');
     els.report = panel.querySelector('[data-report]');
     els.min = panel.querySelector('[data-min]');
@@ -281,6 +277,7 @@
       if (on && Date.now() - updateOpenAt > 15000) { updateOpenAt = Date.now(); checkUpdate(true, true); }
       render(true); keepOnScreen();
     };
+    window.__pcgClosePanel = () => setOpen(false);
     // The button drags too: a press that moves 5px or more moves it instead of opening the panel
     let btnMoved = false;
     btn.addEventListener('pointerdown', (e) => {
@@ -410,8 +407,11 @@
       if (newVersion()) pcgOpenUpdater();
       else checkUpdate(true);
     };
-    els.updNow.onclick = () => { checkUpdate(true); render(); };
-    panel.querySelectorAll('[data-updopen]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); closePop(); pcgOpenUpdater(); }; });
+    els.updNow.onclick = () => {
+      if (updateAsking) return;
+      if (newVersion()) { closePop(); pcgOpenUpdater(); }
+      else { checkUpdate(true); render(); }
+    };
     panel.querySelectorAll('[data-keep]').forEach((b) => {
       b.onclick = async () => {
         const k = b.dataset.keep, key = PCG_KEEP_KEYS[k];

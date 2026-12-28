@@ -226,6 +226,11 @@
     if (state && state.checkedAt) meta.push('检测时间：' + new Date(state.checkedAt).toLocaleString());
     if (state && state.sha256) meta.push('SHA-256：' + state.sha256.slice(0, 12) + '…');
     if (state && state.error) meta.push('错误：' + state.error);
+    var lastApply = state && state.lastApply;
+    if (lastApply) {
+      if (lastApply.ok) meta.push('上次更新：v' + (lastApply.from || '?') + ' → v' + (lastApply.to || '?') + ' 已生效');
+      else meta.push('上次更新未生效：写入「' + (lastApply.dirName || '未知目录') + '」后当前加载仍为 v' + (lastApply.detected || '?') + '（目标 v' + (lastApply.to || '?') + '）');
+    }
     $('meta-line').textContent = meta.length ? meta.join(' · ') : '点击「重新检查更新」获取更新信息。';
 
     var notesEl = $('notes');
@@ -277,7 +282,18 @@
     } finally {
       busy = false;
       paint();
+      showLastApplyNotice();
     }
+  }
+
+  function showLastApplyNotice() {
+    var la = state && state.lastApply;
+    if (!la) return;
+    if (la.ok) {
+      if (la.to) setMsg('上次更新已生效：当前运行 v' + la.to + '。', 'ok');
+      return;
+    }
+    setMsg('上次更新没有生效：文件写入了「' + (la.dirName || '未知目录') + '」，但当前加载的仍是 v' + (la.detected || '?') + '（目标 v' + (la.to || '?') + '）。很可能选错了扩展目录，请重新选择 chrome://extensions 中当前加载的根目录。', 'err');
   }
 
   async function pickFolder() {
@@ -285,14 +301,22 @@
     try {
       var handle = await window.showDirectoryPicker({ mode: 'readwrite' });
       var info = await verifyPluginDir(handle);
+      var cur = chrome.runtime.getManifest();
+      if (String(info.name || '') !== String(cur.name || '')) {
+        throw new Error('所选目录不是当前 Pokémon 扩展（manifest 名称不一致）');
+      }
+      if (String(info.ver || '') !== String(cur.version || '')) {
+        throw new Error('所选目录版本 v' + (info.ver || '?') + ' 与当前加载版本 v' + (cur.version || '?') + ' 不一致。若刚更新过，请先到 chrome://extensions 点刷新；否则可能选成了另一个解压副本，请选择当前加载的扩展根目录');
+      }
       dirHandle = handle;
       await idbSet(HANDLE_KEY, handle);
       showPickedDir('已选择：' + handle.name + '（v' + (info.ver || '?') + '）', false);
       setMsg('插件文件夹已记住，以后每次更新直接点「一键覆盖安装」即可。', 'ok');
     } catch (e) {
       if (e && e.name === 'AbortError') return;
-      showPickedDir('所选目录缺少 manifest.json，请选插件根目录', true);
-      setMsg('选择失败：' + (e && e.message ? e.message : String(e)), 'err');
+      var msg = (e && e.message) ? e.message : String(e);
+      showPickedDir('目录校验未通过，请重新选择', true);
+      setMsg('选择失败：' + msg, 'err');
     }
     paint();
   }
@@ -302,6 +326,12 @@
     return crypto.subtle.digest('SHA-256', buffer).then(function (digest) {
       return Array.from(new Uint8Array(digest)).map(function (b) { return b.toString(16).padStart(2, '0'); }).join('');
     });
+  }
+
+  function isZipBuffer(buf) {
+    try {
+      return !!buf && buf.byteLength >= 22 && new DataView(buf).getUint32(0, true) === 0x04034b50;
+    } catch (e) { return false; }
   }
 
   async function fetchZipBuffer() {
@@ -314,7 +344,9 @@
         var res = await fetch(url, { cache: 'no-store' });
         if (!res.ok) throw new Error('HTTP ' + res.status);
         var buf = await res.arrayBuffer();
-        if (state.sha256) {
+        if (!isZipBuffer(buf)) throw new Error('下载内容不是有效 ZIP');
+        // SHA-256 对应 update.json 里的 Release 资产；tag 归档来源字节不同，仅靠包内版本/名称校验
+        if (state.sha256 && i === 0) {
           var hex = await sha256Hex(buf);
           if (hex && hex.toLowerCase() !== String(state.sha256).toLowerCase()) throw new Error('SHA-256 校验失败');
         }
@@ -339,6 +371,15 @@
       if (perm !== 'granted') perm = await requestPerm(dirHandle);
       if (perm !== 'granted') throw new Error('未获得文件夹写入权限，请重新选择并允许修改文件');
 
+      var curManifest = chrome.runtime.getManifest();
+      var curInfo = await verifyPluginDir(dirHandle);
+      if (String(curInfo.name || '') !== String(curManifest.name || '')) {
+        throw new Error('所选目录不是当前 Pokémon 扩展（manifest 名称不一致），请重新选择扩展根目录');
+      }
+      if (String(curInfo.ver || '') !== String(curManifest.version || '')) {
+        throw new Error('所选目录版本 v' + (curInfo.ver || '?') + ' 与当前加载版本 v' + (curManifest.version || '?') + ' 不一致，请刷新 chrome://extensions 或重新选择当前加载的扩展根目录');
+      }
+
       var buffer = await fetchZipBuffer();
       logLine('下载完成（' + buffer.byteLength.toLocaleString() + ' 字节）', 'ok');
       setBar(30, 100, '正在解析 ZIP…');
@@ -354,6 +395,9 @@
       if (String(target.version || '') !== String(state.latest || '')) {
         throw new Error('安装包版本（' + (target.version || '?') + '）与更新清单（' + state.latest + '）不一致');
       }
+      if (String(target.name || '') !== String(curManifest.name || '')) {
+        throw new Error('安装包扩展名称（' + (target.name || '?') + '）与当前扩展（' + (curManifest.name || '?') + '）不一致');
+      }
 
       entries.sort(function (a, b) {
         var am = a.name.slice(prefix.length) === 'manifest.json' ? 1 : 0;
@@ -361,24 +405,41 @@
         return am - bm;
       });
 
-      logLine('开始覆盖写入 ' + entries.length + ' 个文件（manifest.json 最后写入）…');
-      for (var i = 0; i < entries.length; i++) {
-        var rel = entries[i].name.slice(prefix.length);
-        var bytes = await extractEntryBytes(zip, entries[i]);
-        await writeEntry(dirHandle, rel, bytes);
-        setBar(30 + Math.round(((i + 1) / entries.length) * 65), 100, '写入 ' + (i + 1) + ' / ' + entries.length + '：' + rel);
+      // 先把全部文件解压到内存并确认无损坏，再开始覆盖磁盘，避免写到一半留下混合版本
+      setBar(35, 100, '正在解压并校验安装包…');
+      var staged = [];
+      for (var j = 0; j < entries.length; j++) {
+        var rel = entries[j].name.slice(prefix.length);
+        var bytes = await extractEntryBytes(zip, entries[j]);
+        staged.push({ rel: rel, bytes: bytes });
+      }
+      logLine('开始覆盖写入 ' + staged.length + ' 个文件（manifest.json 最后写入）…');
+      for (var i = 0; i < staged.length; i++) {
+        await writeEntry(dirHandle, staged[i].rel, staged[i].bytes);
+        setBar(35 + Math.round(((i + 1) / staged.length) * 60), 100, '写入 ' + (i + 1) + ' / ' + staged.length + '：' + staged[i].rel);
+      }
+
+      var written = await verifyPluginDir(dirHandle);
+      if (String(written.ver || '') !== String(state.latest || '')) {
+        throw new Error('写入后回读 manifest.json 版本为 v' + (written.ver || '?') + '，不是目标 v' + state.latest);
       }
 
       setBar(100, 100, '写入完成，正在重载扩展并刷新游戏页…');
-      logLine('写入完成，正在重载扩展…', 'ok');
-      setMsg('更新安装完成，即将重载扩展并刷新游戏页面。', 'ok');
+      logLine('写入完成，正在重载扩展并校验是否生效…', 'ok');
+      setMsg('文件已写入「' + (dirHandle.name || '所选目录') + '」，正在重载扩展并校验版本…', 'ok');
 
       var gameTabIds = [];
       try {
         var tabs = await chrome.tabs.query({ url: GAME_URLS });
         gameTabIds = (tabs || []).map(function (t) { return t.id; }).filter(function (id) { return typeof id === 'number'; });
       } catch (e) { /* ignore */ }
-      var r = await bg({ type: 'pcg-update-reload', tabs: gameTabIds });
+      var r = await bg({
+        type: 'pcg-update-reload',
+        tabs: gameTabIds,
+        from: curManifest.version || '',
+        to: state.latest || '',
+        dirName: dirHandle.name || ''
+      });
       if (!r || !r.ok) logLine('自动重载未响应，请到 chrome://extensions 手动点刷新。', 'warn');
     } catch (err) {
       logLine('安装失败：' + ((err && err.message) || err), 'err');
@@ -436,17 +497,25 @@
     if (canOneClick()) {
       var saved = await idbGet(HANDLE_KEY);
       if (saved) {
-        dirHandle = saved;
         try {
-          var p = await queryPerm(saved);
-          if (p === 'granted') {
-            var info = await verifyPluginDir(saved);
-            showPickedDir('已记住：' + saved.name + '（v' + (info.ver || '?') + '）', false);
+          var info = await verifyPluginDir(saved);
+          var cur = chrome.runtime.getManifest();
+          if (String(info.name || '') !== String(cur.name || '') || String(info.ver || '') !== String(cur.version || '')) {
+            dirHandle = null;
+            await idbSet(HANDLE_KEY, null);
+            showPickedDir('上次记住的目录 v' + (info.ver || '?') + ' 与当前加载 v' + (cur.version || '?') + ' 不一致，请重新选择', true);
+            setMsg('记住的扩展目录和当前 Chrome 加载的版本不一致，已失效。若你刚更新过，请先到 chrome://extensions 点刷新；否则请重新选择当前加载的插件根目录。', 'err');
           } else {
-            showPickedDir('已记住：' + saved.name + '（安装时会确认写入权限）', false);
+            dirHandle = saved;
+            var p = await queryPerm(saved);
+            if (p === 'granted') showPickedDir('已记住：' + saved.name + '（v' + (info.ver || '?') + '）', false);
+            else showPickedDir('已记住：' + saved.name + '（v' + (info.ver || '?') + '，安装时会确认写入权限）', false);
           }
         } catch (e) {
-          showPickedDir('已记住：' + saved.name, false);
+          dirHandle = null;
+          await idbSet(HANDLE_KEY, null);
+          showPickedDir('上次记住的目录无法验证，请重新选择', true);
+          setMsg('上次记住的扩展目录已失效，请重新选择当前扩展根目录。', 'err');
         }
       }
     }

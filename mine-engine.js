@@ -5059,7 +5059,7 @@
         try{
           const bridge=op==='train-op'?window.__pcgTrainBridge:op==='battle-op'?window.__pcgBattleBridge:window.__pcgUiBridge;
           if(!bridge||typeof bridge.handle!=='function')throw Error('界面服务尚未加载，请刷新页面后重试。');
-          if(!nativeReady())throw Error('暂未读到游戏运行数据，请刷新游戏页。');
+          if(!nativeReady()&&!(op==='ui-op'&&options?.op==='help'))throw Error('暂未读到游戏运行数据，请刷新游戏页。');
           data=await bridge.handle(options||{});
         }catch(e){data={ok:false,error:String(e?.message||e)};}
         window.postMessage({type:'pc-ch:d',id,data},location.origin);

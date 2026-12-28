@@ -6,9 +6,9 @@
 
 **在 [Poke'Catch](https://pokecatch-online.app/) 页面中提供图鉴、路闪、游戏城、地下、对战、培育与优化等功能的 Chrome / Edge 扩展。**
 
-[![下载 Pokémon v0.0.6](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Pok%C3%A9mon%20v0.0.6-f4c430?style=for-the-badge&logo=github&logoColor=f4c430&labelColor=1c2030)](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.6/Pokemon-v0.0.6.zip)
+[![下载 Pokémon v0.0.7](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Pok%C3%A9mon%20v0.0.7-f4c430?style=for-the-badge&logo=github&logoColor=f4c430&labelColor=1c2030)](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.7/Pokemon-v0.0.7.zip)
 
-[直接下载 v0.0.6 安装包](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.6/Pokemon-v0.0.6.zip) · [查看全部 Releases](https://github.com/binCoder047/pokecatch-extension/releases)
+[直接下载 v0.0.7 安装包](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.7/Pokemon-v0.0.7.zip) · [查看全部 Releases](https://github.com/binCoder047/pokecatch-extension/releases)
 
 </div>
 
@@ -17,14 +17,14 @@
 
 ## 安装
 
-1. 点击上方的 **[下载 Pokémon v0.0.6](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.6/Pokemon-v0.0.6.zip)**，得到 `Pokemon-v0.0.6.zip` 并解压。
+1. 点击上方的 **[下载 Pokémon v0.0.7](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.7/Pokemon-v0.0.7.zip)**，得到 `Pokemon-v0.0.7.zip` 并解压。
 2. Chrome / Edge 打开 `chrome://extensions`，开启右上角 **开发者模式**。
-3. 点击 **加载已解压的扩展程序**，选择解压后的 `Pokemon-v0.0.6` 文件夹。
+3. 点击 **加载已解压的扩展程序**，选择解压后的 `Pokemon-v0.0.7` 文件夹。
 4. 打开或刷新 [Poke'Catch](https://pokecatch-online.app/)，页面右侧会出现 Pokémon 竖牌按钮，点击即可打开面板。
 
 ## 更新
 
-- **插件内更新（推荐）**：面板顶部会显示 `新版本 x.x.x` 或 `已是最新版`。有新版本时点击顶部提示，或打开 **设置 → 自有更新器 → 打开更新页**；首次使用在更新页选择一次解压后的扩展目录，之后点击 **一键覆盖安装** 即可自动更新并重载扩展。
+- **插件内更新（推荐）**：插件会每 30 分钟自动检查更新并提示 `新版本 x.x.x`（只检测，不会自动覆盖文件）。有新版本时点击顶部提示，或打开 **设置 → 版本 → 更新**；首次使用在更新页选择一次 `chrome://extensions` 中**当前加载的扩展根目录**（目录版本必须与当前加载版本一致），之后点击 **一键覆盖安装** 即可下载、校验、覆盖并重载扩展；重载后会自动核对新版本是否真正生效。
 - **手动更新**：在 [Releases](https://github.com/binCoder047/pokecatch-extension/releases) 下载新版 ZIP，解压覆盖原目录，再到 `chrome://extensions` 点刷新并刷新游戏页面。
 
 ## 主要功能

@@ -129,7 +129,7 @@
       renewSoon: (b) => `即将再吃一颗${b}续上`, keepStart: (b) => `即将吃${b}`, renewNone: (b) => `背包里没有${b}了`, renewNoBag: (b) => `该吃${b}了，需在冒险页面`, renewFailed: (b) => `吃${b}失败，这次不再尝试`,
       riskTitle: '游戏规则风险', riskText: '游戏 v0.6.0 起，替你玩或提前读取抽取结果都算作弊，本工具两样都有。确认作弊会清空存档；再犯，或清空的存档又回来，永久封号。首次确认后，已开启的自动操作才会运行。', riskOk: '我知道了', setRisk: '游戏规则', riskShow: '风险说明',
       updChip: (v) => `新版本 ${v}`, updGo: '更新', updTip: (v, cur) => `点击安装 ${v}（当前 ${cur}）`,
-      updToast: (v) => `Pokémon 有新版本 ${v}，点面板顶部的「新版本 ${v}」更新`, updUpToDate: (v) => `已是最新版本 ${v}`, updFail: '检查更新失败，请稍后再试',
+      updToast: (v) => `检测到新版本 ${v}，点面板顶部的「新版本 ${v}」前往更新页安装`, updUpToDate: (v) => `已是最新版本 ${v}`, updFail: '检查更新失败，请稍后再试',
       willReplay: (s) => `本轮会在第 ${s} 步之后重玩`, itemNext: (s, d) => `下个道具点在第 ${num(s)} 步 · 还剩 ${num(d)} 步`, replayIn: (d) => `还剩 ${num(d)} 步重玩`,
       special: '活动、联盟、塔和传说区域里不计算', specialWait: '在活动、联盟、塔或传说区里，出来后继续',
       loading: '等待游戏加载…', noHook: '未能连接游戏，请刷新页面', paused: '连续几轮路线里都没有目标，已暂停自动重玩',
@@ -671,7 +671,7 @@
       renewSoon: (b) => `eating another ${b} to keep it going`, keepStart: (b) => `eating a ${b}`, renewNone: (b) => `no ${b} left in the bag`, renewNoBag: (b) => `a ${b} is due; it goes in on the Adventure screen`, renewFailed: (b) => `eating a ${b} did not work; not trying again this time`,
       riskTitle: "The game's rules", riskText: 'Since v0.6.0, the game counts playing for you or reading draws in advance as cheating. This tool does both. Confirmed cheating resets your save; a repeat or a restored reset save means a permanent ban. Enabled automatic actions run only after you acknowledge these rules.', riskOk: 'Got it', setRisk: 'Game rules', riskShow: 'Risk note',
       updChip: (v) => `Update ${v}`, updGo: 'Update', updTip: (v, cur) => `Click to install ${v} (you have ${cur})`,
-      updToast: (v) => `PokeCatch Tools ${v} is out: click "Update ${v}" at the top of the panel`, updUpToDate: (v) => `Up to date: ${v}`, updFail: 'Could not check for updates; try again later',
+      updToast: (v) => `Version ${v} found: click "Update ${v}" at the top of the panel to open the updater`, updUpToDate: (v) => `Up to date: ${v}`, updFail: 'Could not check for updates; try again later',
       willReplay: (s) => `This run replays after step ${s}`, itemNext: (s, d) => `Next item step ${num(s)} · ${num(d)} to go`, replayIn: (d) => `Replays in ${num(d)} steps`,
       special: 'Not tracked in events, leagues, the tower or legendary zones', specialWait: 'Goes on once you leave this event, league, tower or zone',
       loading: 'Waiting for the game…', noHook: 'Could not attach to the game. Reload the page.', paused: 'No targets for several runs; auto replay paused',
@@ -14265,8 +14265,10 @@ html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:
 .pcg-embed iframe{display:block;width:100%;height:100%;min-height:180px;border:0;background:transparent;color-scheme:normal}
 #cc-panel .pcg-embed-live{position:fixed;margin:0;z-index:6;pointer-events:auto;box-sizing:border-box}
 #cc-panel .cc-pcg-embed-layer{position:fixed;inset:0;z-index:6;pointer-events:none}
-/* 设置弹层/提示要浮在嵌入式面板 iframe 之上，否则下半部分会被挡住 */
+/* 设置弹层/提示/搜索建议要浮在嵌入式面板 iframe 之上，否则会被挡住 */
 #cc-panel .cc-pop,#cc-panel .cc-tip{z-index:30!important}
+#cc-panel .cc-qtop{z-index:31;position:relative}
+#cc-panel .cc-sugs{z-index:32!important}
 #cc-panel .pcg-embed-slot{background:rgba(13,17,24,.35)}
 .pcg-split-details>summary{display:flex;align-items:center;gap:6px;cursor:pointer;font-size:12px;font-weight:600;color:#f4d267;outline:none;list-style:none}
 .pcg-split-details>summary::-webkit-details-marker{display:none}
@@ -15236,7 +15238,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   const els = {};
   const MODES = ['off', 'chapter', 'items', 'steps', 'queue'];
   // 自有 GitHub 更新源：后台每 30 分钟检查，主面板通过隔离世界桥请求检查结果、打开 updater.html 一键覆盖。
-  const REPO = 'SeaL773/pokecatch-tools', PCG_UPDATE_REPO = 'binCoder047/pokecatch-extension', UPDATE_EVERY = 5 * 60e3;
+  const UPDATE_EVERY = 5 * 60e3;
   let update = null, updateAsking = false, updateFailed = false, updateCheckedAt = 0;
   const pcgExtCalls = new Map();
   let pcgExtCallSeq = 0, pcgExtBridgeBound = false;
@@ -15452,8 +15454,6 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   <div class="cc-poprow"><span data-t="sideBtnScale"></span><span><input class="cc-num" type="number" min="50" max="180" step="5" inputmode="numeric" data-sidebtn-scale value="100"><span class="cc-dim">%</span></span></div>
   <div class="cc-poprow"><span data-t="setStopAll"></span><button type="button" class="cc-link" data-stopall data-t="stopAllBtn"></button></div>
   <div class="cc-poprow"><span data-t="setVer"></span><span><span data-ver></span><button type="button" class="cc-link" data-updnow></button></span></div>
-  <div class="cc-poprow"><span data-t="setUpdater"></span><button type="button" class="cc-link" data-t="updOpen" data-updopen></button></div>
-  <div class="cc-poprow" data-updrow hidden><span></span><span><button type="button" class="cc-link" data-t="updGo" data-updopen></button><a class="cc-link" target="_blank" rel="noopener" data-updnotes data-t="updNotes"></a></span></div>
 </div>
 <input type="file" accept="image/*" data-sidebtn-file hidden>
 <div class="cc-tip" data-tip role="tooltip" hidden></div>
@@ -15476,8 +15476,6 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     els.set = panel.querySelector('[data-set]');
     els.upd = panel.querySelector('[data-upd]');
     els.ver = panel.querySelector('[data-ver]');
-    els.updRow = panel.querySelector('[data-updrow]');
-    els.updNotes = panel.querySelector('[data-updnotes]');
     els.updNow = panel.querySelector('[data-updnow]');
     els.report = panel.querySelector('[data-report]');
     els.min = panel.querySelector('[data-min]');
@@ -15513,6 +15511,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (on && Date.now() - updateOpenAt > 15000) { updateOpenAt = Date.now(); checkUpdate(true, true); }
       render(true); keepOnScreen();
     };
+    window.__pcgClosePanel = () => setOpen(false);
     // The button drags too: a press that moves 5px or more moves it instead of opening the panel
     let btnMoved = false;
     btn.addEventListener('pointerdown', (e) => {
@@ -15642,8 +15641,11 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (newVersion()) pcgOpenUpdater();
       else checkUpdate(true);
     };
-    els.updNow.onclick = () => { checkUpdate(true); render(); };
-    panel.querySelectorAll('[data-updopen]').forEach((b) => { b.onclick = (e) => { e.preventDefault(); closePop(); pcgOpenUpdater(); }; });
+    els.updNow.onclick = () => {
+      if (updateAsking) return;
+      if (newVersion()) { closePop(); pcgOpenUpdater(); }
+      else { checkUpdate(true); render(); }
+    };
     panel.querySelectorAll('[data-keep]').forEach((b) => {
       b.onclick = async () => {
         const k = b.dataset.keep, key = PCG_KEEP_KEYS[k];
@@ -20482,10 +20484,8 @@ ${manual}
       els.upd.title = t.updRecheck;
     }
     els.ver.textContent = nv ? `${curV} → ${nv}` : `${curV}${update?.ver && !updateFailed ? ` · ${t.updLatest}` : ''}`;
-    els.updNow.textContent = updateAsking ? t.updAsking : t.updNow;
+    els.updNow.textContent = updateAsking ? t.updAsking : (nv ? t.updGo : t.updNow);
     els.updNow.disabled = updateAsking;
-    els.updRow.hidden = !nv;
-    if (nv) els.updNotes.href = `https://github.com/${PCG_UPDATE_REPO}/releases/tag/v${nv}`;
     pcgRenderKeep();
     if (els.report) els.report.textContent = t.reportCopy(faults.length);
     qtop.hidden = !(tab === 'queue' || (tab === 'shiny' && shSearchOpen));
@@ -21091,6 +21091,21 @@ ${manual}
           return renderState();
         }
         if (kind === 'raid-min') { if (val !== '' && val != null) setRaidMin(val); return renderState(); }
+        if (kind === 'queue-row') { toggleQueueRow(+o.row, +o.id); return renderState(); }
+        if (kind === 'cx-add') { toggleCx(+val); try { tick(true); } catch (_) {} return renderState(); }
+        if (kind === 'cast-toggle') { castAutoToggle(); return renderState(); }
+        if (kind === 'cast-start') { castAutoStartCurrent(); return renderState(); }
+        if (kind === 'cast-stop') { castAutoStop(); return renderState(); }
+        if (kind === 'cast-clear') { try { store.del('castAutoHistory'); } catch (_) {} return renderState(); }
+        if (kind === 'cast-see') { try { window.__pcgClosePanel?.(); } catch (_) {} setTimeout(() => { try { location.reload(); } catch (_) {} }, 0); return renderState(); }
+        if (kind === 'cast-cfg') {
+          const patch = {};
+          if (o.key === 'capOn') patch.capOn = !!o.value;
+          else if (o.key === 'cutMin') patch.cutMin = Number(o.value) || 10;
+          else if (o.key === 'rolls') patch.rolls = Number(o.value) || 0;
+          setCastAutoCfg(patch);
+          return renderState();
+        }
         if (kind === 'try-open') { tryToggle(String(val || '')); return renderState(); }
         if (kind === 'try') { tryDo(String(o.what || ''), o.value); return renderState(); }
         if (kind === 'try-ask') { tryAsk(String(o.k || ''), o.value); return renderState(); }
@@ -21148,9 +21163,19 @@ ${manual}
         container.innerHTML = lastHtml[page];
         let el = container;
         for (const i of Array.isArray(path) ? path : []) {
-          el = el && el.childNodes ? el.childNodes[i] : null;
+          if (!el || !el.childNodes) { el = null; break; }
+          let count = 0, next = null;
+          for (const c of el.childNodes) {
+            // 面板自己插入的折叠按钮不在原始 HTML 里，按路径计数时跳过
+            if (c.nodeType === 1 && c.hasAttribute && c.hasAttribute('data-pcg-fui')) continue;
+            if (count === i) { next = c; break; }
+            count++;
+          }
+          el = next;
         }
         if (!el || el === container || el.nodeType !== 1) return { ok: false, error: '界面元素已变化，请重试。' };
+        // 旧页面的搜索建议下拉在工具箱外壳里，点击 iframe 内其它位置时收起来（等价于原来点页面其它地方）
+        if (page === 'shiny' && type === 'click' && !el.closest('[data-shadd]')) { try { if (sugEl) sugEl.hidden = true; } catch (_) {} }
         const host = (typeof body !== 'undefined' && body) ? body : document.body;
         host.appendChild(container);
         try {
@@ -21174,6 +21199,7 @@ ${manual}
         applyPage(page);
         dexView = view;
         try { store.set('dexView', view); } catch (_) {}
+        try { render(true); } catch (_) {}
         return stateOf(page);
       }
       return { ok: false, error: '未知视图' };
@@ -21187,6 +21213,22 @@ ${manual}
           if (op === 'input') return replay(page, 'input', options.path, options.value);
           if (op === 'change') return replay(page, 'change', options.path, options.value);
           if (op === 'setview') return setView(page, options.view);
+          if (op === 'setfold') {
+            const key = String(options?.key || '');
+            if (key) {
+              try {
+                const state = foldOpenState();
+                if (options?.open === true) state[key] = true; else delete state[key];
+                try { store.set('foldOpenSections', state); } catch (_) {}
+              } catch (_) {}
+            }
+            return stateOf(page);
+          }
+          if (op === 'setpickorder') {
+            try { setShinyPickOrder(Array.isArray(options?.ids) ? options.ids : []); } catch (_) {}
+            return stateOf('shiny');
+          }
+          if (op === 'help') return { ok: true, text: String((typeof T === 'function' ? T().help?.[String(options?.key || '')] : '') || '') };
           return { ok: false, error: '未知操作：' + op };
         } catch (e) { return { ok: false, error: String(e?.message || e) }; }
       },

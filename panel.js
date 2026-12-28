@@ -153,7 +153,6 @@
   const banModule=byId('ban-module');
   const eggModule=byId('egg-module');
   const tradeModule=byId('trade-module');
-  const updateModule=byId('update-module');
   const railEditModule=byId('rail-edit-module');
   const craft=window.SpiderCraftPanel.setup(send);
   const loop=window.SpiderLoopPanel.setup(send);
@@ -230,7 +229,6 @@
     if(strip.textContent!==message)strip.textContent=message;
   }
   const casino=window.MegaCasinoPanel.setup(send);
-  const updatePanel=window.PcgUpdatePanel.setup({embedded:pcgEmbed});
   const modules=[
     {key:'mega',el:megaModule,button:byId('toggle-mega')},
     {key:'split',el:splitModule,button:byId('toggle-split')},
@@ -250,7 +248,6 @@
     {key:'ban',el:banModule,button:byId('toggle-ban')},
     {key:'egg',el:eggModule,button:byId('toggle-egg')},
     {key:'trade',el:tradeModule,button:byId('toggle-trade')},
-    {key:'update',el:updateModule,button:byId('toggle-update')},
     {key:'railEdit',el:railEditModule,button:byId('toggle-rail-edit')},
     {key:'totalPlan',el:byId('total-plan-module'),button:byId('toggle-total-plan')},
   ];
@@ -300,7 +297,6 @@
     if(name==='ban')void banPanel.refresh();
     if(name==='egg')void eggPanel.refresh();
     if(name==='trade')void tradePanel.refresh();
-    if(name==='update')void updatePanel.onOpen();
   }
   function chooseModule(name){
     moduleChanged=true;
@@ -968,6 +964,67 @@
     void poll();
     setInterval(poll,2500);
   }
+  // 迁移页面的「?」帮助按钮：旧工具箱的提示层在页面外，iframe 内点击会无反应；改为在面板内显示浮层说明
+  let pcgHelpTip = null, pcgHelpTimer = 0, pcgHelpSeq = 0;
+  function hidePcgHelp() { pcgHelpSeq++; if (pcgHelpTip) pcgHelpTip.hidden = true; }
+  async function showPcgHelp(anchor) {
+    const seq = ++pcgHelpSeq;
+    let text = anchor.getAttribute('data-text') || '';
+    if (!text && anchor.hasAttribute('data-help')) {
+      try {
+        const r = await send('mega-mine-ui-op', { options: { op: 'help', key: anchor.getAttribute('data-help') || '' } });
+        if (r && r.ok !== false) text = String(r.text || '');
+      } catch (_) {}
+      if (seq !== pcgHelpSeq) return;
+    }
+    if (!text) text = anchor.title || anchor.getAttribute('aria-label') || '';
+    if (!text) return;
+    if (!pcgHelpTip) {
+      if (!document.getElementById('pcg-help-tip-style')) {
+        const st = document.createElement('style');
+        st.id = 'pcg-help-tip-style';
+        st.textContent = '.pcg-help-tip{position:fixed;z-index:99999;max-width:280px;padding:9px 11px;border:1px solid #6f5944;border-radius:10px;background:#1b1722;color:#f5ead8;font:12px/1.55 system-ui,"PingFang SC","Microsoft YaHei",sans-serif;box-shadow:0 10px 28px rgba(0,0,0,.55);white-space:pre-wrap;word-break:break-word;pointer-events:none}';
+        (document.head || document.documentElement).appendChild(st);
+      }
+      pcgHelpTip = document.createElement('div');
+      pcgHelpTip.className = 'pcg-help-tip';
+      pcgHelpTip.hidden = true;
+      document.body.appendChild(pcgHelpTip);
+    }
+    pcgHelpTip.textContent = text;
+    pcgHelpTip.hidden = false;
+    const r = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: 16, top: 16, right: 16, bottom: 16 };
+    const w = pcgHelpTip.offsetWidth || 220, h = pcgHelpTip.offsetHeight || 60;
+    const left = Math.max(8, Math.min(window.innerWidth - w - 8, r.left + r.width / 2 - w / 2));
+    let top = r.bottom + 8;
+    if (top + h > window.innerHeight - 8) top = Math.max(8, r.top - h - 8);
+    pcgHelpTip.style.left = left + 'px';
+    pcgHelpTip.style.top = top + 'px';
+    clearTimeout(pcgHelpTimer);
+    pcgHelpTimer = setTimeout(hidePcgHelp, 6500);
+  }
+  document.addEventListener('click', (ev) => {
+    const h = ev.target.closest?.('[data-help], .cc-n[title]');
+    if (!h) return;
+    ev.preventDefault();
+    ev.stopPropagation();
+    void showPcgHelp(h);
+  }, true);
+  document.addEventListener('pointerover', (ev) => {
+    if (ev.pointerType !== 'mouse') return;
+    const h = ev.target.closest?.('[data-help]');
+    if (h) void showPcgHelp(h);
+  }, true);
+  document.addEventListener('pointerout', (ev) => {
+    if (ev.pointerType !== 'mouse') return;
+    const h = ev.target.closest?.('[data-help]');
+    if (!h) return;
+    if (ev.relatedTarget instanceof Node && h.contains(ev.relatedTarget)) return;
+    hidePcgHelp();
+  }, true);
+  document.addEventListener('pointerdown', (ev) => {
+    if (!ev.target.closest?.('[data-help]')) hidePcgHelp();
+  }, true);
   void init();
 })();
 

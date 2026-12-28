@@ -913,16 +913,24 @@
 @media (prefers-reduced-motion:reduce){.pcg-train-root,.pcg-train-root *,#cc-toast{transition:none!important}}
 
 /* 面板内嵌训练卡片的容器修正：去掉工具箱浮动面板的定位/尺寸变量 */
-.pcg-train-root.pcg-train-root{position:static!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;display:block!important;width:auto!important;height:auto!important;max-height:none!important;min-height:0!important;overflow:visible!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;margin:0!important;font:12px/1.45 system-ui,"PingFang SC","Microsoft YaHei UI",sans-serif;color:var(--text)}
+.pcg-train-root.pcg-train-root{position:static!important;left:auto!important;right:auto!important;top:auto!important;bottom:auto!important;display:flex!important;flex-direction:column;gap:10px;width:auto!important;height:auto!important;max-height:none!important;min-height:0!important;overflow:visible!important;border:0!important;border-radius:0!important;background:transparent!important;box-shadow:none!important;padding:0!important;margin:0!important;font:13px/1.45 system-ui,"PingFang SC","Microsoft YaHei UI",sans-serif;color:var(--text)}
+.pcg-train-root.pcg-train-root>*{flex:none}
 .pcg-train-root.pcg-train-root *{box-sizing:border-box}
 .pcg-train-root.pcg-train-root .cc-try{margin-top:0;padding-top:0;border-top:0}
-/* 内嵌在扩展 panel 的暗金主题下，让工具箱训练 UI 的按钮/输入样式不被 pcg-embed 通用规则盖掉 */
-body.pcg-embed .pcg-train-root button{background:var(--card)!important;color:var(--text)!important;border:1px solid var(--line)!important;box-shadow:none!important}
-body.pcg-embed .pcg-train-root button.cc-sel,body.pcg-embed .pcg-train-root button.cc-on,body.pcg-embed .pcg-train-root button.cc-in,body.pcg-embed .pcg-train-root button[aria-pressed="true"]{border-color:rgba(246,196,69,.7)!important;background:rgba(246,196,69,.12)!important;color:var(--acc)!important}
-body.pcg-embed .pcg-train-root button:disabled{opacity:.4!important}
-body.pcg-embed .pcg-train-root input,body.pcg-embed .pcg-train-root select,body.pcg-embed .pcg-train-root textarea{background:var(--card)!important;color:var(--text)!important;border:1px solid var(--line)!important}
+/* 内嵌在扩展 panel 中时，旧工具箱页面(.pcg-train-root)继续使用自己的样式，pcg-embed 通用按钮规则已排除该子树 */
 body.pcg-embed .pcg-train-root img{background:none!important;border:0!important}
 /* 旧页面里的原生复选框（如自动施法设置）不被面板通用 input 样式拉宽或涂黑 */
-body.pcg-embed .pcg-train-root input[type="checkbox"]{background:transparent!important;border:0!important;padding:0!important;margin:0!important;accent-color:#d8a72f!important}
+body.pcg-embed .pcg-train-root input[type="checkbox"]{background:transparent!important;border:0!important;padding:0!important;margin:0!important;accent-color:var(--acc,#d8a72f)!important}
 /* 迁移后自动折叠按钮沿用工具箱原样式，不被通用按钮暗金样式影响 */
 body.pcg-embed .pcg-train-root .cc-fold-toggle{background:transparent!important;border:0!important;box-shadow:none!important;color:var(--dim)!important;width:20px!important;height:20px!important;min-height:0!important;padding:0!important;margin:0 2px 0 -4px!important}
+/* 低优先级兜底：抵消 panel.css 的全局按钮/小字样式，旧页面自己的具体类样式仍优先 */
+:where(.pcg-train-root) button{background:none;border:0;box-shadow:none;padding:0;border-radius:0;color:inherit;font:inherit;cursor:pointer}
+:where(.pcg-train-root) small{display:inline;margin-top:0;color:inherit}
+:where(.pcg-train-root) select{background:rgba(20,16,22,.6);color:var(--text);border:1px solid #51483d;border-radius:7px;padding:2px 4px;font:inherit}
+.pcg-train-root select option{background:#161b29;color:#eef1f8}
+/* 与迁移前工具箱面板一致的金棕主题（原来由 #cc-panel 主题覆盖提供） */
+.pcg-train-root.pcg-train-root{--bg:rgba(18,15,24,.94);--head:rgba(40,31,27,.92);--card:rgba(27,33,42,.9);--card2:rgba(45,38,32,.92);--line:#4a3c2c;--line2:#7d6348;--text:#f5ead8;--soft:#e2d3bb;--dim:#cfc0a6;--faint:#b79d7a;--acc:#f2c653;--ink:#21170c;--good:#7ed957;--shiny:#ffb648;--bad:#ff7b7b;color:var(--text)}
+.pcg-train-root.pcg-train-root .cc-sec{background:linear-gradient(145deg,rgba(27,33,42,.9),rgba(20,25,32,.86));border-color:#51483d;box-shadow:inset 0 1px #ffffff08}
+.pcg-train-root.pcg-train-root .cc-radd{background:linear-gradient(180deg,#d8a72f,#b98a22);color:#21170c;border:1px solid #f4d267;font-weight:700}
+.pcg-train-root.pcg-train-root .cc-radd:hover:not(:disabled){filter:brightness(1.08)}
+.pcg-train-root.pcg-train-root .cc-radd:disabled{filter:none}

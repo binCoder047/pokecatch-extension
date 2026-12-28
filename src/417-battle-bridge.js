@@ -62,6 +62,21 @@
           return renderState();
         }
         if (kind === 'raid-min') { if (val !== '' && val != null) setRaidMin(val); return renderState(); }
+        if (kind === 'queue-row') { toggleQueueRow(+o.row, +o.id); return renderState(); }
+        if (kind === 'cx-add') { toggleCx(+val); try { tick(true); } catch (_) {} return renderState(); }
+        if (kind === 'cast-toggle') { castAutoToggle(); return renderState(); }
+        if (kind === 'cast-start') { castAutoStartCurrent(); return renderState(); }
+        if (kind === 'cast-stop') { castAutoStop(); return renderState(); }
+        if (kind === 'cast-clear') { try { store.del('castAutoHistory'); } catch (_) {} return renderState(); }
+        if (kind === 'cast-see') { try { window.__pcgClosePanel?.(); } catch (_) {} setTimeout(() => { try { location.reload(); } catch (_) {} }, 0); return renderState(); }
+        if (kind === 'cast-cfg') {
+          const patch = {};
+          if (o.key === 'capOn') patch.capOn = !!o.value;
+          else if (o.key === 'cutMin') patch.cutMin = Number(o.value) || 10;
+          else if (o.key === 'rolls') patch.rolls = Number(o.value) || 0;
+          setCastAutoCfg(patch);
+          return renderState();
+        }
         if (kind === 'try-open') { tryToggle(String(val || '')); return renderState(); }
         if (kind === 'try') { tryDo(String(o.what || ''), o.value); return renderState(); }
         if (kind === 'try-ask') { tryAsk(String(o.k || ''), o.value); return renderState(); }

@@ -201,10 +201,8 @@
       els.upd.title = t.updRecheck;
     }
     els.ver.textContent = nv ? `${curV} → ${nv}` : `${curV}${update?.ver && !updateFailed ? ` · ${t.updLatest}` : ''}`;
-    els.updNow.textContent = updateAsking ? t.updAsking : t.updNow;
+    els.updNow.textContent = updateAsking ? t.updAsking : (nv ? t.updGo : t.updNow);
     els.updNow.disabled = updateAsking;
-    els.updRow.hidden = !nv;
-    if (nv) els.updNotes.href = `https://github.com/${PCG_UPDATE_REPO}/releases/tag/v${nv}`;
     pcgRenderKeep();
     if (els.report) els.report.textContent = t.reportCopy(faults.length);
     qtop.hidden = !(tab === 'queue' || (tab === 'shiny' && shSearchOpen));

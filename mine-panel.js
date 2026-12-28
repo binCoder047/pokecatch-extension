@@ -13,7 +13,7 @@
   const SCORE_TIERS = ['普通', '少见', '稀有', '传说', '至尊'];
   const STATE_KEY = 'pcgMinePanelStateV2';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-  const GAME_ORIGIN = (() => { try { return location.ancestorOrigins?.[0] || (document.referrer ? new URL(document.referrer).origin : ''); } catch (_) { return ''; } })() || 'https://pokecatch-online.app';
+  const GAME_ORIGIN = (window.PcgEmbedUtil && window.PcgEmbedUtil.origin) || 'https://pokecatch-online.app';
   const numOr = (v, d = 0) => { const n = Number(v); return Number.isFinite(n) ? n : d; };
   const fmt = (n) => { n = Number(n) || 0; if (Math.abs(n) >= 1e6) return (n / 1e6).toFixed(1) + 'M'; if (Math.abs(n) >= 1e4) return (n / 1e3).toFixed(1) + 'k'; return String(Math.round(n)); };
   const hm = (ms) => { const m = Math.max(0, Math.round(numOr(ms) / 60000)); return `${Math.floor(m / 60)}:${String(m % 60).padStart(2, '0')}`; };
@@ -620,7 +620,8 @@
     const html = renderAll();
     if (html === lastHtml) return;
     lastHtml = html;
-    rootEl.innerHTML = html;
+    if (window.PcgEmbedUtil) window.PcgEmbedUtil.patchHTML(rootEl, html);
+    else rootEl.innerHTML = html;
     try { window.PcgFold?.decorate(rootEl, 'mine:' + state.tab); } catch (_) {}
     if (fk) {
       try {
@@ -696,6 +697,10 @@
       const el = ev.target;
       if (el?.dataset?.act === 'search-runn') { const n = Number(el.value); state.searchRunN = Number.isSafeInteger(n) && n >= 0 ? n : null; saveState(); }
     });
+    rootEl.addEventListener('toggle', (ev) => {
+      const el = ev.target;
+      if (el?.matches?.('details[data-act="score-details"]')) { state.scoreOpen = !!el.open; saveState(); }
+    }, true);
   }
 
   function setup(sendFn) {

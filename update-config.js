@@ -14,7 +14,6 @@
 
   function repoSource(owner, repo, branch) {
     var b = branch || DEFAULTS.branch || 'main';
-    var safeBranch = encodeURIComponent(b);
     return {
       kind: 'repo',
       owner: owner,
@@ -25,10 +24,6 @@
         'https://raw.githubusercontent.com/' + owner + '/' + repo + '/' + b + '/update.json',
         'https://github.com/' + owner + '/' + repo + '/raw/' + b + '/update.json',
         'https://cdn.jsdelivr.net/gh/' + owner + '/' + repo + '@' + b + '/update.json'
-      ],
-      archiveUrls: [
-        'https://github.com/' + owner + '/' + repo + '/archive/refs/heads/' + safeBranch + '.zip',
-        'https://codeload.github.com/' + owner + '/' + repo + '/zip/refs/heads/' + safeBranch
       ]
     };
   }
@@ -69,11 +64,12 @@
   }
 
   function readStoredOverride() {
+    // 更新源已统一为 update-config.js 里的自有仓库；顺手清掉旧版本可能遗留的自定义覆盖，避免指向旧源
     return new Promise(function (resolve) {
       try {
-        chrome.storage.local.get([OVERRIDE_KEY], function (o) {
+        chrome.storage.local.remove([OVERRIDE_KEY], function () {
           void chrome.runtime.lastError;
-          resolve(String((o && o[OVERRIDE_KEY]) || ''));
+          resolve('');
         });
       } catch (e) { resolve(''); }
     });
@@ -98,10 +94,7 @@
     return url + (url.indexOf('?') >= 0 ? '&' : '?') + '_=' + Date.now();
   }
 
-  function fetchManifest(source) {
-    if (!source) return Promise.reject(new Error('尚未配置更新源'));
-    var urls = source.manifestUrls || [];
-    if (!urls.length) return Promise.reject(new Error('更新清单地址为空'));
+  function fetchBatch(urls, timeoutMs) {
     return new Promise(function (resolve, reject) {
       var errors = [], done = false, left = urls.length, controls = [];
       function fail() {
@@ -113,7 +106,7 @@
         var ctl = new AbortController();
         controls.push(ctl);
         var timedOut = false;
-        var cut = setTimeout(function () { timedOut = true; try { ctl.abort(); } catch (e) {} }, 4500);
+        var cut = setTimeout(function () { timedOut = true; try { ctl.abort(); } catch (e) {} }, timeoutMs);
         var url = withCacheBust(raw);
         fetch(url, { cache: 'no-store', signal: ctl.signal }).then(function (res) {
           if (!res.ok) throw new Error('HTTP ' + res.status);
@@ -137,12 +130,33 @@
     });
   }
 
+  function fetchManifest(source) {
+    if (!source) return Promise.reject(new Error('尚未配置更新源'));
+    var urls = source.manifestUrls || [];
+    if (!urls.length) return Promise.reject(new Error('更新清单地址为空'));
+    // GitHub 原始地址优先；jsDelivr 只作降级，避免 CDN 缓存旧清单抢先生效
+    var primary = urls.filter(function (u) { return !/^https:\/\/cdn\.jsdelivr\.net\//i.test(u); });
+    var fallback = urls.filter(function (u) { return /^https:\/\/cdn\.jsdelivr\.net\//i.test(u); });
+    if (!primary.length) return fetchBatch(urls, 4500);
+    return fetchBatch(primary, 4500).catch(function (primaryErr) {
+      if (!fallback.length) throw primaryErr;
+      return fetchBatch(fallback, 3000).catch(function () { throw primaryErr; });
+    });
+  }
+
   function candidateZipUrls(source, manifest) {
     var urls = [];
     var zipUrl = manifest && manifest.zipUrl ? String(manifest.zipUrl).trim() : '';
     if (zipUrl) urls.push(zipUrl);
-    if (source && source.kind === 'repo' && Array.isArray(source.archiveUrls)) {
-      for (var i = 0; i < source.archiveUrls.length; i++) urls.push(source.archiveUrls[i]);
+    // 只允许固定版本包：Release 资产失败时回退到同 tag 归档，不再下载可变的 main 分支
+    if (source && source.kind === 'repo') {
+      var tag = manifest && manifest.tag ? String(manifest.tag).trim() : '';
+      if (!tag && manifest && manifest.version) tag = 'v' + String(manifest.version).trim();
+      if (tag) {
+        var safeTag = encodeURIComponent(tag);
+        urls.push('https://github.com/' + source.owner + '/' + source.repo + '/archive/refs/tags/' + safeTag + '.zip');
+        urls.push('https://codeload.github.com/' + source.owner + '/' + source.repo + '/zip/refs/tags/' + safeTag);
+      }
     }
     var seen = {};
     return urls.filter(function (u) {

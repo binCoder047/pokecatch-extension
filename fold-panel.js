@@ -53,6 +53,7 @@ body.pcg-embed .pcm-fold-toggle{background:transparent!important;border:0!import
     state()[key] = !isOpen(key);
     save();
     applyState(key);
+    try { window.dispatchEvent(new CustomEvent('pcg-fold-change', { detail: { key, open: isOpen(key) } })); } catch (_) {}
   }
   function decorate(root, context) {
     if (!root) return;
@@ -61,18 +62,22 @@ body.pcg-embed .pcm-fold-toggle{background:transparent!important;border:0!import
     const seen = new Map();
     const keyOf = (base) => { const n = seen.get(base) || 0; seen.set(base, n + 1); return n ? `${base}#${n}` : base; };
     function add(card, head, base, cls) {
-      if (!card || !head || head.querySelector('.cc-fold-toggle, .pcm-fold-toggle')) return;
+      if (!card || !head) return;
       const key = card.dataset.foldName || keyOf(`${scope}:${base}`);
       const open = isOpen(key);
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = cls;
+      let btn = head.querySelector('.cc-fold-toggle, .pcm-fold-toggle');
+      if (!btn) {
+        btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = cls;
+        btn.innerHTML = CHEV;
+        head.insertBefore(btn, head.firstChild);
+      }
       btn.dataset.pcgFoldKey = key;
+      btn.setAttribute('data-pcg-fui', '1');
       btn.setAttribute('aria-expanded', String(open));
       btn.setAttribute('aria-label', open ? '折叠' : '展开');
       btn.title = open ? '折叠' : '展开';
-      btn.innerHTML = CHEV;
-      head.insertBefore(btn, head.firstChild);
       head.classList.add(cls === 'pcm-fold-toggle' ? 'pcm-fold-head' : 'cc-fold-head');
       card.classList.add(cls === 'pcm-fold-toggle' ? 'pcm-foldable' : 'cc-foldable');
       if (cls === 'pcm-fold-toggle') card.classList.toggle('pcm-folded', !open);
@@ -83,7 +88,7 @@ body.pcg-embed .pcm-fold-toggle{background:transparent!important;border:0!import
       if (card.classList.contains('cc-empty')) return;
       if (card.tagName === 'DETAILS') return;
       const head = card.firstElementChild;
-      if (!head || !head.classList.contains('cc-label') || head.querySelector('[data-drops-toggle], .cc-fold-toggle, .cc-foldbtn')) return;
+      if (!head || !head.classList.contains('cc-label') || head.querySelector('[data-drops-toggle], .cc-foldbtn')) return;
       const title = norm(head.querySelector('span')?.textContent || head.textContent);
       add(card, head, `sec:${title}`, 'cc-fold-toggle');
     });

@@ -4,7 +4,6 @@
 (() => {
   'use strict';
   const STATE_KEY = 'pcgTrainPanelStateV1';
-  const GAME_ORIGIN = (() => { try { return location.ancestorOrigins?.[0] || (document.referrer ? new URL(document.referrer).origin : ''); } catch (_) { return ''; } })() || 'https://pokecatch-online.app';
   const esc = (s) => String(s == null ? '' : s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   let send = null, moduleEl = null, rootEl = null;
   let state = { key: '', group: '' };
@@ -72,20 +71,13 @@ body.pcg-mod-train .casino-scroll{overflow-y:auto!important;max-height:100%!impo
   }
   function isTyping() {
     const ae = document.activeElement;
-    return !!(ae && rootEl && rootEl.contains(ae) && /^(INPUT|SELECT|TEXTAREA)$/.test(ae.tagName));
+    if (!ae || !rootEl || !rootEl.contains(ae)) return false;
+    if (ae.tagName === 'TEXTAREA') return true;
+    if (ae.tagName === 'INPUT') return !/^(checkbox|radio|button|submit|reset|file|range|color)$/i.test(ae.type || 'text');
+    return ae.tagName === 'SELECT';
   }
   function fixAssets(node) {
-    try {
-      node.querySelectorAll('img[data-spr]').forEach((img) => {
-        if (img.getAttribute('src')) return;
-        const rel = img.getAttribute('data-spr') || '';
-        if (rel) img.setAttribute('src', GAME_ORIGIN + '/' + rel.replace(/^\/+/, ''));
-      });
-      node.querySelectorAll('img[src]').forEach((img) => {
-        const s = img.getAttribute('src') || '';
-        if (/^assets\//.test(s)) img.setAttribute('src', GAME_ORIGIN + '/' + s);
-      });
-    } catch (_) {}
+    try { if (window.PcgEmbedUtil) window.PcgEmbedUtil.hydrate(node); } catch (_) {}
   }
   function renderAll() {
     const groups = [];
@@ -143,7 +135,8 @@ body.pcg-mod-train .casino-scroll{overflow-y:auto!important;max-height:100%!impo
     const html = renderAll();
     if (html === lastHtml) return;
     lastHtml = html;
-    rootEl.innerHTML = html;
+    if (window.PcgEmbedUtil) window.PcgEmbedUtil.patchHTML(rootEl, html);
+    else rootEl.innerHTML = html;
     fixAssets(rootEl);
     try { window.PcgFold?.decorate(rootEl, 'train'); } catch (_) {}
     if (fk) {
