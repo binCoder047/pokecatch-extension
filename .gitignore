@@ -1,0 +1,12 @@
+# 本机/系统杂项
+.DS_Store
+._*
+__MACOSX/
+
+# 本地工具缓存与截图
+.trae-html-share-packages/
+.screenshots/
+
+# 打包产物
+dist/
+*.zip
