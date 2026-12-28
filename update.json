@@ -4,6 +4,7 @@
   "releasedAt": "2026-12-28T04:02:40Z",
   "zipName": "Pokemon-v0.0.7.zip",
   "zipUrl": "https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.7/Pokemon-v0.0.7.zip",
+  "sha256": "fa1a46c2ecaba71722e4efdb91fb42222ebe22aae5c7e9b8d7c5556bc7f8d0c2",
   "changelog": [
     "重构插件更新器：校验所选扩展目录必须与当前加载版本一致，选错目录会阻止更新并明确提示；记住的错误目录自动失效。",
     "更新先校验 ZIP 与 Release 资产 SHA-256，再全部解压到内存确认无损后写盘（manifest.json 最后写入并回读确认）；扩展重载后自动核对实际运行版本，未生效会在更新页给出明确原因。",
