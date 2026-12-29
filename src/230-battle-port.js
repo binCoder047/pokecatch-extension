@@ -500,7 +500,7 @@
         if (ended === 'caught') { adv.battle = null; return [got]; }
         if (b.raid && got?.type === 'capture') raidMiss();
         if (b.zone && got?.success) LZ.record(b.zone, team);
-        if (b.zone && got?.type === 'capture') { const t = (S.legTries ||= {}); t[w.id] = (t[w.id] || 0) + 1; }
+        if (b.zone && got?.type === 'capture') { const t = (S.legTries ||= {}); if (got.success) delete t[w.id]; else t[w.id] = (t[w.id] || 0) + 1; }
         if (got) ev.push(b.zone ? Object.assign(got, { zone: true }) : got);
         if (b.once && got?.success) adv.gifts[b.once] = true;
         if (b.pay && got?.success) G.addItem(b.pay[0], -Math.min(b.pay[1], G.itemCount(b.pay[0])));
@@ -534,7 +534,11 @@
         S.stats.throws++;
         const rate = () => {
           const d = G.DEX[w.id], r = adv.battle?.rate ?? (d.legendary || d.mythical ? C.LEGENDARY_CAPTURE_RATE : null), k = G.buffMult('capture');
-          return Math.min(C.CAPTURE_MAX * k, (r != null ? r / 255 : d.captureRate * C.CAPTURE_BONUS / 255) * k);
+          const P = C.LEGEND_PITY, z = adv.zone, zn = z && LZ.get(z.id);
+          const pity = P && z && !z.elite && !z.chroma && !w.shiny && (d.legendary || d.mythical) && zn && !zn.wb && !zn.mega
+            ? Math.max(0, ((S.legTries?.[w.id] || 0) - P.FROM + 1) * P.STEP) : 0;
+          const base = r != null ? r / 255 : d.captureRate * C.CAPTURE_BONUS / 255;
+          return Math.min(C.CAPTURE_MAX * k, (base + pity) * k);
         };
         const prob = opts?.prob ?? rate(), k = Math.pow(prob, 0.25);
         let n = 0, i = 0;
@@ -755,11 +759,12 @@
         if (boss.status === 'sleep' || boss.status === 'freeze') return [];
         if (boss.status === 'paralysis' && rnd() < C.BOSS_STATUS.PARA_BLOCK) return [{ type: 'status', uid: boss.uid, side: 'enemy', status: 'paralysis', what: 'block' }];
         const LEG = C.LEGEND_ZONE, ev = [], z = LZ.get(b.zone) || {};
-        // The fewer were brought, the more each blow fills it (since v0.6.311): the burst comes as often as at six
-        boss.rage = Math.min(boss.rageMax, boss.rage + C.TEAM_SIZE / (LEG.RAGE_TEAM && b.brought ? b.brought : C.TEAM_SIZE));
+        // v0.6.354：愤怒只看仍未倒下的宝可梦，剩下的越少涨得越快
+        const mons = alliesIn(b);
+        const alive = LEG.RAGE_TEAM ? Math.max(1, Math.min(C.TEAM_SIZE, mons.length)) : C.TEAM_SIZE;
+        boss.rage = Math.min(boss.rageMax, boss.rage + C.TEAM_SIZE / alive);
         const full = boss.rage >= boss.rageMax - 1e-9;
         ev.push({ type: 'rage', uid: boss.uid, rage: boss.rage, full });
-        const mons = alliesIn(b);
         if (!mons.length) return ev;
         const strike = (def, k, n) => {
           const dodge = z.burst && typeEff(MOVES[z.burst]?.type, G.DEX[def.id].types, true) === 0;
@@ -823,6 +828,10 @@
         if (n.type === 'wild' && !n.megaRaid) return startFight({ kind: 'wild', enemies: [wayFoe(n)] });
         if (n.type !== 'static' && !n.megaRaid) throw new Error(`meet ${n.type}`);
         const m = Object.assign(G.makeMon(n.raid ? NS.Raids.formOf(n.id, adv.event.reg, adv.event.date) : x.id, x.level, { shiny: !!x.shiny }), { foe: true, hp: 1 });
+        if (n.chroma) m.sb = C.ELITE.CHROMA.STAT * 100;
+        if (n.uid != null) m.uid = n.uid;
+        if (n.spirit) m.spirit = true;
+        if (n.nocatch) m.nocatch = true;
         if (n.elite) Object.assign(m, { rank: n.elite, elite: n.elite });
         if (up > 1) m.aura = up;
         if (n.megaRaid) {

@@ -11290,7 +11290,7 @@
         if (ended === 'caught') { adv.battle = null; return [got]; }
         if (b.raid && got?.type === 'capture') raidMiss();
         if (b.zone && got?.success) LZ.record(b.zone, team);
-        if (b.zone && got?.type === 'capture') { const t = (S.legTries ||= {}); t[w.id] = (t[w.id] || 0) + 1; }
+        if (b.zone && got?.type === 'capture') { const t = (S.legTries ||= {}); if (got.success) delete t[w.id]; else t[w.id] = (t[w.id] || 0) + 1; }
         if (got) ev.push(b.zone ? Object.assign(got, { zone: true }) : got);
         if (b.once && got?.success) adv.gifts[b.once] = true;
         if (b.pay && got?.success) G.addItem(b.pay[0], -Math.min(b.pay[1], G.itemCount(b.pay[0])));
@@ -11324,7 +11324,11 @@
         S.stats.throws++;
         const rate = () => {
           const d = G.DEX[w.id], r = adv.battle?.rate ?? (d.legendary || d.mythical ? C.LEGENDARY_CAPTURE_RATE : null), k = G.buffMult('capture');
-          return Math.min(C.CAPTURE_MAX * k, (r != null ? r / 255 : d.captureRate * C.CAPTURE_BONUS / 255) * k);
+          const P = C.LEGEND_PITY, z = adv.zone, zn = z && LZ.get(z.id);
+          const pity = P && z && !z.elite && !z.chroma && !w.shiny && (d.legendary || d.mythical) && zn && !zn.wb && !zn.mega
+            ? Math.max(0, ((S.legTries?.[w.id] || 0) - P.FROM + 1) * P.STEP) : 0;
+          const base = r != null ? r / 255 : d.captureRate * C.CAPTURE_BONUS / 255;
+          return Math.min(C.CAPTURE_MAX * k, (base + pity) * k);
         };
         const prob = opts?.prob ?? rate(), k = Math.pow(prob, 0.25);
         let n = 0, i = 0;
@@ -11545,11 +11549,12 @@
         if (boss.status === 'sleep' || boss.status === 'freeze') return [];
         if (boss.status === 'paralysis' && rnd() < C.BOSS_STATUS.PARA_BLOCK) return [{ type: 'status', uid: boss.uid, side: 'enemy', status: 'paralysis', what: 'block' }];
         const LEG = C.LEGEND_ZONE, ev = [], z = LZ.get(b.zone) || {};
-        // The fewer were brought, the more each blow fills it (since v0.6.311): the burst comes as often as at six
-        boss.rage = Math.min(boss.rageMax, boss.rage + C.TEAM_SIZE / (LEG.RAGE_TEAM && b.brought ? b.brought : C.TEAM_SIZE));
+        // v0.6.354：愤怒只看仍未倒下的宝可梦，剩下的越少涨得越快
+        const mons = alliesIn(b);
+        const alive = LEG.RAGE_TEAM ? Math.max(1, Math.min(C.TEAM_SIZE, mons.length)) : C.TEAM_SIZE;
+        boss.rage = Math.min(boss.rageMax, boss.rage + C.TEAM_SIZE / alive);
         const full = boss.rage >= boss.rageMax - 1e-9;
         ev.push({ type: 'rage', uid: boss.uid, rage: boss.rage, full });
-        const mons = alliesIn(b);
         if (!mons.length) return ev;
         const strike = (def, k, n) => {
           const dodge = z.burst && typeEff(MOVES[z.burst]?.type, G.DEX[def.id].types, true) === 0;
@@ -11613,6 +11618,10 @@
         if (n.type === 'wild' && !n.megaRaid) return startFight({ kind: 'wild', enemies: [wayFoe(n)] });
         if (n.type !== 'static' && !n.megaRaid) throw new Error(`meet ${n.type}`);
         const m = Object.assign(G.makeMon(n.raid ? NS.Raids.formOf(n.id, adv.event.reg, adv.event.date) : x.id, x.level, { shiny: !!x.shiny }), { foe: true, hp: 1 });
+        if (n.chroma) m.sb = C.ELITE.CHROMA.STAT * 100;
+        if (n.uid != null) m.uid = n.uid;
+        if (n.spirit) m.spirit = true;
+        if (n.nocatch) m.nocatch = true;
         if (n.elite) Object.assign(m, { rank: n.elite, elite: n.elite });
         if (up > 1) m.aura = up;
         if (n.megaRaid) {
@@ -16903,7 +16912,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   // counts from (last), the first step's and how long one takes (from, every), how far from was moved on past the longest
   // time away (late), until when it is to be entered (until), what came of it (out, null meanwhile; was, a minute ago) and
   // whether the tab was told of the catch (told).
-  const CAST_LEAST = 15e3, CAST_SPARE = 2e3;   // a shorter time away is not played at all (Sa); what the start may take
+  const CAST_LEAST = 15e3, CAST_SPARE = 3e3;   // a shorter time away is not played at all (Sa); what the start may take
   const CAST_LOOSE = 12e4;
   let cast = null, castBeat = null;
   // How long a step of the time away takes: the game's at the speed set, or OFFLINE_STEP_MS when that is shorter
@@ -16952,14 +16961,26 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     const G = NS?.Game, C = NS?.CONFIG, S = G?.S, adv = S?.adv, last = Math.round(+S?.lastTick);
     const at = rulesAccepted && ownsGameLock() && last > 0 && adv?.nodes?.length && !adv.pending && btEngine() ? castAt() : null;
     if (!at || !(at.run || G.teamMons().length)) { cast = null; return; }
-    const key = JSON.stringify([last, at, adv.zone, adv.event, adv.battle?.turn, at.run ? S[at.run].run.floor : castTeam()]), late = Math.max(0, G.time() - last - C.OFFLINE_MAX_MS), same = cast?.key === key;
+    let autoCfg = null, autoRun = null;
+    try {
+      if (typeof castAutoCfg === 'function' && typeof castAutoRun === 'function') { autoCfg = castAutoCfg(); autoRun = castAutoRun(); }
+    } catch {}
+    const autoCut = autoCfg && autoCfg.on && autoCfg.capOn && autoRun && ['away', 'waiting', 'rerolling'].includes(autoRun.phase) && (autoRun.roll || 0) < autoCfg.rolls ? autoCfg.cutMin : 0;
+    const key = JSON.stringify([last, at, adv.zone, adv.event, adv.battle?.turn, at.run ? S[at.run].run.floor : castTeam(), autoCut]), late = Math.max(0, G.time() - last - C.OFFLINE_MAX_MS), same = cast?.key === key;
     if (same && (!cast.out || (!late === !cast.late && Math.abs(late - cast.late) < 6e4))) return;
     const every = castEvery(), until = Math.min(late ? Infinity : last + C.OFFLINE_MAX_MS - CAST_SPARE, at.ends);
     const save = JSON.parse(JSON.stringify(S)), end = at.shut ? 'shut' : castRoams(save) ? 'roam' : null;
     // The Tower's week record put out of reach, as in btFloorRun: a floor past it is told to the news feed
     if (at.run === 'tower') save.tower.best = { week: save.tower.run.week, floor: Number.MAX_SAFE_INTEGER, ms: 0 };
-    cast = { ...at, key, last, late, from: last + late, every, until, out: end && { end, steps: 0 }, was: same ? cast.out : null, told: same && cast.told };
-    if (!end) castPlay(cast, save, Math.ceil(C.OFFLINE_MAX_MS / every));
+    // 自动离线还要换种子时，只需推演到等待上限即可判定是否超限，不必每次把 8 小时全部算完
+    let steps = Math.ceil(C.OFFLINE_MAX_MS / every), cut = 0;
+    if (!end && autoCut && !late && !at.run) {
+      const now = G.time(), ms = Math.max(0, now + autoCut * 60000 - CAST_SPARE - (last + late));
+      const need = Math.max(1, Math.ceil(ms / every) + 2);
+      if (need < steps) { steps = need; cut = autoCut; }
+    }
+    cast = { ...at, key, last, late, from: last + late, every, until, cut, out: end && { end, steps: 0 }, was: same ? cast.out : null, told: same && cast.told };
+    if (!end) castPlay(cast, save, steps);
   }
   // Whether a roaming legend still free may bring its weather to where the save was left: the game draws where each goes
   // anew every quarter of an hour, so once more as the time away is played. Put there on the copy, the game tells
@@ -16995,7 +17016,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   function castSay(c) {
     // The game counts on its own clock; the hours said are the device's
     const t = T(), o = c.out || c.was, now = NS.Game.time(), clock = (at) => hourText(Date.now() + at - now);
-    if (!o || NS.Cloud?.checking || !(NS.Clock.sure || NS.Clock.kept)) return ['', t.castRun(c.kind)];
+    if (!o || (c.cut && !o.end) || NS.Cloud?.checking || !(NS.Clock.sure || NS.Clock.kept)) return ['', t.castRun(c.kind)];
     if (o.end === 'failed') return null;
     // Its last step, and the moment Continue brings its end from, said as the first whole minute after it; by when to enter
     // stands on a line of its own, with why: the game shuts it then, or that is the longest time away. Past that, it is
@@ -17135,6 +17156,17 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   // 配置与运行状态存 localStorage（store 的 cc- 前缀），刷新页面后仍可继续；只读取/操作本地存档，不联网。
   let castAutoMissingTicks = 0;
   let castAutoLeftTitleAt = 0;
+  let castAutoOrigLast = null;
+  function castAutoRememberLast() {
+    if (castAutoOrigLast === null) { try { castAutoOrigLast = NS?.Game?.S?.lastTick ?? null; } catch {} }
+  }
+  function castAutoRestoreLast() {
+    try {
+      const S = NS?.Game?.S;
+      if (S && castAutoOrigLast != null && document.querySelector('.title-fx .ti-go')) S.lastTick = castAutoOrigLast;
+    } catch {}
+    castAutoOrigLast = null;
+  }
   const CAST_AUTO_GO_TXT = /^(继续|繼續|Continuer|Continue)$/i;
   function castAutoSweepBlocked() {
     try {
@@ -17330,14 +17362,43 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   }
   function castAutoReroll(run, why) {
     const cfg = castAutoCfg();
+    const roll = (run.roll || 0) + 1;
+    const S = NS?.Game?.S;
+    // 在标题页直接换内存里的 lastTick 种子并重算，不再刷新整页（刷新只保留给离开战斗返回标题时）
+    if (S && document.querySelector('.title-fx .ti-go') && typeof castUp === 'function') {
+      castAutoRememberLast();
+      try {
+        const now = Math.round(NS.Game.time());
+        const prev = Math.round(+S.lastTick || 0);
+        let seed = now - roll;
+        if (!Number.isFinite(seed)) seed = now;
+        if (seed === prev) seed -= 1;
+        S.lastTick = seed;
+      } catch {}
+      setCastAutoRun({
+        ...run, phase: 'away', roll, limit: cfg.rolls,
+        cutMs: cfg.cutMin * 60000, dueAt: null, why: why || '', updatedAt: Date.now(),
+      });
+      setTimeout(() => {
+        try {
+          const cur = castAutoRun();
+          if (!cur || !castAutoCfg().on) return;
+          if (!['away', 'waiting', 'rerolling'].includes(cur.phase)) return;
+          if (!document.querySelector('.title-fx .ti-go')) return;
+          castUp();
+        } catch {}
+      }, 0);
+      return;
+    }
     setCastAutoRun({
-      ...run, phase: 'rerolling', roll: (run.roll || 0) + 1, limit: cfg.rolls,
-      cutMs: cfg.cutMin * 60000, dueAt: Date.now() + 2500, why: why || '', updatedAt: Date.now(),
+      ...run, phase: 'rerolling', roll, limit: cfg.rolls,
+      cutMs: cfg.cutMin * 60000, dueAt: Date.now() + 600, why: why || '', updatedAt: Date.now(),
     });
   }
   function castAutoFail(reason) {
     const run = castAutoRun();
     if (!run || run.phase === 'failed') return;
+    castAutoRestoreLast();
     if (run.key) store.set('castAutoBlocked', run.key);
     castAutoRecord({
       ok: false, name: run.name || run.target?.name || '', rolls: run.roll || 0,
@@ -17369,6 +17430,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   function castAutoStop() {
     setCastAutoCfg({ on: false });
     setCastAutoRun(null);
+    castAutoRestoreLast();
     store.del('castAutoBlocked');
     castAutoMissingTicks = 0;
   }
@@ -17401,13 +17463,36 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     if (!go) return;
     const t = T();
     if (run.phase === 'waiting') {
-      if (cfg.capOn && Number(run.left) > cfg.cutMin * 60000 && (run.roll || 0) < cfg.rolls) {
-        castAutoReroll(run, t.castAutoCutWhy(cfg.cutMin));
+      // 以当前预测为准刷新等待时间，避免扩展重载/刷新后沿用旧的 dueAt 提前点继续
+      if (!cast || !cast.out) return;
+      if (run.sig && castAutoSig(cast) !== run.sig) { castAutoFail(t.castAutoTargetChanged); return; }
+      if (NS.Cloud?.checking || !(NS.Clock?.sure || NS.Clock?.kept)) return;
+      const o = cast.out, now = NS.Game.time();
+      if (o.end === 'caught') {
+        const end = cast.from + o.steps * cast.every;
+        const at = Math.max(end, cast.last + CAST_LEAST) + CAST_SPARE;
+        const left = cast.late ? 0 : at - now;
+        if (cfg.capOn && left > cfg.cutMin * 60000 && (run.roll || 0) < cfg.rolls) {
+          castAutoReroll(run, t.castAutoCutWhy(cfg.cutMin));
+          return;
+        }
+        if (at >= cast.until) {
+          setCastAutoRun({ ...run, phase: 'away', dueAt: null, updatedAt: Date.now() });
+          return;
+        }
+        const dueAt = Date.now() + Math.max(0, left);
+        if (!run.dueAt || (run.at || 0) !== at || Math.abs(run.dueAt - dueAt) > 250) {
+          setCastAutoRun({ ...run, dueAt, at, left, updatedAt: Date.now() });
+          return;
+        }
+        if (Date.now() + 50 < dueAt) return;
+      } else {
+        setCastAutoRun({ ...run, phase: 'away', dueAt: null, updatedAt: Date.now() });
         return;
       }
-      if (Date.now() + 50 < (run.dueAt || 0)) return;
       const btn = castAutoGoButton();
       if (!btn) return;
+      castAutoOrigLast = null;
       setCastAutoRun({ ...run, phase: 'entering', enteredAt: Date.now(), updatedAt: Date.now() });
       btn.click();
       return 'clicked';
@@ -17458,6 +17543,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       rerollOrFail(t.castAutoNoCatch);
       return;
     }
+    if (!o.end && cast.cut) { rerollOrFail(t.castAutoCutWhy(cast.cut)); return; }
     if (deadlineLeft <= 15000) { castAutoFail(t.castAutoShut); return; }
     rerollOrFail(t.castAutoNoCatch);
   }

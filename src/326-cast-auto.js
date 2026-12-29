@@ -3,6 +3,17 @@
   // 配置与运行状态存 localStorage（store 的 cc- 前缀），刷新页面后仍可继续；只读取/操作本地存档，不联网。
   let castAutoMissingTicks = 0;
   let castAutoLeftTitleAt = 0;
+  let castAutoOrigLast = null;
+  function castAutoRememberLast() {
+    if (castAutoOrigLast === null) { try { castAutoOrigLast = NS?.Game?.S?.lastTick ?? null; } catch {} }
+  }
+  function castAutoRestoreLast() {
+    try {
+      const S = NS?.Game?.S;
+      if (S && castAutoOrigLast != null && document.querySelector('.title-fx .ti-go')) S.lastTick = castAutoOrigLast;
+    } catch {}
+    castAutoOrigLast = null;
+  }
   const CAST_AUTO_GO_TXT = /^(继续|繼續|Continuer|Continue)$/i;
   function castAutoSweepBlocked() {
     try {
@@ -198,14 +209,43 @@
   }
   function castAutoReroll(run, why) {
     const cfg = castAutoCfg();
+    const roll = (run.roll || 0) + 1;
+    const S = NS?.Game?.S;
+    // 在标题页直接换内存里的 lastTick 种子并重算，不再刷新整页（刷新只保留给离开战斗返回标题时）
+    if (S && document.querySelector('.title-fx .ti-go') && typeof castUp === 'function') {
+      castAutoRememberLast();
+      try {
+        const now = Math.round(NS.Game.time());
+        const prev = Math.round(+S.lastTick || 0);
+        let seed = now - roll;
+        if (!Number.isFinite(seed)) seed = now;
+        if (seed === prev) seed -= 1;
+        S.lastTick = seed;
+      } catch {}
+      setCastAutoRun({
+        ...run, phase: 'away', roll, limit: cfg.rolls,
+        cutMs: cfg.cutMin * 60000, dueAt: null, why: why || '', updatedAt: Date.now(),
+      });
+      setTimeout(() => {
+        try {
+          const cur = castAutoRun();
+          if (!cur || !castAutoCfg().on) return;
+          if (!['away', 'waiting', 'rerolling'].includes(cur.phase)) return;
+          if (!document.querySelector('.title-fx .ti-go')) return;
+          castUp();
+        } catch {}
+      }, 0);
+      return;
+    }
     setCastAutoRun({
-      ...run, phase: 'rerolling', roll: (run.roll || 0) + 1, limit: cfg.rolls,
-      cutMs: cfg.cutMin * 60000, dueAt: Date.now() + 2500, why: why || '', updatedAt: Date.now(),
+      ...run, phase: 'rerolling', roll, limit: cfg.rolls,
+      cutMs: cfg.cutMin * 60000, dueAt: Date.now() + 600, why: why || '', updatedAt: Date.now(),
     });
   }
   function castAutoFail(reason) {
     const run = castAutoRun();
     if (!run || run.phase === 'failed') return;
+    castAutoRestoreLast();
     if (run.key) store.set('castAutoBlocked', run.key);
     castAutoRecord({
       ok: false, name: run.name || run.target?.name || '', rolls: run.roll || 0,
@@ -237,6 +277,7 @@
   function castAutoStop() {
     setCastAutoCfg({ on: false });
     setCastAutoRun(null);
+    castAutoRestoreLast();
     store.del('castAutoBlocked');
     castAutoMissingTicks = 0;
   }
@@ -269,13 +310,36 @@
     if (!go) return;
     const t = T();
     if (run.phase === 'waiting') {
-      if (cfg.capOn && Number(run.left) > cfg.cutMin * 60000 && (run.roll || 0) < cfg.rolls) {
-        castAutoReroll(run, t.castAutoCutWhy(cfg.cutMin));
+      // 以当前预测为准刷新等待时间，避免扩展重载/刷新后沿用旧的 dueAt 提前点继续
+      if (!cast || !cast.out) return;
+      if (run.sig && castAutoSig(cast) !== run.sig) { castAutoFail(t.castAutoTargetChanged); return; }
+      if (NS.Cloud?.checking || !(NS.Clock?.sure || NS.Clock?.kept)) return;
+      const o = cast.out, now = NS.Game.time();
+      if (o.end === 'caught') {
+        const end = cast.from + o.steps * cast.every;
+        const at = Math.max(end, cast.last + CAST_LEAST) + CAST_SPARE;
+        const left = cast.late ? 0 : at - now;
+        if (cfg.capOn && left > cfg.cutMin * 60000 && (run.roll || 0) < cfg.rolls) {
+          castAutoReroll(run, t.castAutoCutWhy(cfg.cutMin));
+          return;
+        }
+        if (at >= cast.until) {
+          setCastAutoRun({ ...run, phase: 'away', dueAt: null, updatedAt: Date.now() });
+          return;
+        }
+        const dueAt = Date.now() + Math.max(0, left);
+        if (!run.dueAt || (run.at || 0) !== at || Math.abs(run.dueAt - dueAt) > 250) {
+          setCastAutoRun({ ...run, dueAt, at, left, updatedAt: Date.now() });
+          return;
+        }
+        if (Date.now() + 50 < dueAt) return;
+      } else {
+        setCastAutoRun({ ...run, phase: 'away', dueAt: null, updatedAt: Date.now() });
         return;
       }
-      if (Date.now() + 50 < (run.dueAt || 0)) return;
       const btn = castAutoGoButton();
       if (!btn) return;
+      castAutoOrigLast = null;
       setCastAutoRun({ ...run, phase: 'entering', enteredAt: Date.now(), updatedAt: Date.now() });
       btn.click();
       return 'clicked';
@@ -326,6 +390,7 @@
       rerollOrFail(t.castAutoNoCatch);
       return;
     }
+    if (!o.end && cast.cut) { rerollOrFail(t.castAutoCutWhy(cast.cut)); return; }
     if (deadlineLeft <= 15000) { castAutoFail(t.castAutoShut); return; }
     rerollOrFail(t.castAutoNoCatch);
   }

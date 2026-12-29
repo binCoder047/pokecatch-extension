@@ -17,7 +17,7 @@
   // counts from (last), the first step's and how long one takes (from, every), how far from was moved on past the longest
   // time away (late), until when it is to be entered (until), what came of it (out, null meanwhile; was, a minute ago) and
   // whether the tab was told of the catch (told).
-  const CAST_LEAST = 15e3, CAST_SPARE = 2e3;   // a shorter time away is not played at all (Sa); what the start may take
+  const CAST_LEAST = 15e3, CAST_SPARE = 3e3;   // a shorter time away is not played at all (Sa); what the start may take
   const CAST_LOOSE = 12e4;
   let cast = null, castBeat = null;
   // How long a step of the time away takes: the game's at the speed set, or OFFLINE_STEP_MS when that is shorter
@@ -66,14 +66,26 @@
     const G = NS?.Game, C = NS?.CONFIG, S = G?.S, adv = S?.adv, last = Math.round(+S?.lastTick);
     const at = rulesAccepted && ownsGameLock() && last > 0 && adv?.nodes?.length && !adv.pending && btEngine() ? castAt() : null;
     if (!at || !(at.run || G.teamMons().length)) { cast = null; return; }
-    const key = JSON.stringify([last, at, adv.zone, adv.event, adv.battle?.turn, at.run ? S[at.run].run.floor : castTeam()]), late = Math.max(0, G.time() - last - C.OFFLINE_MAX_MS), same = cast?.key === key;
+    let autoCfg = null, autoRun = null;
+    try {
+      if (typeof castAutoCfg === 'function' && typeof castAutoRun === 'function') { autoCfg = castAutoCfg(); autoRun = castAutoRun(); }
+    } catch {}
+    const autoCut = autoCfg && autoCfg.on && autoCfg.capOn && autoRun && ['away', 'waiting', 'rerolling'].includes(autoRun.phase) && (autoRun.roll || 0) < autoCfg.rolls ? autoCfg.cutMin : 0;
+    const key = JSON.stringify([last, at, adv.zone, adv.event, adv.battle?.turn, at.run ? S[at.run].run.floor : castTeam(), autoCut]), late = Math.max(0, G.time() - last - C.OFFLINE_MAX_MS), same = cast?.key === key;
     if (same && (!cast.out || (!late === !cast.late && Math.abs(late - cast.late) < 6e4))) return;
     const every = castEvery(), until = Math.min(late ? Infinity : last + C.OFFLINE_MAX_MS - CAST_SPARE, at.ends);
     const save = JSON.parse(JSON.stringify(S)), end = at.shut ? 'shut' : castRoams(save) ? 'roam' : null;
     // The Tower's week record put out of reach, as in btFloorRun: a floor past it is told to the news feed
     if (at.run === 'tower') save.tower.best = { week: save.tower.run.week, floor: Number.MAX_SAFE_INTEGER, ms: 0 };
-    cast = { ...at, key, last, late, from: last + late, every, until, out: end && { end, steps: 0 }, was: same ? cast.out : null, told: same && cast.told };
-    if (!end) castPlay(cast, save, Math.ceil(C.OFFLINE_MAX_MS / every));
+    // 自动离线还要换种子时，只需推演到等待上限即可判定是否超限，不必每次把 8 小时全部算完
+    let steps = Math.ceil(C.OFFLINE_MAX_MS / every), cut = 0;
+    if (!end && autoCut && !late && !at.run) {
+      const now = G.time(), ms = Math.max(0, now + autoCut * 60000 - CAST_SPARE - (last + late));
+      const need = Math.max(1, Math.ceil(ms / every) + 2);
+      if (need < steps) { steps = need; cut = autoCut; }
+    }
+    cast = { ...at, key, last, late, from: last + late, every, until, cut, out: end && { end, steps: 0 }, was: same ? cast.out : null, told: same && cast.told };
+    if (!end) castPlay(cast, save, steps);
   }
   // Whether a roaming legend still free may bring its weather to where the save was left: the game draws where each goes
   // anew every quarter of an hour, so once more as the time away is played. Put there on the copy, the game tells
@@ -109,7 +121,7 @@
   function castSay(c) {
     // The game counts on its own clock; the hours said are the device's
     const t = T(), o = c.out || c.was, now = NS.Game.time(), clock = (at) => hourText(Date.now() + at - now);
-    if (!o || NS.Cloud?.checking || !(NS.Clock.sure || NS.Clock.kept)) return ['', t.castRun(c.kind)];
+    if (!o || (c.cut && !o.end) || NS.Cloud?.checking || !(NS.Clock.sure || NS.Clock.kept)) return ['', t.castRun(c.kind)];
     if (o.end === 'failed') return null;
     // Its last step, and the moment Continue brings its end from, said as the first whole minute after it; by when to enter
     // stands on a line of its own, with why: the game shuts it then, or that is the longest time away. Past that, it is
