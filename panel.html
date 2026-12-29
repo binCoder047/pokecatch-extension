@@ -79,7 +79,32 @@
 </section>
 <section id="dex-module" class="module-content casino-module" hidden aria-labelledby="dex-title">
 <header class="module-header"><h2 id="dex-title">图鉴</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
-  <div id="dex-root" class="casino-scroll pcg-train-wrap"></div>
+  <div class="dex-tabbar" role="tablist" aria-label="图鉴视图">
+    <button type="button" data-dex-tab="mons" aria-pressed="false">宝可梦</button>
+    <button type="button" data-dex-tab="shiny" aria-pressed="true">闪光图鉴</button>
+    <button type="button" data-dex-tab="stones" aria-pressed="false">进化石</button>
+    <button type="button" data-dex-tab="automega" aria-pressed="false">自动刷石</button>
+  </div>
+  <div id="dex-legacy-wrap" hidden><div id="dex-root" class="casino-scroll pcg-train-wrap"></div></div>
+  <div id="shiny-dex-page" class="casino-scroll dex-page">
+    <section class="dex-sum">
+      <div class="dex-head"><h3 id="dex-got">正在读取闪光图鉴…</h3></div>
+      <progress id="dex-bar" class="dex-bar" max="1" value="0" aria-label="闪光图鉴进度"></progress>
+      <p id="dex-sub" class="quiet"></p>
+      <div id="dex-regions" class="dex-regions"></div>
+    </section>
+    <section class="dex-body">
+      <div id="dex-view" class="dex-chips" role="group" aria-label="看哪一类"></div>
+      <div class="dex-find">
+        <input id="dex-search" type="search" placeholder="搜名字或编号" aria-label="搜索精灵" autocomplete="off">
+        <select id="dex-order" aria-label="排序"><option value="rare">稀有的在前</option><option value="easy">好拿的在前</option><option value="id">按图鉴编号</option></select>
+        <div id="dex-way" class="dex-chips" role="group" aria-label="怎么拿"></div>
+      </div>
+      <p id="dex-status" class="quiet" role="status"></p>
+      <div id="dex-list" class="dex-list"></div>
+    </section>
+  </div>
+  <div id="dex-mega-wrap" hidden></div>
 </section>
 <section id="shiny-module" class="module-content casino-module" hidden aria-labelledby="shiny-title">
 <header class="module-header"><h2 id="shiny-title">异色</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
@@ -494,6 +519,7 @@
         <label class="filter-sub-item"><span>初始形态</span><input id="filter-trade-first-stage" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>查询是否交换成功</span><input id="filter-trade-verdict" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item"><span>显示市场热度</span><input id="filter-trade-market" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item" title="选自己的异色去交换时，在格子上写明这个家族手里还有几只、游戏最多让留几只，换走会不会少了进化用的"><span>交换时写明存几限几</span><input id="filter-trade-keep" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
       </div>
     </details>
 
@@ -543,6 +569,7 @@
       </summary>
       <div class="filter-fold-body">
         <label class="filter-sub-item"><span>精灵页面显示获得</span><input id="filter-family-caught-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
+        <label class="filter-sub-item" title="在精灵详情页的「家族」里点另一只，打开自己拥有的那只；左右箭头还能继续翻其余个体"><span>点家族跳到那只精灵</span><input id="filter-family-jump" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <label class="filter-sub-item" title="开启后在 BOX 图标左下角显示性格带来的属性加减"><span>BOX 图标显示属性加减</span><input id="filter-pc-stat-tags-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <div class="filter-sub-label">Mega 巨大化（电脑 / 队伍）</div>
         <div class="filter-mega-grid">
@@ -608,6 +635,18 @@
             <label class="filter-sub-item"><span>只看未收藏</span><input type="checkbox" class="filter-toggle filter-toggle-sm" data-pen-item="unfav-only" checked></label>
           </div>
         </div>
+      </div>
+    </details>
+    <details class="elite-card filter-group-card filter-fold berry-keep-card" data-filter-fold="berrykeep">
+      <summary class="filter-fold-summary">
+        <span class="filter-fold-title">树果保持</span>
+        <input id="filter-berry-keep-enabled" type="checkbox" class="filter-toggle" aria-label="开启树果保持">
+      </summary>
+      <div class="filter-fold-body">
+        <p class="filter-help">点亮要一直保持的树果效果；剩余不足 5 分钟时自动补吃一颗，只使用超过保留数量的库存。</p>
+        <div id="berry-keep-list" class="berry-keep-chips"></div>
+        <label class="filter-sub-item berry-keep-stock-row"><span>每种至少留</span><input id="filter-berry-keep-stock" type="number" min="0" max="9999" step="1" value="5" inputmode="numeric"><span>个</span></label>
+        <p id="berry-keep-note" class="loop-status" role="status"></p>
       </div>
     </details>
     <p id="filter-status" class="loop-status" role="status"></p>
@@ -830,7 +869,7 @@
     <button id="spider-confirm-go" class="primary" type="button" autofocus>确定</button>
   </div>
 </dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="craft-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="pcg-embed-utils.js"></script><script src="fold-panel.js"></script><script src="trade-heat-data.js"></script><script src="trade-panel.js"></script><script src="sell-panel.js"></script><script src="split-panel.js"></script><script src="legacy-panel.js"></script><script src="train-panel.js"></script><script src="battle-panel.js"></script><script src="mine-panel.js"></script><script src="settings-file.js"></script><script src="panel.js"></script>
+<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="craft-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="pcg-embed-utils.js"></script><script src="fold-panel.js"></script><script src="trade-heat-data.js"></script><script src="trade-panel.js"></script><script src="sell-panel.js"></script><script src="split-panel.js"></script><script src="legacy-panel.js"></script><script src="train-panel.js"></script><script src="battle-panel.js"></script><script src="mine-panel.js"></script><script src="shiny-dex-panel.js"></script><script src="settings-file.js"></script><script src="panel.js"></script>
 </body></html>
 
 

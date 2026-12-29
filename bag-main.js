@@ -38,7 +38,76 @@
     return { sold: n, got, have: have - n };
   }
 
-  const ops = { 'sell-item': sell };
+  // 闪光图鉴：只在游戏页算好数据，返回给扩展面板
+  function shinyDexRead() {
+    const api = window.PcgShinyDex;
+    if (!api) return { error: '闪光图鉴尚未加载，请刷新游戏页。' };
+    const result = api.read(getNs());
+    if (!result || result.error) return { error: result?.error || '闪光图鉴读取失败。' };
+    return { data: result };
+  }
+  function shinyDexShow(options) {
+    const api = window.PcgShinyDex;
+    if (!api) return { ok: false, text: '闪光图鉴尚未加载，请刷新游戏页。' };
+    return api.show(getNs(), options || {});
+  }
+
+  // ---- 树果保持：读取 buff 树果与剩余时间，用游戏自己的 useBuffBerry 补果并核对生效 ----
+  const buffNow = game => {
+    try { return Number(typeof game.time === 'function' ? game.time() : (game.S?.time ?? Date.now())) || Date.now(); }
+    catch { return Date.now(); }
+  };
+  const buffOf = (game, family, now) => {
+    try { if (typeof game.buff === 'function') return game.buff(family, now) || null; } catch {}
+    const buff = game.S?.buffs?.[family];
+    return buff && Number(buff.until) > now ? buff : null;
+  };
+  function berryKeepState() {
+    const ns = readyNs();
+    if (!ns) return { error: '等待游戏载入。' };
+    const game = ns.Game, now = buffNow(game);
+    const list = Object.entries(ns.CONFIG?.BUFF_BERRIES || {}).map(([key, def]) => {
+      const family = String(def?.family || '');
+      const buff = family ? buffOf(game, family, now) : null;
+      let name = key;
+      try { name = ns.UI?.itemName?.(key) || key; } catch {}
+      return {
+        key, family, mult: Number(def?.mult) || 1, tier: def?.tier || '', only: def?.only || '', name,
+        have: whole(game.itemCount(key)),
+        left: buff && buff.key === key ? Math.max(0, Number(buff.until) - now) : 0,
+        busy: buff && buff.key !== key ? Math.max(0, Number(buff.until) - now) : 0,
+      };
+    });
+    return { ok: true, ready: true, list, account: accountOf(game.S), owner: ns.TabLock?.mine?.() !== false };
+  }
+  function berryKeepEat(options) {
+    const ns = readyNs();
+    if (!ns) return { error: '等待游戏载入。' };
+    const why = blocked(ns);
+    if (why) return { error: why };
+    const { key, keep, account } = options || {};
+    const def = ns.CONFIG?.BUFF_BERRIES?.[key];
+    if (!def) return { error: '不认识这个树果。' };
+    const game = ns.Game;
+    if (account && accountOf(game.S) !== account) return { error: '存档换了。' };
+    if (typeof game.useBuffBerry !== 'function') return { error: '当前游戏版本不支持使用树果。' };
+    const family = String(def.family || '');
+    const until = () => {
+      const buff = family ? buffOf(game, family, buffNow(game)) : null;
+      return buff && buff.key === key ? Math.max(0, Number(buff.until) || 0) : 0;
+    };
+    const have = whole(game.itemCount(key)), before = until(), reserved = Math.max(0, whole(keep));
+    if (have <= reserved) return { short: true, have };
+    try { game.useBuffBerry(key); } catch (error) { return { error: String(error?.message || error) }; }
+    const afterHave = whole(game.itemCount(key)), afterUntil = until();
+    const ate = afterHave === have - 1 && afterUntil > Math.max(before, buffNow(game));
+    if (ate) {
+      try { game.save?.(); } catch {}
+      try { ns.App?.refresh?.(); } catch {}
+    }
+    return { ate, have: afterHave, left: Math.max(0, afterUntil - buffNow(game)) };
+  }
+  const ops = { 'sell-item': sell, 'shiny-dex-read': shinyDexRead, 'shiny-dex-show': shinyDexShow, 'berry-keep-state': berryKeepState, 'berry-keep-eat': berryKeepEat };
   document.addEventListener('pcg-main-request', async event => {
     let rid;
     let data;

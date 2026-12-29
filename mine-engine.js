@@ -633,6 +633,123 @@
     ugLentMemo = { at: Date.now(), list: out };
     return out;
   }
+  // ---- 好友助战：出发前刷新并用最新名单复核属性 ----
+  const ugLentStamp = (m) => [String(m?.uid), Number(m?.id), Number(m?.level), Number(m?.rank) || 0, m?.shiny ? 1 : 0].join('|');
+  async function ugLentRefresh() {
+    const friends = NS?.Cloud?.friends;
+    if (typeof NS?.FriendLend?.offers !== 'function') return '';
+    ugLentMemo = { at: 0, list: [] };
+    if (!friends) return '';
+    let timer = 0, ok = false;
+    try {
+      const res = await Promise.race([friends.refresh(), new Promise((resolve) => { timer = setTimeout(() => resolve(null), 8000); })]);
+      ok = !!res && !res.error;
+    } catch {}
+    finally { if (timer) clearTimeout(timer); }
+    ugLentMemo = { at: 0, list: [] };
+    return ok ? '' : (friends.loaded ? '好友名单这次没有刷新成功，已沿用最近一次名单。' : '暂时读不到好友名单');
+  }
+
+  // ---- 地下通道自动禁招：派出前只禁掉会让队伍少走层数的变化招式，领取/没派出/换队时自动还原 ----
+  const UG_BANS_KEY = 'pcgUgTempBans';
+  let ugBans = null, ugBanTimer = 0;
+  function ugBanBook() {
+    if (!ugBans) {
+      try { const raw = JSON.parse(localStorage.getItem(UG_BANS_KEY) || 'null'); ugBans = Array.isArray(raw) ? raw : []; } catch { ugBans = []; }
+    }
+    return ugBans;
+  }
+  function ugBanWrite(list) {
+    ugBans = list;
+    try { if (list.length) localStorage.setItem(UG_BANS_KEY, JSON.stringify(list)); else localStorage.removeItem(UG_BANS_KEY); } catch {}
+  }
+  function ugUsualBan(mon) {
+    if (!mon) return undefined;
+    if (mon.lent) return mon.ban;
+    const trip = ugBanBook().find((t) => t && t.who === trainerKey() && Array.isArray(t.mons) && t.mons.some((m) => String(m.uid) === String(mon.uid)));
+    const item = trip && trip.mons.find((m) => String(m.uid) === String(mon.uid));
+    return item && String(item.set) === String(mon.ban) ? item.prev : mon.ban;
+  }
+  // 只挑变化招式（不造成伤害、且不是玩家原本就禁用的）
+  function ugIdleMoves(mon) {
+    if (!mon || mon.lent) return [];
+    const G = NS.Game;
+    if (typeof G?.learnOf !== 'function' || typeof G?.movePower !== 'function') return [];
+    let known = [];
+    try { known = [...new Set(G.learnOf({ ...mon, ban: undefined }).filter(([level]) => level <= mon.level).map(([, key]) => key))]; } catch { return []; }
+    const usual = ugUsualBan(mon) || [];
+    known = known.filter((key) => !usual.includes(key));
+    let hasDamage = false;
+    try { hasDamage = known.some((key) => G.movePower(key, mon) > 0); } catch {}
+    if (!hasDamage) return [];
+    return known.filter((key) => { try { return NS.STATUS?.MOVES?.[key] && NS.MOVES?.[key] && !(G.movePower(key, mon) > 0); } catch { return false; } });
+  }
+  function ugIdleOf(team, job) {
+    const memo = (job && (job.idle ||= new Map())) || new Map();
+    const list = (team || []).map((mon) => {
+      if (!mon || mon.uid == null) return null;
+      const key = String(mon.uid) + ':' + mon.id + ':' + mon.level;
+      if (!memo.has(key)) memo.set(key, ugIdleMoves(mon));
+      return [mon.uid, memo.get(key)];
+    }).filter((x) => x && x[1] && x[1].length);
+    return list.length ? Object.fromEntries(list) : null;
+  }
+  function ugIdleText(team, idle) {
+    if (!idle) return '';
+    return (team || []).filter((m) => m && (idle[m.uid] || idle[String(m.uid)])).map((m) => (NS.Game?.DEX?.[m.id]?.name || ('#' + m.id)) + '的' + (idle[m.uid] || idle[String(m.uid)]).map(moveLabel).join('、')).join('，');
+  }
+  const ugBanFind = (uid) => allOwnedMons(NS?.Game?.S).find((m) => m && String(m.uid) === String(uid));
+  function ugBanOn(bay, runN, uids, idle) {
+    ugBanOff((trip) => trip.bay === bay || trip.mons.some((m) => uids.some((u) => String(u) === String(m.uid))));
+    if (!idle) return;
+    const elite = readEliteTempBans()?.entries || [], mons = [];
+    for (const uid of uids) {
+      const moves = idle[uid] || idle[String(uid)];
+      const mon = moves && ugBanFind(uid);
+      if (!mon) continue;
+      const other = elite.find((item) => String(item.uid) === String(uid));
+      const prev = (other ? other.prevBan : mon.ban) || null;
+      const set = [...new Set([...(prev || []), ...moves])];
+      mons.push({ uid, prev: prev && prev.length ? [...prev] : null, set });
+    }
+    if (!mons.length) return;
+    ugBanWrite([...ugBanBook(), { who: trainerKey(), bay, runN, uids: [...uids], sent: false, mons }]);
+    let kept = null; try { kept = localStorage.getItem(UG_BANS_KEY); } catch {}
+    if (kept !== JSON.stringify(ugBanBook())) { ugBans = ugBanBook().slice(0, -1); return; }
+    for (const { uid, set } of mons) { const mon = ugBanFind(uid); if (mon) mon.ban = [...set]; }
+    try { NS.Game.save?.(); } catch {}
+    ugBanWatch();
+  }
+  function ugBanOff(which) {
+    const book = ugBanBook(), who = trainerKey();
+    const back = book.filter((trip) => trip && trip.who === who && which(trip));
+    if (!back.length) return;
+    for (const { mons } of back) for (const { uid, prev, set } of mons) {
+      const mon = ugBanFind(uid);
+      if (!mon || String(mon.ban) !== String(set)) continue;
+      if (prev && prev.length) mon.ban = [...prev]; else delete mon.ban;
+    }
+    ugBanWrite(book.filter((trip) => !back.includes(trip)));
+    try { NS.Game.save?.(); } catch {}
+  }
+  const ugTeamSig = (list) => (Array.isArray(list) ? list.map(String).sort().join('|') : '');
+  function ugBanSync() {
+    if (!NS?.Game?.S || NS.TabLock?.mine?.() === false) return;
+    const who = trainerKey(), book = ugBanBook();
+    if (!who || !book.some((trip) => trip && trip.who === who)) { clearInterval(ugBanTimer); ugBanTimer = 0; return; }
+    const S = NS.Game.S, away = new Set((S.under?.slots || []).flatMap((slot) => (slot?.mons || []).map((m) => String(m?.uid))));
+    let changed = false;
+    for (const trip of book) if (trip && trip.who === who && !trip.sent && trip.uids.every((uid) => away.has(String(uid)))) { trip.sent = true; changed = true; }
+    if (changed) ugBanWrite(book);
+    ugBanOff((trip) => trip.sent
+      ? !trip.mons.some(({ uid }) => away.has(String(uid)))
+      : (Number(S.under?.n) || 0) > Number(trip.runN) || ugTeamSig(ugTeamOf(trip.bay)) !== ugTeamSig(trip.uids));
+  }
+  function ugBanWatch() {
+    if (!ugBanTimer) ugBanTimer = setInterval(() => { try { ugBanSync(); } catch {} }, 1500);
+  }
+  try { if (typeof window !== 'undefined' && window.addEventListener) window.addEventListener('storage', (event) => { if (event.key === UG_BANS_KEY) { ugBans = null; if (ugBanBook().length) ugBanWatch(); } }); } catch {}
+  try { if (ugBanBook().length) ugBanWatch(); } catch {}
   // v4.4：估算一只宝可梦的能力值（statsOf 不可用时，如好友借出的精灵）：
   // 种族值按等级折算，再乘性格（口味）加成与等阶加成（RANK_STAT^阶数）；不计算闪光加成
   function ugEstStats(G, mon) {
@@ -792,6 +909,22 @@
           saveObj = { ...NS.Game.S, fl: { ...(NS.Game.S.fl || {}), copies } };
         }
       } catch {}
+      const tempBook = ugBanBook().filter((trip) => trip && trip.who === trainerKey());
+      if (tempBook.length) {
+        // 计算用的存档副本里把临时禁招还原成玩家原来的禁招，避免影响其他队伍的模拟
+        const prevByUid = new Map();
+        for (const trip of tempBook) for (const m of trip.mons || []) prevByUid.set(String(m.uid), m.prev);
+        const fixMon = (m) => {
+          if (!m || !prevByUid.has(String(m.uid))) return m;
+          const copy = { ...m }, prev = prevByUid.get(String(m.uid));
+          if (Array.isArray(prev) && prev.length) copy.ban = [...prev]; else delete copy.ban;
+          return copy;
+        };
+        const fixList = (list) => Array.isArray(list) ? list.map(fixMon) : list;
+        saveObj = { ...saveObj, mons: fixList(saveObj.mons) };
+        if (saveObj.pension) saveObj = { ...saveObj, pension: { ...saveObj.pension, mons: (saveObj.pension.mons || []).map((x) => x && x.mon ? { ...x, mon: fixMon(x.mon) } : x) } };
+        if (saveObj.under) saveObj = { ...saveObj, under: { ...saveObj.under, slots: (saveObj.under.slots || []).map((s) => s && Array.isArray(s.mons) ? { ...s, mons: fixList(s.mons) } : s) } };
+      }
       const saveJson = JSON.stringify(saveObj);
       const res = await ugSbCall('pc-ch:s', { saveJson, corePct: job.scope?.corePct ?? 100 }, 190000);
       job.useSandbox = !!res?.ok;
@@ -1185,19 +1318,21 @@
     if (depth != null && !out.includes(starts[0])) out.push(starts[0]);
     return [...new Set(out)];
   }
-  async function ugSimExact(team, themeKey, start, runN, job) {
-    const key = `${team.map((m) => `${m.uid}:${m.id}:${m.level}:${m.rank || 0}`).sort().join(',')}|${themeKey}|${start}|${runN}`;
+  async function ugSimExact(team, themeKey, start, runN, job, idle = null) {
+    const idleKey = idle ? '|禁:' + Object.keys(idle).sort().map((u) => u + ':' + [...(idle[u] || [])].sort().join(',')).join(';') : '';
+    const key = `${team.map((m) => `${m.uid}:${m.id}:${m.level}:${m.rank || 0}`).sort().join(',')}|${themeKey}|${start}|${runN}${idleKey}`;
     const memo = (job.exactMemo ||= new Map());
     if (memo.has(key)) return memo.get(key);
     const inflight = (job.exactInflight ||= new Map());
     if (inflight.has(key)) return inflight.get(key);
+    const bans = idle ? Object.fromEntries(team.filter((m) => m && (idle[m.uid] || idle[String(m.uid)])?.length).map((m) => [String(m.uid), [...new Set([...(ugUsualBan(m) || []), ...(idle[m.uid] || idle[String(m.uid)])])]])) : null;
     const run = (async () => {
       if (job.stop) throw new Error('stopped');
       const at = Date.now();
       let result = null;
       const lentTeam = team.some((m) => m && m.lent);
       if (job.useSandbox) {
-        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: runN, withLoot: job.ten ? 'detail' : true }, 60000);
+        const res = await ugSbCall('pc-ch:m', { uids: team.map((m) => m.uid), themeKey, start, seed: runN, withLoot: job.ten ? 'detail' : true, ...(bans ? { bans } : {}) }, 60000);
         if (res?.ok && Number.isFinite(res.floors)) {
           const depth = Math.max(0, Math.floor(res.floors));
           result = { start, depth, passed: depth >= start, supreme: Math.max(0, Math.floor(+res.supreme || 0)), legend: Math.max(0, Math.floor(+res.legend || 0)), duration: res.duration, supremeFloors: res.supremeFloors, rewards: res.rewards, items: res.items, fossils: Array.isArray(res.fossils) ? res.fossils : [] };
@@ -1212,14 +1347,27 @@
         // 沙盒不可用/失败时退回游戏主页面的 simulate（较慢但保证能算完），并整理成与沙盒 detail 相同口径
         await ugBreathe();
         if (job.stop) throw new Error('stopped');
+        const simTeam = team.some((m) => {
+          const ban = bans && bans[String(m.uid)] ? bans[String(m.uid)] : ugUsualBan(m);
+          return String(ban) !== String(m.ban);
+        }) ? team.map((m) => {
+          const ban = bans && bans[String(m.uid)] ? bans[String(m.uid)] : ugUsualBan(m);
+          const copy = { ...m };
+          if (Array.isArray(ban) && ban.length) copy.ban = [...ban]; else delete copy.ban;
+          return copy;
+        }) : team;
         let sim = null;
-        try { sim = await NS.Underground.simulate(team, NS.Underground.themeOf(themeKey), start, runN); } catch {}
+        try { sim = await NS.Underground.simulate(simTeam, NS.Underground.themeOf(themeKey), start, runN); } catch {}
         if (sim) {
           const det = ugDetailFromSim(sim, start, runN);
           result = { ...det, passed: det.depth >= start };
         } else {
           result = { start, depth: 0, passed: false, supreme: 0, legend: 0, duration: 0, rewards: null, items: {}, fossils: [] };
         }
+      }
+      if (idle) {
+        result.idle = idle;
+        result.idleText = ugIdleText(team, idle);
       }
       job.last = Date.now() - at;
       job.done++;
@@ -1671,6 +1819,29 @@
       };
     });
 
+    // 自动禁招：非十次排班对选中的可见趟次比较一次「禁变化招 / 不禁」，只在更好时替换该起始层结果
+    if (!ten && steps.length && job.scope?.bans !== false) {
+      const idleWork = [];
+      for (const step of steps) {
+        if (!Array.isArray(step.mons) || step.mons.length !== 3) continue;
+        const idle = ugIdleOf(step.mons, job);
+        if (idle) idleWork.push({ step, idle });
+      }
+      if (idleWork.length) {
+        job.total = Math.max(job.total, job.done + idleWork.length);
+        const quiet = await ugRunPool(idleWork, ({ step, idle }) => ugSimExact(step.mons, step.th, step.start, step.runN, job, idle), job);
+        for (let i = 0; i < idleWork.length; i++) {
+          const r = quiet[i], { step, idle } = idleWork[i];
+          if (!r) continue;
+          const curOpt = (step.startOptions || []).find((o) => o && Number(o.start) === Number(step.start));
+          if (!curOpt || scoreOpt(r) <= scoreOpt(curOpt)) continue;
+          Object.assign(curOpt, r, { idle });
+          step.floors = r.depth;
+          step.at = [r.depth];
+        }
+      }
+    }
+
     if (ten) {
       const visibleSteps = new Map(steps.map(step => [step.bay, step]));
       const shared = [...assigned.values()].sort((a,b)=>a.powerSum-b.powerSum);
@@ -1969,6 +2140,9 @@
     const team = G.eventTeam(ugTeamKey(x.bay));
     team.splice(0, team.length, ...uids);
     G.save();
+    const chosenOpt = (x.startOptions || []).find((o) => o && Number(o.start) === Number(targetStart));
+    const tripRun = Number.isInteger(x.runN) ? x.runN : (Number.isInteger(expectedRunN) ? expectedRunN : (Number(st.U?.n) || 0));
+    ugBanOn(x.bay, tripRun, uids, chosenOpt?.idle || null);
     if (best?.plan?.ten) ugSavePlan(owner,best);
     // Its start floor: now on the Underground screen, else once that is on the page
     ugFromWant.delete(x.bay);
@@ -2419,6 +2593,32 @@
       if(action.kind==='send'&&!teamLabels[action.teamKey])teamLabels[action.teamKey]=safeTeam(candidateTeams.get(action.teamKey));
     }
     result.plan.schedules={...agenda,teams:teamLabels};
+    // 自动禁招：对排班里实际会用到的每支队伍/主题/起始层比较一次「禁变化招 / 不禁」，只在更好时记录禁招方案
+    if (job.scope?.bans !== false) {
+      const buckets = new Map();
+      for (const scenario of agenda.scenarios) for (const action of scenario.actions || []) {
+        if (action.kind !== 'send' || !action.result || typeof action.teamKey !== 'string') continue;
+        const mons = candidateTeams.get(action.teamKey);
+        if (!Array.isArray(mons) || mons.length !== 3) continue;
+        const key = [action.runN, action.th, action.teamKey, action.result.start].join('|');
+        if (!buckets.has(key)) buckets.set(key, { mons, th: action.th, start: action.result.start, runN: action.runN, ref: action.result, actions: [] });
+        buckets.get(key).actions.push(action);
+      }
+      const tasks = [];
+      for (const bucket of buckets.values()) {
+        const idle = ugIdleOf(bucket.mons, job);
+        if (idle) { bucket.idle = idle; tasks.push(bucket); }
+      }
+      if (tasks.length) {
+        job.total = Math.max(job.total, job.done + tasks.length);
+        const quiet = await ugRunPool(tasks, (t) => ugSimExact(t.mons, t.th, t.start, t.runN, job, t.idle), job);
+        for (let i = 0; i < tasks.length; i++) {
+          const r = quiet[i], bucket = tasks[i];
+          if (!r || ugRunScore(r) <= ugRunScore(bucket.ref)) continue;
+          for (const action of bucket.actions) if (action.result) action.result.idle = bucket.idle;
+        }
+      }
+    }
     const sends=agenda.scenarios[0]?.actions.filter(action=>action.kind==='send')||[];
     for(const step of steps){
       step.verified=false;
@@ -2438,7 +2638,7 @@
       Object.assign(step,{bay:action.bay,th:action.th,verified:known,mons:candidateTeams.get(action.teamKey),
         start:action.result.start,floors:action.result.depth,at:[action.result.depth],startOptions:opts});
     }
-    delete result.candidates;
+    // 保留候选队伍供自动挖矿在好友撤回助战时切换备用队（不写入存档、不发送给面板）
   }
   // 模拟搜队：指定趟次编号（已知种子）+ 主题 + 起始层，枚举候选三人组并逐一精确模拟，返回收益最高的队伍
   async function searchRunExact(scope, options) {
@@ -2910,7 +3110,7 @@
         const id=b.slot.id; try{U.collect(id);}catch{}
         const after=ugState(); if(after&&!after.slots.some((s)=>s.id===id)){got++;mineAuto.collected=(mineAuto.collected||0)+1;}
       }
-      if(got){try{G.save?.()}catch{}; mineAutoRefreshGame(); mineAuto.status=`已自动领取 ${got} 支队伍`; mineAuto.fail=0; mineAutoPersist(); return;}
+      if(got){try{G.save?.()}catch{}; try{ugBanSync();}catch{}; mineAutoRefreshGame(); mineAuto.status=`已自动领取 ${got} 支队伍`; mineAuto.fail=0; mineAutoPersist(); return;}
       st=ugState(); if(!st)return;
       if(st.left<=0&&!st.slots.length){mineAutoStop('今日挖矿已完成');return;}
       if(st.left<=0){if(mineAuto.status!=='今日次数已派完，等待领取…'){mineAuto.status='今日次数已派完，等待领取…';mineAutoPersist();}return;}
@@ -2940,13 +3140,43 @@
       const action=sc?.actions?.find?.((x)=>x?.kind==='send'&&x.runN===n0);
       if(!action){if(stopIfNoPool())return;mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;}
       const bay=baysNow.find((b)=>b.bay===action.bay);
-      const team=(result.plan.schedules?.teams?.[action.teamKey]||[]).map((m)=>({...m}));
-      const uids=team.map((m)=>m&&m.uid).filter((u)=>u!=null);
+      let team=(result.plan.schedules?.teams?.[action.teamKey]||[]).map((m)=>({...m}));
+      let uids=team.map((m)=>m&&m.uid).filter((u)=>u!=null);
       const start=Math.max(1,Number(action.result?.start)||1);
-      const teamOk=team.length===3&&new Set(uids.map(String)).size===3&&ugStepOk(st,{mons:team});
+      let usedBackup=false;
       // 方案时间线里这趟可能本就排在该栏位归来之后（多栏位时选择等它）：栏位还在探险就等待领取，不算失败、不重排
       if(bay&&bay.slot){if(!mineAuto.status){mineAuto.status='自动挖矿中';mineAutoPersist();}return;}
-      if(!bay||!ugStarts(st).includes(start)||!teamOk){
+      if(!bay||!ugStarts(st).includes(start)){
+        mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;
+      }
+      // 借出的队员出发前复核：好友撤下或属性变了优先换备用队，没有备用队就重排
+      if(team.some((m)=>m&&m.lent)){
+        await ugLentRefresh();
+        if(!mineAuto.on)return;
+        const offers=new Map(ugLentPool().map((m)=>[String(m.uid),m]));
+        const lentOk=team.every((m)=>{
+          if(!m||!m.lent)return true;
+          const now=offers.get(String(m.uid));
+          if(!now||!now.lent)return false;
+          return ugLentStamp({uid:m.uid,id:m.id,level:m.level,rank:m.rank||0,shiny:m.shiny})===ugLentStamp(now);
+        });
+        if(!lentOk){
+          const later=new Set((sc.actions||[]).filter((a)=>a.kind==='send'&&a.runN>n0).flatMap((a)=>String(a.teamKey||'').split('|')).map(String));
+          const backup=(result.candidates?.get?.(n0)||[]).find((c)=>{
+            if(!Array.isArray(c.mons)||c.mons.length!==3)return false;
+            if(c.mons.some((m)=>m.lent||later.has(String(m.uid))))return false;
+            return new Set(c.mons.map((m)=>String(m.uid))).size===3&&ugStepOk(st,{mons:c.mons});
+          });
+          if(!backup){
+            mineAuto.status='借出的队员已变化，正在重排…';mineAutoPersist();
+            startSearch('plan',scope,true);return;
+          }
+          team=backup.mons.map((m)=>({...m}));uids=team.map((m)=>m.uid);usedBackup=true;
+          mineAuto.status=`借出的队员已变化，已改用备用队 #${n0}`;mineAutoPersist();
+        }
+      }
+      const teamOk=team.length===3&&new Set(uids.map(String)).size===3&&ugStepOk(st,{mons:team});
+      if(!teamOk){
         mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;
       }
       let actualTheme=bay.next||null;
@@ -2954,8 +3184,10 @@
       if(actualTheme&&actualTheme!==action.th){
         mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：矿道变化');return;}startSearch('plan',scope,true);return;
       }
-      try{const lent=ugLentPool();for(const u of uids){const m=lent.find((x)=>String(x.uid)===String(u));if(m){const c=G.S.fl?.copies||{};if(!c[String(u)]){G.S.fl=G.S.fl||{};G.S.fl.copies=c;c[String(u)]=m;}}}}catch{}
+      try{const lent=ugLentPool();for(const u of uids){const m=lent.find((x)=>String(x.uid)===String(u));if(m){const c=G.S.fl?.copies||{};G.S.fl=G.S.fl||{};G.S.fl.copies=c;c[String(u)]=m;}}}catch{}
+      ugBanOn(action.bay, action.runN, uids, usedBackup ? null : (action.result?.idle || null));
       let sent=null; try{const sendP=U.send(uids,action.bay,start); setTimeout(mineAutoConfirmModals,120); sent=await sendP;}catch(e){sent={error:String(e?.message||e)};}
+      if(!sent||sent.error)ugBanOff((trip)=>trip.bay===action.bay&&!trip.sent);
       if(!mineAuto.on)return;
       if(!sent||sent.error){
         mineAuto.fail++; const msg=String(sent?.error||'出发失败');
@@ -4147,6 +4379,7 @@
   function initCandyQuickOnce(){
     if(cqInited)return; cqInited=true;
     try{cqEnsureStyle();}catch{}
+    let raf=0;
     const tick=()=>{
       try{
         if(!NS?.Game?.S)return;
@@ -4167,8 +4400,22 @@
         candies.appendChild(btn);
       }catch{}
     };
-    try{setInterval(tick,500);}catch{}
-    tick();
+    const schedule=()=>{
+      if(raf)return;
+      raf=setTimeout(()=>{ raf=0; tick(); },60);
+    };
+    const watch=()=>{
+      const modal=document.getElementById('modal-root');
+      if(!modal)return false;
+      new MutationObserver(schedule).observe(modal,{childList:true,subtree:true,attributes:true,attributeFilter:['class']});
+      schedule();
+      return true;
+    };
+    if(!watch()){
+      const wait=new MutationObserver(()=>{ if(watch())wait.disconnect(); });
+      setTimeout(()=>wait.disconnect(),30000);
+      wait.observe(document.body,{childList:true,subtree:true});
+    }
   }
   function moveLabel(key){
     const mv=NS?.Game?.MOVES?.[key]||NS?.MOVES?.[key];
@@ -4419,6 +4666,7 @@
     const team=G.eventTeam(ugTeamKey(bay));
     team.splice(0,team.length,...uids);
     G.save();
+    ugBanOff((trip) => !trip.sent && (trip.bay === bay || trip.mons.some((m) => uids.some((u) => String(u) === String(m.uid)))));
     ugFromWant.delete(bay);
     if(!ugPickFrom(st,bay,effStart)&&ugFromOf(st,bay)!==effStart) {
       const runN = Number.isInteger(st.U.n) ? st.U.n : 0;
@@ -4444,7 +4692,8 @@
     }
     const uids=action.teamKey.split('|');
     if(uids.length!==3||new Set(uids).size!==3)return false;
-    return ugApplyPreset(bay,uids,start,{runN:action.runN,theme:action.th});
+    const idle = Number(start) === Number(action.result.start) ? (action.result?.idle || null) : null;
+    return ugApplyPreset(bay,uids,start,{runN:action.runN,theme:action.th,idle});
   }
   function ugApplyPreset(bay,uids,start,expected){
     const G=NS.Game, st=ugState();
@@ -4468,6 +4717,7 @@
     const team=G.eventTeam(ugTeamKey(bay));
     team.splice(0,team.length,...uids);
     G.save();
+    ugBanOn(bay, Number.isInteger(expected?.runN) ? expected.runN : (Number(st.U?.n) || 0), uids, expected?.idle || null);
     const applied = { trainer: trainerKey(), runN: expected.runN, theme: expected.theme,
       start: effStart, uids: uids.slice() };
     manualFromWant.delete(bay);
@@ -5635,24 +5885,13 @@
     return {ms:totalMs,max:false};
   }
   function updatePenXpEta(){
-    const screen=document.getElementById('screen-pension');
-    if(screen!==penEtaScreen){
-      penEtaObserver?.disconnect();
-      penEtaScreen=screen;
-      penEtaSnapshot=null;
-      if(screen){
-        penEtaObserver=new MutationObserver(records=>{
-          if(records.some(record=>record.type==='childList'||record.target===screen))updatePenXpEta();
-        });
-        penEtaObserver.observe(screen,{attributes:true,attributeFilter:['class'],childList:true,subtree:true});
-      }else penEtaObserver=null;
-    }
-    if(!screen)return;
+    if(document.hidden)return;
     const enabled=document.documentElement.dataset.spiderPenXpEta==='1';
-    if(!enabled||!screen.classList.contains('active')){
+    const screen=document.getElementById('screen-pension');
+    if(screen!==penEtaScreen){ penEtaScreen=screen; penEtaSnapshot=null; }
+    if(!enabled||!screen||!screen.classList.contains('active')){
       penEtaSnapshot=null;
-      if(!enabled)screen.querySelectorAll('.spider-pen-eta').forEach(tag=>tag.remove());
-      penEtaObserver?.takeRecords();
+      if(!enabled&&screen)screen.querySelectorAll('.spider-pen-eta').forEach(tag=>tag.remove());
       return;
     }
     const res=screen.querySelector('#pen-res');
@@ -5689,9 +5928,7 @@
           tag.textContent=text;
         }
       }
-    }catch{}finally{
-      penEtaObserver?.takeRecords();
-    }
+    }catch{}
   }
   window.addEventListener('spider-pen-eta-toggle',updatePenXpEta);
   setInterval(updatePenXpEta,1000);

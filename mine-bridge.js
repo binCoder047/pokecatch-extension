@@ -173,7 +173,7 @@
       (async()=>{
         try{
           if(!sbPort)throw new Error('sandbox not ready');
-          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed,withLoot:msg.withLoot},60000);
+          const res=await sbCall({type:'sim',uids:msg.uids,themeKey:msg.themeKey,start:msg.start,seed:msg.seed,withLoot:msg.withLoot,...(msg.bans?{bans:msg.bans}:{})},60000);
           window.postMessage({type:'pc-ch:mr',id:msg.id,ok:true,floors:res.floors,supreme:res.supreme,legend:res.legend,rewards:res.rewards,items:res.items,supremeFloors:res.supremeFloors,fossils:res.fossils,duration:res.duration},location.origin);
         }catch(err){
           window.postMessage({type:'pc-ch:mr',id:msg.id,ok:false,error:String(err?.message||err)},location.origin);

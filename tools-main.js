@@ -89,19 +89,22 @@
 
   // 扩展版：若游戏模块表已被更早的钩子（pcg-ns-hook.js / 蛛 mine-engine.js）捕获，直接同步过来，
   // 避免因注入时序错过冻结时机而一直停在“等待游戏加载…”。
+  let syncSharedNSTimer = 0;
+  const stopSyncSharedNS = () => { if (syncSharedNSTimer) { clearInterval(syncSharedNSTimer); syncSharedNSTimer = 0; } };
   const syncSharedNS = () => {
-    if (NS || !listening) return;
+    if (NS || !listening) { stopSyncSharedNS(); return; }
     try {
       const shared = window.__PCG_NS__ || window.__SPIDER_ROAD_NS__ || null;
       if (isNamespace(shared)) {
         NS = shared;
         listening = false;
+        stopSyncSharedNS();
         if (localStorage.getItem('cc-debug') === '1') window.__ccNS = NS;
       }
     } catch {}
   };
   syncSharedNS();
-  setInterval(syncSharedNS, 100);
+  if (!NS && listening) syncSharedNSTimer = setInterval(syncSharedNS, 100);
 
   // ---------- Text ----------
   const ordinal = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
@@ -9763,9 +9766,9 @@
     return { error: '当前无法直接攻击阿尔宙斯（可能今日次数已用完或阶段未开放）' };
   }
   async function btStartFight(key) {
-    if (btJob) return;
+    if (btJob) return false;
     const f = btFights().find((x) => x.key === key);
-    if (!f || !btCanStart(f)) return;
+    if (!f || !btCanStart(f)) return false;
     let res = { error: '该类型暂不支持一键挑战' };
     try {
       if (f.kind === 'bloc') res = btStartBloc();
@@ -9787,6 +9790,7 @@
       if (btNotice?.key === key) { btNotice = null; try { render(true); } catch {} }
     }, 3000);
     render(true);
+    return !bad && !res?.done && !res?.caught && !!(res?.started || res?.running || res?.raidReady);
   }
   function btToggleIgnoreMining() {
     btSetOption('ignoreMining', !btIgnoreMining);
@@ -9795,7 +9799,7 @@
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
   // version (the daily modes' or the Tower's own) to the Events one (kept as 'raid').
-  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'league', 'gym', 'sweep', 'daily', 'sim', 'train', 'loop'];
+  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'league', 'sweep', 'daily', 'loop'];
   let btView = oneOf(store.get('btView', 'raid'), BT_VIEWS, 'raid'), btReg = String(store.get('btReg', '') || '');
   // Fought as the game fights a legend zone: legend zones, Elite tiers, the week's Legendary Mega Raid (tier by tier, as
   // an Elite area), the Mega Raids of the chapters and Arceus's capture fight (the game's legend zone of it, wbz); the
@@ -12829,14 +12833,51 @@
       btRes[key] = r;
     } catch (e) { if (!job.stop) { fault(`fight ${key}`, e); btRes[key] = { failed: true }; } }
     finally { clearInterval(beat); btJob = null; render(true); }
+    if (!job.stop && use?.autoOffline && await btAutoOfflineAfterCompute(key)) job.stop = true;
     return job;
   }
+  function btCastAutoLive(f) {
+    try {
+      if (!f || castKind(f) !== 'catch' || !castAutoCfg().on || !rulesAccepted || !ownsGameLock() || castAutoSweepBlocked() || btJob || btAll) return false;
+      const run = castAutoRun();
+      return !(run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase));
+    } catch { return false; }
+  }
+  function btCastAutoClearOldRun() {
+    try {
+      const run = castAutoRun();
+      if (run && !['away', 'waiting', 'rerolling', 'entering'].includes(run.phase)) setCastAutoRun(null);
+      store.del('castAutoBlocked');
+    } catch {}
+  }
+  // 模拟结束后，若自动离线已开启且这场属于可离线预测的捕获战：
+  // 自动应用最佳队伍（开启自动禁技能时连同禁用招式）并进入挑战，后续自动离线会刷新到标题页计算时间并抓取。
+  async function btAutoOfflineAfterCompute(key) {
+    if (btJob || btAll) return false;
+    try {
+      const f = btFights().find((x) => x.key === key), r = btRes[key];
+      if (!btCastAutoLive(f) || !r?.best || r.failed || r.update || r.shut || r.none || r.stale) return false;
+      if (!btCanStart(f) || btBusy(f)) return false;
+      if (btChanged(r, [r.now, r.best])) return false;
+      const put = !!r.now && r.now.uids.join() === r.best.uids.join();
+      const cut = btAutoBan ? r.best.ban?.bans : null;
+      const bansOn = !cut || Object.entries(cut).every(([u, w]) => banSame(NS.Game.getMon(u)?.ban, w.ban));
+      if (!put || !bansOn || !r.applied) {
+        let ok = btApply(key, 'best', !!cut);
+        if (!ok && cut) ok = btApply(key, 'best', false);
+        if (!ok) return false;
+        render(true);
+      }
+      btCastAutoClearOldRun();
+      return await btStartFight(key);
+    } catch { return false; }
+  }
   // Every fight of a list worked out in turn, as the list showed them; stopping the one under way stops the rest
-  async function btComputeAll(keys) {
+  async function btComputeAll(keys, use = {}) {
     if (btJob || btAll || !keys.length) return;
     const all = btAll = { keys, at: 0 };
     try {
-      for (; all.at < keys.length; all.at++) if ((await btCompute(keys[all.at]))?.stop) break;
+      for (; all.at < keys.length; all.at++) if ((await btCompute(keys[all.at], use?.autoOffline ? { autoOffline: true } : undefined))?.stop) break;
     } finally { btAll = null; render(true); }
   }
   // 供后台自动异色团体战取用模拟器的最优队伍：有当前缓存就直接用，没有就现场算一次
@@ -13568,6 +13609,7 @@
   const catchBase = new Map();
   function checkCatch() {
     if (!ownsGameLock()) return;
+    if (!qauto && !queue.length && !picks.size) { catchBase.clear(); return; }
     const S = NS?.Game?.S;
     if (!S || !Array.isArray(S.mons) || !ADV()) return;
     normQueue();
@@ -14493,6 +14535,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 #cc-panel .cc-drops .cc-link{margin-top:6px}
 #cc-panel .cc-qtop{position:relative;padding:8px 8px 0}
 #cc-panel .cc-dextop{display:flex;flex-direction:column;gap:6px;padding:8px 8px 0}
+#cc-panel .cc-dextop[data-for="dex"]>.cc-views{display:none!important}
 #cc-panel .cc-search{width:100%;height:34px;padding:0 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--text);font:13px system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
 #cc-panel .cc-search::placeholder{color:var(--faint)}
 #cc-panel .cc-search:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(246,196,69,.14)}
@@ -15451,7 +15494,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
 <div class="cc-status"><div class="cc-statebar" data-state="off"><button class="cc-state" type="button" data-run><span class="cc-statei"><span data-state-icon></span><i class="cc-dot"></i></span><span class="cc-statet"><b data-state-title></b><small class="cc-stat"></small></span></button><button class="cc-radd cc-power" type="button" data-power hidden></button></div></div>
 <div class="cc-risk" data-risk hidden><b data-t="riskTitle"></b><p data-t="riskText"></p><button type="button" class="cc-link" data-riskok data-t="riskOk"></button></div>
 <div class="cc-qtop" hidden><div class="cc-dexbar"><input class="cc-search" type="search" autocomplete="off"><label class="cc-dexforms"><input type="checkbox" data-q-forms>${ico('check')}<span data-t="dexForms"></span></label></div><div class="cc-sugs" hidden></div></div>
-<div class="cc-dextop" data-for="dex"><div class="cc-seg cc-wide cc-views"><button type="button" data-dexview="mons" data-t="dexMons"></button><button type="button" data-dexview="shiny" data-t="dexShinies"></button><button type="button" data-dexview="stones" data-t="dexStones"></button><button type="button" data-dexview="automega" data-t="dexAutoMega"></button></div><div class="cc-dexbar" data-monbar><input class="cc-search" type="search" autocomplete="off" data-dex-q><label class="cc-dexforms"><input type="checkbox" data-dex-forms>${ico('check')}<span data-t="dexForms"></span></label></div><div class="cc-dexbar" data-monbar data-dexfold><select data-dex-scope></select><select data-dex-filter></select></div><div class="cc-dexbar" data-stonebar><input class="cc-search" type="search" autocomplete="off" data-stone-q><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-stonebar data-dexfold><span class="cc-seg" role="group"><button type="button" data-stonekind="normal"><span></span></button><button type="button" data-stonekind="shiny">${spark()}<span></span></button></span><select data-stone-way></select></div><div class="cc-dexbar" data-stonebar data-dexfold><select data-stone-scope></select><select data-stone-filter></select></div></div>
+<div class="cc-dextop" data-for="dex"><div class="cc-seg cc-wide pcg-dex-tabs" role="tablist" aria-label="图鉴视图"><button type="button" data-pcg-dex-tab="mons" aria-pressed="false">宝可梦</button><button type="button" data-pcg-dex-tab="shiny" class="cc-sel" aria-pressed="true">闪光图鉴</button><button type="button" data-pcg-dex-tab="stones" aria-pressed="false">进化石</button><button type="button" data-pcg-dex-tab="automega" aria-pressed="false">自动刷石</button></div><div class="cc-seg cc-wide cc-views"><button type="button" data-dexview="mons" data-t="dexMons"></button><button type="button" data-dexview="shiny" data-t="dexShinies"></button><button type="button" data-dexview="stones" data-t="dexStones"></button><button type="button" data-dexview="automega" data-t="dexAutoMega"></button></div><div class="cc-dexbar" data-monbar><input class="cc-search" type="search" autocomplete="off" data-dex-q><label class="cc-dexforms"><input type="checkbox" data-dex-forms>${ico('check')}<span data-t="dexForms"></span></label></div><div class="cc-dexbar" data-monbar data-dexfold><select data-dex-scope></select><select data-dex-filter></select></div><div class="cc-dexbar" data-stonebar><input class="cc-search" type="search" autocomplete="off" data-stone-q><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-stonebar data-dexfold><span class="cc-seg" role="group"><button type="button" data-stonekind="normal"><span></span></button><button type="button" data-stonekind="shiny">${spark()}<span></span></button></span><select data-stone-way></select></div><div class="cc-dexbar" data-stonebar data-dexfold><select data-stone-scope></select><select data-stone-filter></select></div></div>
 <div class="cc-body"></div>
 </div>
 </div>
@@ -15768,6 +15811,10 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     panel.querySelectorAll('[data-dexview]').forEach((b) => b.addEventListener('click', () => {
       setDexView(b.dataset.dexview); body.scrollTop = 0; render(true);
     }));
+    // 图鉴顶部子模块（嵌在旧面板外层的筛选区，需直接绑定点击）
+    panel.querySelectorAll('[data-pcg-dex-tab]').forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation(); pcgSendDexTab(b.dataset.pcgDexTab);
+    }));
     // The filters fold under the search row, one open state for both views
     panel.querySelectorAll('[data-dex-fold]').forEach((b) => b.addEventListener('click', () => {
       store.set('dexFiltersOpen', store.get('dexFiltersOpen', false) !== true); render(true);
@@ -15870,6 +15917,8 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     document.addEventListener('click', pushClick, true);
     document.addEventListener('pointerdown', pushPointer, true);
     body.addEventListener('click', (e) => {
+      const pcgDexTab = e.target.closest?.('[data-pcg-dex-tab]');
+      if (pcgDexTab) { e.preventDefault(); e.stopPropagation(); pcgSendDexTab(pcgDexTab.dataset.pcgDexTab); return; }
       const fold = e.target.closest('[data-fold-key]');
       if (fold) { e.preventDefault(); e.stopPropagation(); toggleFold(fold.dataset.foldKey); return; }
       const foldHead = e.target.closest('.cc-fold-head');
@@ -16015,9 +16064,9 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       const cxAdd = e.target.closest('[data-cx-add]');
       if (cxAdd) { toggleCx(+cxAdd.dataset.cxAdd); tick(true); return; }
       const btx = e.target.closest('[data-bt-all]');
-      if (btx) { btComputeAll(btx.dataset.btAll.split(' ').filter(Boolean)); render(true); return; }
+      if (btx) { btComputeAll(btx.dataset.btAll.split(' ').filter(Boolean), { autoOffline: true }); render(true); return; }
       const btc = e.target.closest('[data-bt-calc]');
-      if (btc) { btCompute(btc.dataset.btCalc); render(true); return; }
+      if (btc) { btCompute(btc.dataset.btCalc, { autoOffline: true }); render(true); return; }
       if (e.target.closest('[data-bt-stop]')) { if (btJob) btJob.stop = true; render(true); return; }
       const btg = e.target.closest('[data-bt-go]');
       if (btg && !btg.hasAttribute('data-bt-apply')) { void btStartFight(btg.dataset.btGo); return; }
@@ -16027,6 +16076,10 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
         const ok = btApply(bta.dataset.btApply, bta.dataset.btWhich || 'best', bta.dataset.btBans === '1');
         render(true);
         if (ok && bta.dataset.btGo === '1') void btStartFight(bta.dataset.btApply);
+        else if (ok) {
+          const f = btFights().find((x) => x.key === bta.dataset.btApply);
+          if (btCastAutoLive(f) && btCanStart(f) && !btBusy(f)) { btCastAutoClearOldRun(); void btStartFight(f.key); }
+        }
         return;
       }
       const btw = e.target.closest('[data-tw-ban]');
@@ -17081,6 +17134,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   // 复用 325-title.js 的离线重放（castAt/castPlay/btEngine.away），加上自动离开、等待继续、换种子重抽与捕获核实。
   // 配置与运行状态存 localStorage（store 的 cc- 前缀），刷新页面后仍可继续；只读取/操作本地存档，不联网。
   let castAutoMissingTicks = 0;
+  let castAutoLeftTitleAt = 0;
   const CAST_AUTO_GO_TXT = /^(继续|繼續|Continuer|Continue)$/i;
   function castAutoSweepBlocked() {
     try {
@@ -17294,6 +17348,10 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   function castAutoToggle() {
     const cfg = castAutoCfg();
     if (cfg.on) { castAutoStop(); return false; }
+    if (!rulesAccepted) {
+      try { if (typeof showToast === 'function') showToast(T().castAutoNeedRules); } catch {}
+      return false;
+    }
     if (castAutoSweepBlocked()) {
       try { if (typeof showToast === 'function') showToast(T().castAutoSweepBlocked); } catch {}
       return false;
@@ -17302,6 +17360,10 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     store.del('castAutoBlocked');
     setCastAutoRun(null);
     castAutoMissingTicks = 0;
+    if (castAutoTarget()) return castAutoStartCurrent();
+    if (NS?.Game?.S?.adv?.battle) {
+      try { if (typeof showToast === 'function') showToast(T().castAutoNoFight); } catch {}
+    }
     return true;
   }
   function castAutoStop() {
@@ -17334,6 +17396,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     const cfg = castAutoCfg(), run = castAutoRun();
     if (!cfg.on || !run) { castAutoMissingTicks = 0; return; }
     if (castAutoSweepBlocked()) return;
+    if (castAutoLeftTitleAt && Date.now() - castAutoLeftTitleAt < 15000) return;
     const go = castAutoGoButton();
     if (!go) return;
     const t = T();
@@ -17354,6 +17417,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       const btn = castAutoGoButton();
       if (!btn) return;
       setCastAutoRun({ ...run, phase: 'away', dueAt: null, updatedAt: Date.now() });
+      castAutoLeftTitleAt = Date.now();
       btn.click();
       return 'clicked';
     }
@@ -17489,6 +17553,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     const t = T();
     let cur = run;
     if (cur && cur.phase === 'entering') {
+      if (!castAutoCaptured(cur.target) && Date.now() - (cur.enteredAt || 0) < 1500) return;
       if (castAutoCaptured(cur.target)) {
         castAutoRecord({
           ok: true, name: cur.name || cur.target?.name || '', rolls: cur.roll || 0,
@@ -19849,7 +19914,7 @@ ${manual}
       // A best not clearly better than the team in place says so under its chance (btNearHTML)
       const near = split && !put ? btNearHTML(r.best, r.now) : '';
       if (r.trained) rows += btHeadHTML(t.btLvNow);
-      if (r.now) rows += line(t.btNow, r.now, split ? '' : lost ? quiet(t.btNoWin) : put ? back || (r.applied ? doneHTML(t.btApplied) : quiet(t.btSame)) : '');
+      if (r.now) rows += line(t.btNow, r.now, split ? '' : lost ? quiet(t.btNoWin) : put ? back || (r.applied ? btAppliedHTML(f) : quiet(t.btSame) + btGoBtn(f)) : '');
       if (split || !r.now) rows += line(t.btBest, r.best, lost ? quiet(t.btNoWin) : put ? back || btAppliedHTML(f) : btApplyHTML(f, r.best.uids), near);
       if (r.trained) rows += btTrainedRowHTML(f, r, split, back);
       const warn = r.stale ? t.btStale : moved ? t.btMoved : btChanged(r, [r.now, (split || !r.now) && r.best, r.trained]) ? t.btChanged : '';
@@ -20000,24 +20065,20 @@ ${manual}
   // Today's draw heads the Events tab, there with it alone before the game has drawn.
   function battleNativeHTML() {
     const t = T(), fights = btFights(), kindOf = (f) => (btHub(f) ? 'raid' : f.kind === 'mch' ? 'mega' : f.kind === 'roam' ? 'zone' : f.kind);
-    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'train' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
+    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega' && kindOf(f) !== 'gym') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
     const lone = mainLone(fights), was = lone ? `<div class="cc-bt"><div class="cc-btg">${btBackRow(lone.team, btBackHTML(''))}</div></div>` : '';
     const autoPanel = castAutoPanelHTML();
     if (!views.length) return `${autoPanel}${was && `<div class="cc-sec">${was}</div>`}<div class="cc-sec cc-empty">${t.btNone}</div>`;
     const view = views.includes(btView) ? btView : views[0], job = btJob ? fights.find((f) => f.key === btJob.key) : null;
-    if (view === 'sweep' || view === 'daily' || view === 'sim' || view === 'train' || view === 'loop') {
+    if (view === 'sweep' || view === 'daily' || view === 'loop') {
       const seg = `<div class="cc-seg cc-wide cc-turns cc-views" role="group">${views.map((v) => `<button type="button" data-bt-view="${v}"${v === view ? ' class="cc-sel"' : ''}>${t.btTabs[v] || v}</button>`).join('')}</div>`;
-      const embed = view === 'sim'
-        ? pcgEmbedHTML('elite', { sub: 'all', fill: true, height: '640px', title: '对战模拟' })
-        : view === 'train'
-          ? pcgEmbedHTML('train', { group: 'single', fill: true, height: '680px', title: '自定义模拟 / 培养方案' })
-          : view === 'loop'
-            ? pcgEmbedHTML('loop', { group: 'single', fill: true, height: '560px', title: '定点循环' })
-            : pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' });
+      const embed = view === 'loop'
+        ? pcgEmbedHTML('loop', { group: 'single', fill: true, height: '560px', title: '定点循环' })
+        : pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' });
       return `${autoPanel}<div class="cc-btviews">${seg}${helpBtn('battle')}</div>${embed}`;
     }
     const seg = (cls, attr, items, sel) => `<div class="cc-seg cc-wide cc-turns${cls}" role="group">${items.map(([k, label, busy]) => `<button type="button" ${attr}="${esc(k)}"${k === sel ? ' class="cc-sel"' : ''}${busy ? ' data-busy' : ''}>${label}</button>`).join('')}</div>`;
-    let list = view === 'all' ? fights.filter((f) => kindOf(f) !== 'mega') : fights.filter((f) => kindOf(f) === view), regs = '';
+    let list = view === 'all' ? fights.filter((f) => kindOf(f) !== 'mega' && kindOf(f) !== 'gym') : fights.filter((f) => kindOf(f) === view), regs = '';
     if (view === 'zone' || view === 'elite') {
       // The region picked last, else the one you are in, else the first
       const order = (NS.STORY.REGIONS || []).map((r) => r.key), rank = (k) => (order.includes(k) ? order.indexOf(k) : order.length);
@@ -20648,6 +20709,35 @@ ${manual}
   // 只隐藏、不销毁，这样一键扫荡/日常等轮询任务不会因为切换页面而被中断。
   var pcgEmbedPool = pcgEmbedPool || new Map();
   var pcgEmbedLayer = pcgEmbedLayer || null, pcgEmbedBound = pcgEmbedBound || false, pcgEmbedScheduled = pcgEmbedScheduled || false;
+  var pcgPendingDexTab = pcgPendingDexTab || '';
+  function pcgDexExtOrigin() {
+    try { return new URL(pcgExtBaseUrl()).origin; } catch (_) { return ''; }
+  }
+  function domMarkPcgDexTab(tab) {
+    if (typeof panel === 'undefined' || !panel) return;
+    panel.querySelectorAll('[data-pcg-dex-tab]').forEach((b) => {
+      const on = b.dataset.pcgDexTab === tab;
+      b.classList.toggle('cc-sel', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+  function pcgSendDexTab(tab) {
+    if (!['mons', 'shiny', 'stones', 'automega'].includes(tab)) return;
+    pcgPendingDexTab = tab;
+    domMarkPcgDexTab(tab);
+    try { setDexView(tab); if (typeof dexControls === 'function') dexControls(); } catch (_) {}
+    let live = null;
+    try {
+      for (const item of pcgEmbedPool.values()) {
+        const src = item?.iframe?.getAttribute('src') || item?.iframe?.src || '';
+        if (/[?&]mod=dex(?:&|$)/.test(src)) { live = item; break; }
+      }
+    } catch (_) {}
+    if (!live?.iframe?.contentWindow) return;
+    const origin = pcgDexExtOrigin();
+    if (!origin) return;
+    try { live.iframe.contentWindow.postMessage({ type: 'pcg-dex-tab', tab }, origin); } catch (_) {}
+  }
   function pcgEmbedHTML(mod, opts) {
     opts = opts || {};
     const base = pcgExtBaseUrl();
@@ -20690,7 +20780,13 @@ ${manual}
       window.addEventListener('resize', run);
       document.addEventListener('scroll', run, true);
       new MutationObserver(run).observe(panel, { attributes: true, attributeFilter: ['style', 'class'] });
-      setInterval(() => { if (panel.classList.contains('cc-open')) run(); }, 800);
+      window.addEventListener('message', (event) => {
+        if (!event.data || event.data.type !== 'pcg-dex-tab-state') return;
+        const origin = pcgDexExtOrigin();
+        if (origin && event.origin !== origin) return;
+        const tab = String(event.data.tab || '');
+        if (['mons', 'shiny', 'stones', 'automega'].includes(tab)) domMarkPcgDexTab(tab);
+      });
     }
     if (!pcgEmbedLayer || !pcgEmbedLayer.isConnected) {
       pcgEmbedLayer = document.createElement('div');
@@ -20716,7 +20812,14 @@ ${manual}
         pcgEmbedLayer.append(wrap);
         live = { wrap, iframe };
         pcgEmbedPool.set(src, live);
-        iframe.addEventListener('load', () => { try { pcgEmbedPostVis(live, live.wanted === true, true); } catch (_) {} });
+        iframe.addEventListener('load', () => {
+          try { pcgEmbedPostVis(live, live.wanted === true, true); } catch (_) {}
+          try {
+            const src = iframe.getAttribute('src') || '';
+            const origin = pcgDexExtOrigin();
+            if (origin && pcgPendingDexTab && /[?&]mod=dex(?:&|$)/.test(src)) iframe.contentWindow?.postMessage({ type: 'pcg-dex-tab', tab: pcgPendingDexTab }, origin);
+          } catch (_) {}
+        });
         pcgEmbedHide(live);
       }
       if (!open) { pcgEmbedHide(live); return; }
@@ -21127,7 +21230,7 @@ ${manual}
   })();
   // ---- 对战页：扩展到 MAIN world 的桥（复用工具箱对战引擎的 HTML 渲染与操作） ----
   (function () {
-    const EMBED_VIEWS = ['sweep', 'daily', 'sim', 'train', 'loop'];
+    const EMBED_VIEWS = ['sweep', 'daily', 'loop'];
     function progressOf() {
       if (btJob) {
         const total = +btJob.total || 0, done = +btJob.runs || 0;
@@ -21149,7 +21252,7 @@ ${manual}
           try {
             const u = new URL(m[1]);
             const mod = u.searchParams.get('mod'), sub = u.searchParams.get('sub');
-            const view = mod === 'train' ? 'train' : mod === 'loop' ? 'loop' : sub === 'sweep' ? 'sweep' : sub === 'daily' ? 'daily' : mod === 'elite' ? 'sim' : null;
+            const view = mod === 'loop' ? 'loop' : sub === 'sweep' ? 'sweep' : sub === 'daily' ? 'daily' : null;
             if (view) return { ok: true, embedView: view, busy: !!(btJob || btAll), options: opts, progress: progressOf() };
           } catch (_) {}
         }

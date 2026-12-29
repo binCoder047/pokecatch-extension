@@ -106,7 +106,15 @@
     try { document.querySelectorAll('iframe').forEach(frame => { try { frame.contentWindow?.postMessage({ type: 'pcg-embed-visibility', visible: vis }, '*'); } catch (_) {} }); } catch (_) {}
     if (vis) {
       if (!chapterModule.hidden) chapterPanel?.refresh?.();
-      if (!dexModule.hidden) dexPanel?.refresh?.();
+      if (!dexModule.hidden) {
+        if (dexTab === 'shiny') shinyDexPanel?.refresh?.();
+        else if (dexTab === 'automega') {
+          void (async () => {
+            const r = await send(filter === 'overview' ? 'mega-overview' : 'mega-status');
+            if (!dexModule.hidden && dexTab === 'automega') sync(r);
+          })();
+        } else dexPanel?.refresh?.();
+      }
       if (!shinyModule.hidden) shinyPanel?.refresh?.();
       if (!battleModule.hidden) battlePanel?.refresh?.();
       if (!trainModule.hidden) trainPanel?.refresh?.();
@@ -159,7 +167,7 @@
   const craft=window.SpiderCraftPanel.setup(send);
   const loop=window.SpiderLoopPanel.setup(send);
   const candy=window.SpiderCandyPanel.setup(send);
-  const filterPanel=window.SpiderFilterPanel.setup();
+  const filterPanel=window.SpiderFilterPanel.setup(send);
   const banPanel=window.SpiderBanPanel.setup(send);
   const eggPanel=window.SpiderEggPanel.setup(send);
   const tradePanel=window.SpiderTradePanel.setup(send);
@@ -220,6 +228,67 @@
   const battlePanel=window.PcgBattlePanel.setup(send);
   const chapterPanel=window.PcgLegacyPanel.mount(send,'chapter',byId('chapter-root'),chapterModule);
   const dexPanel=window.PcgLegacyPanel.mount(send,'dex',byId('dex-root'),dexModule);
+  const shinyDexPanel=window.SpiderShinyDexPanel.setup(send);
+  const dexTabButtons=[...document.querySelectorAll('[data-dex-tab]')];
+  const shinyDexPage=byId('shiny-dex-page');
+  const dexLegacyWrap=byId('dex-legacy-wrap');
+  const dexMegaWrap=byId('dex-mega-wrap');
+  const megaHome=megaModule.parentNode;
+  const megaHomeNext=megaModule.nextSibling;
+  let megaInDex=false;
+  function setMegaInDex(on){
+    if(on){
+      if(dexMegaWrap&&megaModule.parentNode!==dexMegaWrap){dexMegaWrap.appendChild(megaModule);megaInDex=true;}
+      megaModule.hidden=false;
+      const title=byId('mega-title');if(title)title.textContent='Mega 石自动刷';
+    }else if(megaInDex){
+      if(megaHome){if(megaHomeNext&&megaHomeNext.parentNode===megaHome)megaHome.insertBefore(megaModule,megaHomeNext);else megaHome.appendChild(megaModule);}
+      megaInDex=false;
+      megaModule.hidden=true;
+    }
+  }
+  let dexTab='shiny';
+  try{dexTab=localStorage.getItem('pcgDexTab')||'shiny';}catch{}
+  function showDexTab(tab){
+    dexTab=['mons','shiny','stones','automega'].includes(tab)?tab:'shiny';
+    try{localStorage.setItem('pcgDexTab',dexTab);}catch{}
+    for(const b of dexTabButtons)b.setAttribute('aria-pressed',String(b.dataset.dexTab===dexTab));
+    if(dexModule.hidden)return;
+    const auto=dexTab==='automega';
+    if(shinyDexPage)shinyDexPage.hidden=dexTab!=='shiny';
+    if(dexLegacyWrap)dexLegacyWrap.hidden=dexTab==='shiny'||auto;
+    if(dexMegaWrap)dexMegaWrap.hidden=!auto;
+    setMegaInDex(auto);
+    try{if(window.parent!==window)window.parent.postMessage({type:'pcg-dex-tab-state',tab:dexTab},hostOrigin||'*');}catch{}
+    if(auto){
+      fingerprint='';cardsFingerprint='';
+      render();
+      void send('mega-mine-ui-op',{options:{op:'setview',page:'dex',view:'automega'}}).catch(()=>{});
+      void (async()=>{
+        const r=await send(filter==='overview'?'mega-overview':'mega-status');
+        if(!dexModule.hidden&&dexTab==='automega')sync(r);
+      })();
+      return;
+    }
+    const want=dexTab;
+    const apply=async()=>{
+      if(dexModule.hidden||dexTab!==want)return;
+      const r=await send('mega-mine-ui-op',{options:{op:'setview',page:'dex',view:want}});
+      if(dexModule.hidden||dexTab!==want)return;
+      if(!r||r.ok===false){setTimeout(()=>void apply(),400);return;}
+      if(want==='shiny'){void shinyDexPanel?.refresh?.();}
+      else{void dexPanel?.refresh?.();}
+    };
+    void apply();
+  }
+  for(const b of dexTabButtons)b.onclick=()=>showDexTab(b.dataset.dexTab);
+  window.addEventListener('message',event=>{
+    if(event.source!==window.parent||!event.data||event.data.type!=='pcg-dex-tab')return;
+    if(event.origin!==hostOrigin&&event.origin!==location.origin)return;
+    const tab=String(event.data.tab||'');
+    if(['mons','shiny','stones','automega'].includes(tab))showDexTab(tab);
+  });
+  showDexTab(dexTab);
   const shinyPanel=window.PcgLegacyPanel.mount(send,'shiny',byId('shiny-root'),shinyModule);
   const mine=window.PcgMinePanel.setup(send);
   let raidRequestedAt=-Infinity;
@@ -270,6 +339,7 @@
   let modulePosition;
   let moduleChanged=false;
   function openModule(name){
+    if(name!=='dex'&&megaInDex)setMegaInDex(false);
     const megaWasOpen=!megaModule.hidden;
     if(megaWasOpen&&name!=='mega'){
       modulePosition=readPosition();
@@ -288,7 +358,7 @@
     if(name==='elite')void elitePanel?.onOpen?.();
     if(name==='split')void splitPanel?.refresh?.();
     if(name==='chapter')void chapterPanel?.refresh?.();
-    if(name==='dex')void dexPanel?.refresh?.();
+    if(name==='dex')showDexTab(dexTab);
     if(name==='shiny')void shinyPanel?.refresh?.();
     if(name==='battle')void battlePanel?.refresh?.();
     if(name==='train')void trainPanel?.refresh?.();
@@ -337,7 +407,7 @@
     const request={type,...data};
     if(floating)return new Promise(resolve=>{
       const id=++messageId;
-      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-raid-auto-start'?95000:type==='mega-trade-scan'?15000:type==='mega-trade-prepare'?32000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type.startsWith('mega-mine-')?(type==='mega-mine-calc-search-run'?185000:(type==='mega-mine-train-op'||type==='mega-mine-battle-op'||type==='mega-mine-ui-op')?15000:8000):1800);
+      const deadline=setTimeout(()=>{replies.delete(id);resolve(null);},type==='mega-verify'?5000:type==='mega-elite-apply'?8000:type==='mega-raid-auto-start'?95000:type==='mega-trade-scan'?15000:type==='mega-trade-prepare'?32000:type==='mega-dex-read'?15000:type==='mega-dex-show'?8000:type==='mega-berry-keep-state'?8000:type==='mega-pokeblock'&&data.options?.op==='feed'?62000:type.startsWith('mega-mine-')?(type==='mega-mine-calc-search-run'?185000:(type==='mega-mine-train-op'||type==='mega-mine-battle-op'||type==='mega-mine-ui-op')?15000:8000):1800);
       replies.set(id,state=>{clearTimeout(deadline);replies.delete(id);resolve(state);});
       window.parent.postMessage({type:'mega-frame-request',id,request},hostOrigin);
     });
@@ -818,15 +888,15 @@
     if(window.pcgEmbedVisible&&!window.pcgEmbedVisible())return;
     if(busy||document.hidden||!panelExposed)return;
     if(!eggModule.hidden)void eggPanel.refreshDock();
-    void casino.refresh();
+    if(!casinoModule.hidden)void casino.refresh();
     if(!splitModule.hidden)void splitPanel?.poll?.();
     if(!chapterModule.hidden)void chapterPanel?.poll?.();
-    if(!dexModule.hidden)void dexPanel?.poll?.();
+    if(!dexModule.hidden&&dexTab!=='shiny'&&dexTab!=='automega')void dexPanel?.poll?.();
     if(!shinyModule.hidden)void shinyPanel?.poll?.();
     if(!battleModule.hidden)void battlePanel?.poll?.();
     if(!trainModule.hidden)void trainPanel?.poll?.();
     if(!mineModule.hidden)void mine?.poll?.();
-    void block.refresh();
+    if(!blockModule.hidden)void block.refresh();
     if(!craftModule.hidden)void craft.refresh();
     if(!loopModule.hidden)void loop.refresh();
     if(!candyModule.hidden)void candy.refresh();

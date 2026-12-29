@@ -127,9 +127,9 @@
     return { error: '当前无法直接攻击阿尔宙斯（可能今日次数已用完或阶段未开放）' };
   }
   async function btStartFight(key) {
-    if (btJob) return;
+    if (btJob) return false;
     const f = btFights().find((x) => x.key === key);
-    if (!f || !btCanStart(f)) return;
+    if (!f || !btCanStart(f)) return false;
     let res = { error: '该类型暂不支持一键挑战' };
     try {
       if (f.kind === 'bloc') res = btStartBloc();
@@ -151,6 +151,7 @@
       if (btNotice?.key === key) { btNotice = null; try { render(true); } catch {} }
     }, 3000);
     render(true);
+    return !bad && !res?.done && !res?.caught && !!(res?.started || res?.running || res?.raidReady);
   }
   function btToggleIgnoreMining() {
     btSetOption('ignoreMining', !btIgnoreMining);
@@ -159,7 +160,7 @@
   // modes and the Battle Tower; the Mega Raids as one; the roaming legends with the legend zones) and, for legend zones
   // and Elite legends, a region. One with no fight left falls back to the first with one; one kept from an earlier
   // version (the daily modes' or the Tower's own) to the Events one (kept as 'raid').
-  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'league', 'gym', 'sweep', 'daily', 'sim', 'train', 'loop'];
+  const BT_VIEWS = ['all', 'raid', 'zone', 'elite', 'league', 'sweep', 'daily', 'loop'];
   let btView = oneOf(store.get('btView', 'raid'), BT_VIEWS, 'raid'), btReg = String(store.get('btReg', '') || '');
   // Fought as the game fights a legend zone: legend zones, Elite tiers, the week's Legendary Mega Raid (tier by tier, as
   // an Elite area), the Mega Raids of the chapters and Arceus's capture fight (the game's legend zone of it, wbz); the

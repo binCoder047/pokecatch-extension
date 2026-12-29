@@ -1,9 +1,9 @@
 /* 对战预测面板模块：原生战斗卡片由 MAIN world 桥渲染（复用工具箱对战引擎），
-   扫荡/日常/模拟/自定义模拟/循环视图通过嵌套 panel 子页面展示各自模块。 */
+   扫荡/日常/自定义模拟/循环视图通过嵌套 panel 子页面展示各自模块。 */
 (() => {
   'use strict';
-  const EMBED_VIEWS = ['sweep', 'daily', 'sim', 'train', 'loop'];
-  const VIEW_LABELS = [['all', '全部'], ['raid', '活动'], ['zone', '传说'], ['elite', '精英'], ['league', '联盟'], ['gym', '开荒'], ['sweep', '扫荡'], ['daily', '日常'], ['sim', '模拟'], ['train', '自定义模拟'], ['loop', '循环']];
+  const EMBED_VIEWS = ['sweep', 'daily', 'loop'];
+  const VIEW_LABELS = [['all', '全部'], ['raid', '活动'], ['zone', '传说'], ['elite', '精英'], ['league', '联盟'], ['sweep', '扫荡'], ['daily', '日常'], ['loop', '循环']];
   let send = null, moduleEl = null, rootEl = null;
   let html = '', embedView = null, err = '', busy = false, busyOther = false, busyKey = '', lastOut = '';
   let options = { ignoreMining: false, autoBan: true, borrowFriend: true }, progress = null;
@@ -57,10 +57,8 @@ body.pcg-mod-battle .casino-scroll{overflow-y:auto!important;max-height:100%!imp
   }
   function embedSrc(view) {
     if (view === 'sweep' || view === 'daily') return `panel.html?pcg=1&group=single&mod=elite&sub=${view}`;
-    if (view === 'sim') return 'panel.html?pcg=1&group=single&mod=elite&sub=all';
-    if (view === 'train') return 'panel.html?pcg=1&group=single&mod=train';
     if (view === 'loop') return 'panel.html?pcg=1&group=single&mod=loop';
-    return 'panel.html?pcg=1&group=single&mod=elite&sub=all';
+    return '';
   }
   function renderTabbar(active) {
     return `<div class="pcg-train-root"><div class="cc-btviews"><div class="cc-seg cc-wide cc-turns cc-views" role="group">${VIEW_LABELS.map(([k, label]) => `<button type="button" data-bp-view="${k}"${k === active ? ' class="cc-sel"' : ''}>${label}</button>`).join('')}</div></div></div>`;

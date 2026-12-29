@@ -89,6 +89,7 @@
     function visible() {
       if (window.pcgEmbedVisible && !window.pcgEmbedVisible()) return false;
       if (!moduleEl || moduleEl.hidden) return false;
+      if (container.closest('[hidden]')) return false;
       const sc = scopeOf();
       if (sc && sc.hidden) return false;
       return true;
@@ -122,7 +123,8 @@
       }
       let out = '';
       if (embed === 'mega') {
-        out = `<div class="pcg-legacy-back"><button type="button" data-pcg-legacy-back="1">← 返回图鉴</button></div><iframe class="pcg-legacy-iframe" src="panel.html?pcg=1&group=single&mod=mega" title="Mega 石自动刷"></iframe>`;
+        // 自动刷石已直接内嵌在图鉴模块中，这里不再创建嵌套 iframe
+        out = '';
       } else if (err && !html) {
         out = `<div class="pcg-legacy-err">${esc(err)}</div>`;
       } else if (html) {

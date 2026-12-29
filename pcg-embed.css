@@ -59,6 +59,12 @@ body.pcg-embed .egg-option-header{color:#f5ead8!important}
 body.pcg-embed .filter-sub-item{background:rgba(27,33,42,.72)!important;color:#f5ead8!important;border-color:#51483d!important}
 body.pcg-embed .filter-sub-item span{color:#f5ead8!important}
 body.pcg-embed .filter-sub-label{color:#cfc2ae!important}
+body.pcg-embed .filter-help,body.pcg-embed .berry-keep-empty{color:#cfc2ae!important}
+body.pcg-embed .berry-keep-chip{background:rgba(27,33,42,.8)!important;border-color:#51483d!important;color:#f5ead8!important}
+body.pcg-embed .berry-keep-chip small{color:#cfc2ae!important}
+body.pcg-embed .berry-keep-chip.is-on{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;border-color:#e2b94d!important;color:#21170c!important}
+body.pcg-embed .berry-keep-chip.is-on small{color:#3a2a10!important}
+body.pcg-embed .berry-keep-stock-row input[type=number]{background:rgba(20,16,22,.62)!important;border-color:#51483d!important;color:#f5ead8!important}
 body.pcg-embed .filter-scope-tabs{background:rgba(0,0,0,.28)!important;border-color:#51483d!important}
 body.pcg-embed .filter-scope-tab{color:#f5ead8!important;background:transparent!important}
 body.pcg-embed .filter-scope-tab[aria-pressed="true"]{background:linear-gradient(180deg,#d8a72f,#b98a22)!important;color:#21170c!important;box-shadow:none!important}
@@ -79,6 +85,12 @@ body.pcg-sub-all .elite-mode-tab[data-mode="sweep"],
 body.pcg-sub-all .elite-mode-tab[data-mode="daily"],
 body.pcg-sub-all .elite-mode-divider-extra { display:none!important; }
 body.pcg-sub-sweep .elite-form, body.pcg-sub-daily .elite-form { gap:6px; }
+/* 图鉴内嵌自动刷石：复用同一面板内的 Mega 模块，保持整页单滚动 */
+body.pcg-embed #dex-mega-wrap{flex:none!important;height:auto!important;min-height:0!important;overflow:visible!important}
+body.pcg-embed #dex-mega-wrap #mega-module{flex:none!important;height:auto!important;min-height:0!important;overflow:visible!important}
+body.pcg-embed #dex-mega-wrap #mega-module main,
+body.pcg-embed #dex-mega-wrap #queue-order,
+body.pcg-embed #dex-mega-wrap .mega-header>.task{flex:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
 /* v4.8：自动刷石嵌入页改为整页单滚动：队列列表与石头列表不再各自出滚动条，避免双滚动条卡住筛选滚动 */
 body.pcg-embed.pcg-mod-mega{height:auto!important;min-height:100vh!important;overflow-y:visible!important}
 body.pcg-embed.pcg-mod-mega .module-workspace,

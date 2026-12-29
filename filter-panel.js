@@ -10,6 +10,8 @@
     tradeFirstStage: 'spiderTradeFirstStageEnabled',
     tradeVerdict: 'spiderTradeVerdictEnabled',
     tradeMarket: 'spiderTradeMarketEnabled',
+    tradeKeep: 'spiderTradeKeepEnabled',
+    familyJump: 'spiderFamilyJumpEnabled',
     battle: 'spiderBattleOptEnabled',
     pc: 'spiderPcFilterEnabled',
     pen: 'spiderPenFilterEnabled',
@@ -17,6 +19,7 @@
     pcItems: 'spiderPcFilterItems',
     penItems: 'spiderPenFilterItems',
     berry: 'spiderBerryEffectEnabled',
+    berryKeep: 'spiderBerryKeepV1',
     skipHeal: 'spiderSkipHealFxEnabled',
     skipGeode: 'spiderSkipGeodeFxEnabled',
     skipRank: 'spiderSkipRankFxEnabled',
@@ -32,7 +35,34 @@
     folds: 'spiderFilterFolds',
   };
 
-  function setup() {
+  const BERRY_FAMILY_LABEL = { capture: '捕获率', dex: '未抓', shiny: '异色', roam: '游走', horde: '群战' };
+  const BERRY_TIER_LABEL = { common: '常见', uncommon: '少见', rare: '稀有' };
+  const BERRY_WHAT = { capture: '抓到的机会', rare: '遇到这一档稀有度的机会', dex: '遇到没抓过的机会', xp: '得到的经验', money: '得到的金钱', shiny: '遇到异色的机会', roam: '游走神兽出现的机会', horde: '遇到群战的机会' };
+  function tidyBerryKeep(value) {
+    const v = value && typeof value === 'object' ? value : {};
+    const raw = Number(v.keep);
+    return {
+      on: v.on === true,
+      keys: Array.isArray(v.keys) ? [...new Set(v.keys.filter(key => typeof key === 'string' && key))] : [],
+      keep: Number.isFinite(raw) ? Math.min(9999, Math.max(0, Math.floor(raw))) : 5,
+      account: typeof v.account === 'string' ? v.account : '',
+      note: typeof v.note === 'string' ? v.note : '',
+    };
+  }
+  function berryEffectLabel(item) {
+    const { family, mult, tier, only, name } = item || {};
+    if (only) return '只出' + (BERRY_TIER_LABEL[only] || only);
+    if (family === 'rare') return (BERRY_TIER_LABEL[tier] || tier || '') + '×' + mult;
+    if (family === 'xp' || family === 'money') return (family === 'xp' ? '经验' : '钱') + '+' + Math.round((Number(mult || 1) - 1) * 100) + '%';
+    return BERRY_FAMILY_LABEL[family] ? BERRY_FAMILY_LABEL[family] + '×' + mult : (name || '');
+  }
+  function berryTimeText(ms) {
+    const minutes = Math.max(1, Math.ceil((Number(ms) || 0) / 60000));
+    if (minutes < 60) return minutes + ' 分钟';
+    return Math.floor(minutes / 60) + ' 小时 ' + (minutes % 60) + ' 分';
+  }
+
+  function setup(send) {
     const byId = id => document.getElementById(id);
     const tradeToggle = byId('filter-trade-toggle');
     const tradeSub = byId('filter-trade-sub');
@@ -41,6 +71,8 @@
     const tradeHeat = byId('filter-trade-heat');
     const tradeVerdict = byId('filter-trade-verdict');
     const tradeMarket = byId('filter-trade-market');
+    const tradeKeep = byId('filter-trade-keep');
+    const familyJump = byId('filter-family-jump');
     const wantedFilters = [
       [byId('filter-trade-uncollected'), KEYS.tradeUncollected, '未收集'],
       [byId('filter-trade-first-stage'), KEYS.tradeFirstStage, '初始形态'],
@@ -56,6 +88,15 @@
     const pcItemToggles = [...document.querySelectorAll('[data-pc-item]')];
     const penItemToggles = [...document.querySelectorAll('[data-pen-item]')];
     const berryToggle = byId('filter-berry-toggle');
+    const berryKeepEnabled = byId('filter-berry-keep-enabled');
+    const berryKeepStock = byId('filter-berry-keep-stock');
+    const berryKeepList = byId('berry-keep-list');
+    const berryKeepNote = byId('berry-keep-note');
+    let berryKeepSet = tidyBerryKeep(null);
+    let berryKeepLive = null;
+    let berryKeepSaving = false;
+    let berryKeepFetching = false;
+    let berryKeepTimer = null;
     const skipToggles = [
       [byId('filter-skip-heal'), KEYS.skipHeal, '跳过治疗动画'],
       [byId('filter-skip-geode'), KEYS.skipGeode, '跳过开晶洞动画'],
@@ -71,8 +112,120 @@
     const note = byId('filter-status');
 
     // Prevent clicking switches inside <summary> from toggling fold
-    for (const sw of [tradeToggle, battleToggle, pcToggle, penToggle]) {
+    for (const sw of [tradeToggle, battleToggle, pcToggle, penToggle, berryKeepEnabled]) {
       if (sw) sw.onclick = e => e.stopPropagation();
+    }
+
+    function makeEl(tag, className, text) {
+      const node = document.createElement(tag);
+      if (className) node.className = className;
+      if (text != null) node.textContent = text;
+      return node;
+    }
+    function drawBerryKeep() {
+      if (!berryKeepEnabled) return;
+      berryKeepEnabled.checked = berryKeepSet.on;
+      berryKeepEnabled.disabled = berryKeepSaving;
+      if (berryKeepStock) {
+        berryKeepStock.disabled = berryKeepSaving;
+        if (document.activeElement !== berryKeepStock) berryKeepStock.value = String(berryKeepSet.keep);
+      }
+      const live = berryKeepLive;
+      const list = Array.isArray(live?.list) ? live.list : [];
+      if (berryKeepList) {
+        const items = list.filter(item => item && (item.have > 0 || berryKeepSet.keys.includes(item.key)));
+        if (!items.length) {
+          berryKeepList.replaceChildren(makeEl('span', 'berry-keep-empty', live?.error || '打开游戏后可以设置。'));
+        } else {
+          berryKeepList.replaceChildren(...items.map(item => {
+            const on = berryKeepSet.keys.includes(item.key);
+            const chip = makeEl('button', 'berry-keep-chip' + (on ? ' is-on' : ''));
+            chip.type = 'button';
+            chip.disabled = berryKeepSaving;
+            chip.setAttribute('aria-pressed', String(on));
+            chip.dataset.key = item.key;
+            chip.title = (BERRY_WHAT[item.family] || '') + '，背包有 ' + item.have + ' 个';
+            chip.append(makeEl('span', '', berryEffectLabel(item)), makeEl('small', '', '剩 ' + item.have));
+            chip.onclick = () => {
+              if (berryKeepSaving) return;
+              const fam = item.family;
+              const keys = on ? berryKeepSet.keys.filter(key => key !== item.key) : [
+                ...berryKeepSet.keys.filter(key => {
+                  const other = list.find(x => x && x.key === key);
+                  return (other?.family || '') !== fam;
+                }),
+                item.key,
+              ];
+              void saveBerryKeep({ keys });
+            };
+            return chip;
+          }));
+        }
+      }
+      if (berryKeepNote) {
+        let text = '';
+        if (!live || live.error) text = live?.error || berryKeepSet.note || '打开游戏页后可读取背包中的树果。';
+        else if (berryKeepSet.on) {
+          const active = list.filter(item => item && berryKeepSet.keys.includes(item.key));
+          const parts = active.map(item => {
+            const name = berryEffectLabel(item);
+            if (item.left > 0) return name + ' 还有 ' + berryTimeText(item.left);
+            if (item.busy) return name + ' 等同类树果结束';
+            if (item.have <= berryKeepSet.keep) return name + ' 不够了，有了再吃';
+            return name + ' 准备吃';
+          });
+          text = parts.length ? parts.join('，') : '先在下面点选要一直保持的树果效果。';
+        } else if (berryKeepSet.note) text = '已停止：' + berryKeepSet.note;
+        else if (berryKeepSet.keys.length) text = '已选好 ' + berryKeepSet.keys.length + ' 种效果，开启后自动保持。';
+        berryKeepNote.textContent = text;
+      }
+    }
+    async function refreshBerryKeep() {
+      if (berryKeepSaving || berryKeepFetching) return;
+      if (!send) { drawBerryKeep(); return; }
+      berryKeepFetching = true;
+      try {
+        const reply = await send('mega-berry-keep-state');
+        if (!berryKeepSaving && reply?.live) berryKeepLive = reply.live;
+        if (!berryKeepSaving && reply?.set) berryKeepSet = tidyBerryKeep(reply.set);
+      } catch (error) {
+        berryKeepLive = { error: String(error?.message || error) };
+      } finally {
+        berryKeepFetching = false;
+        drawBerryKeep();
+      }
+    }
+    async function saveBerryKeep(patch) {
+      if (berryKeepSaving) return;
+      const next = tidyBerryKeep({ ...berryKeepSet, ...patch, note: '' });
+      if (next.on && !next.keys.length) {
+        next.on = false;
+        if (berryKeepNote) berryKeepNote.textContent = '先在下面点选要一直保持的树果效果，再开启。';
+      }
+      if (next.on && !next.account && berryKeepLive?.account) next.account = berryKeepLive.account;
+      berryKeepSaving = true;
+      berryKeepSet = next;
+      drawBerryKeep();
+      try { await chrome.storage.local.set({ [KEYS.berryKeep]: next }); } catch {}
+      berryKeepSaving = false;
+      await refreshBerryKeep();
+    }
+    if (berryKeepEnabled) {
+      berryKeepEnabled.onchange = () => {
+        if (berryKeepEnabled.checked && !berryKeepSet.keys.length) {
+          berryKeepEnabled.checked = false;
+          if (berryKeepNote) berryKeepNote.textContent = '先在下面点选要一直保持的树果效果，再开启。';
+          return;
+        }
+        void saveBerryKeep({ on: berryKeepEnabled.checked });
+      };
+    }
+    if (berryKeepStock) {
+      berryKeepStock.onchange = () => {
+        const val = Math.min(9999, Math.max(0, Math.floor(Number(berryKeepStock.value) || 0)));
+        berryKeepStock.value = String(val);
+        void saveBerryKeep({ keep: val });
+      };
     }
 
     for (const det of foldEls) {
@@ -89,6 +242,7 @@
     }
 
     function sync(data) {
+      berryKeepSet = tidyBerryKeep(data?.[KEYS.berryKeep]);
       const tradeOn = data?.[KEYS.trade] !== false;
       tradeToggle.checked = tradeOn;
       if (tradeSub) tradeSub.hidden = !tradeOn;
@@ -97,6 +251,8 @@
       if (tradeHeat) tradeHeat.checked = data?.[KEYS.tradeHeat] !== false;
       tradeVerdict.checked = data?.[KEYS.tradeVerdict] !== false;
       tradeMarket.checked = data?.[KEYS.tradeMarket] !== false;
+      if (tradeKeep) tradeKeep.checked = data?.[KEYS.tradeKeep] !== false;
+      if (familyJump) familyJump.checked = data?.[KEYS.familyJump] !== false;
       for (const [toggle, key] of wantedFilters) toggle.checked = data?.[key] !== false;
 
       const battleOn = data?.[KEYS.battle] !== false;
@@ -136,6 +292,7 @@
           if (k in foldMap) el.open = foldMap[k] === true;
         }
       }
+      if (!berryKeepSaving) drawBerryKeep();
     }
 
     chrome.storage.onChanged.addListener((changes, area) => {
@@ -149,6 +306,7 @@
         const data = await chrome.storage.local.get(Object.values(KEYS));
         sync(data);
       } catch {}
+      if (berryKeepEnabled) void refreshBerryKeep();
     }
 
     tradeToggle.onchange = async () => {
@@ -183,6 +341,20 @@
       await chrome.storage.local.set({ [KEYS.tradeVerdict]: tradeVerdict.checked }).catch(() => {});
       note.textContent = (tradeVerdict.checked ? '已开启' : '已关闭') + '交换判定显示。';
     };
+
+    if (tradeKeep) {
+      tradeKeep.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.tradeKeep]: tradeKeep.checked }).catch(() => {});
+        note.textContent = (tradeKeep.checked ? '已开启' : '已关闭') + '交换时「存几限几」标记。';
+      };
+    }
+
+    if (familyJump) {
+      familyJump.onchange = async () => {
+        await chrome.storage.local.set({ [KEYS.familyJump]: familyJump.checked }).catch(() => {});
+        note.textContent = (familyJump.checked ? '已开启' : '已关闭') + '精灵详情家族跳转。';
+      };
+    }
 
     for (const [toggle, key, name] of wantedFilters) {
       toggle.onchange = async () => {
@@ -285,6 +457,12 @@
       if (Object.values(KEYS).some(k => k in changes)) void refresh();
     });
 
+    if (berryKeepEnabled) {
+      berryKeepTimer = setInterval(() => {
+        const moduleEl = byId('filter-module');
+        if (moduleEl && !moduleEl.hidden && !berryKeepSaving) void refreshBerryKeep();
+      }, 5000);
+    }
     void refresh();
     return { refresh };
   }

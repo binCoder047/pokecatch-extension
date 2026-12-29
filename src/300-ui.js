@@ -205,7 +205,7 @@
 <div class="cc-status"><div class="cc-statebar" data-state="off"><button class="cc-state" type="button" data-run><span class="cc-statei"><span data-state-icon></span><i class="cc-dot"></i></span><span class="cc-statet"><b data-state-title></b><small class="cc-stat"></small></span></button><button class="cc-radd cc-power" type="button" data-power hidden></button></div></div>
 <div class="cc-risk" data-risk hidden><b data-t="riskTitle"></b><p data-t="riskText"></p><button type="button" class="cc-link" data-riskok data-t="riskOk"></button></div>
 <div class="cc-qtop" hidden><div class="cc-dexbar"><input class="cc-search" type="search" autocomplete="off"><label class="cc-dexforms"><input type="checkbox" data-q-forms>${ico('check')}<span data-t="dexForms"></span></label></div><div class="cc-sugs" hidden></div></div>
-<div class="cc-dextop" data-for="dex"><div class="cc-seg cc-wide cc-views"><button type="button" data-dexview="mons" data-t="dexMons"></button><button type="button" data-dexview="shiny" data-t="dexShinies"></button><button type="button" data-dexview="stones" data-t="dexStones"></button><button type="button" data-dexview="automega" data-t="dexAutoMega"></button></div><div class="cc-dexbar" data-monbar><input class="cc-search" type="search" autocomplete="off" data-dex-q><label class="cc-dexforms"><input type="checkbox" data-dex-forms>${ico('check')}<span data-t="dexForms"></span></label></div><div class="cc-dexbar" data-monbar data-dexfold><select data-dex-scope></select><select data-dex-filter></select></div><div class="cc-dexbar" data-stonebar><input class="cc-search" type="search" autocomplete="off" data-stone-q><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-stonebar data-dexfold><span class="cc-seg" role="group"><button type="button" data-stonekind="normal"><span></span></button><button type="button" data-stonekind="shiny">${spark()}<span></span></button></span><select data-stone-way></select></div><div class="cc-dexbar" data-stonebar data-dexfold><select data-stone-scope></select><select data-stone-filter></select></div></div>
+<div class="cc-dextop" data-for="dex"><div class="cc-seg cc-wide pcg-dex-tabs" role="tablist" aria-label="图鉴视图"><button type="button" data-pcg-dex-tab="mons" aria-pressed="false">宝可梦</button><button type="button" data-pcg-dex-tab="shiny" class="cc-sel" aria-pressed="true">闪光图鉴</button><button type="button" data-pcg-dex-tab="stones" aria-pressed="false">进化石</button><button type="button" data-pcg-dex-tab="automega" aria-pressed="false">自动刷石</button></div><div class="cc-seg cc-wide cc-views"><button type="button" data-dexview="mons" data-t="dexMons"></button><button type="button" data-dexview="shiny" data-t="dexShinies"></button><button type="button" data-dexview="stones" data-t="dexStones"></button><button type="button" data-dexview="automega" data-t="dexAutoMega"></button></div><div class="cc-dexbar" data-monbar><input class="cc-search" type="search" autocomplete="off" data-dex-q><label class="cc-dexforms"><input type="checkbox" data-dex-forms>${ico('check')}<span data-t="dexForms"></span></label></div><div class="cc-dexbar" data-monbar data-dexfold><select data-dex-scope></select><select data-dex-filter></select></div><div class="cc-dexbar" data-stonebar><input class="cc-search" type="search" autocomplete="off" data-stone-q><button class="cc-dexforms cc-filterbtn" type="button" data-dex-fold aria-expanded="false">${ico('sliders')}<span></span></button></div><div class="cc-dexbar" data-stonebar data-dexfold><span class="cc-seg" role="group"><button type="button" data-stonekind="normal"><span></span></button><button type="button" data-stonekind="shiny">${spark()}<span></span></button></span><select data-stone-way></select></div><div class="cc-dexbar" data-stonebar data-dexfold><select data-stone-scope></select><select data-stone-filter></select></div></div>
 <div class="cc-body"></div>
 </div>
 </div>
@@ -522,6 +522,10 @@
     panel.querySelectorAll('[data-dexview]').forEach((b) => b.addEventListener('click', () => {
       setDexView(b.dataset.dexview); body.scrollTop = 0; render(true);
     }));
+    // 图鉴顶部子模块（嵌在旧面板外层的筛选区，需直接绑定点击）
+    panel.querySelectorAll('[data-pcg-dex-tab]').forEach((b) => b.addEventListener('click', (e) => {
+      e.preventDefault(); e.stopPropagation(); pcgSendDexTab(b.dataset.pcgDexTab);
+    }));
     // The filters fold under the search row, one open state for both views
     panel.querySelectorAll('[data-dex-fold]').forEach((b) => b.addEventListener('click', () => {
       store.set('dexFiltersOpen', store.get('dexFiltersOpen', false) !== true); render(true);
@@ -624,6 +628,8 @@
     document.addEventListener('click', pushClick, true);
     document.addEventListener('pointerdown', pushPointer, true);
     body.addEventListener('click', (e) => {
+      const pcgDexTab = e.target.closest?.('[data-pcg-dex-tab]');
+      if (pcgDexTab) { e.preventDefault(); e.stopPropagation(); pcgSendDexTab(pcgDexTab.dataset.pcgDexTab); return; }
       const fold = e.target.closest('[data-fold-key]');
       if (fold) { e.preventDefault(); e.stopPropagation(); toggleFold(fold.dataset.foldKey); return; }
       const foldHead = e.target.closest('.cc-fold-head');
@@ -769,9 +775,9 @@
       const cxAdd = e.target.closest('[data-cx-add]');
       if (cxAdd) { toggleCx(+cxAdd.dataset.cxAdd); tick(true); return; }
       const btx = e.target.closest('[data-bt-all]');
-      if (btx) { btComputeAll(btx.dataset.btAll.split(' ').filter(Boolean)); render(true); return; }
+      if (btx) { btComputeAll(btx.dataset.btAll.split(' ').filter(Boolean), { autoOffline: true }); render(true); return; }
       const btc = e.target.closest('[data-bt-calc]');
-      if (btc) { btCompute(btc.dataset.btCalc); render(true); return; }
+      if (btc) { btCompute(btc.dataset.btCalc, { autoOffline: true }); render(true); return; }
       if (e.target.closest('[data-bt-stop]')) { if (btJob) btJob.stop = true; render(true); return; }
       const btg = e.target.closest('[data-bt-go]');
       if (btg && !btg.hasAttribute('data-bt-apply')) { void btStartFight(btg.dataset.btGo); return; }
@@ -781,6 +787,10 @@
         const ok = btApply(bta.dataset.btApply, bta.dataset.btWhich || 'best', bta.dataset.btBans === '1');
         render(true);
         if (ok && bta.dataset.btGo === '1') void btStartFight(bta.dataset.btApply);
+        else if (ok) {
+          const f = btFights().find((x) => x.key === bta.dataset.btApply);
+          if (btCastAutoLive(f) && btCanStart(f) && !btBusy(f)) { btCastAutoClearOldRun(); void btStartFight(f.key); }
+        }
         return;
       }
       const btw = e.target.closest('[data-tw-ban]');

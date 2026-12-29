@@ -522,14 +522,51 @@
       btRes[key] = r;
     } catch (e) { if (!job.stop) { fault(`fight ${key}`, e); btRes[key] = { failed: true }; } }
     finally { clearInterval(beat); btJob = null; render(true); }
+    if (!job.stop && use?.autoOffline && await btAutoOfflineAfterCompute(key)) job.stop = true;
     return job;
   }
+  function btCastAutoLive(f) {
+    try {
+      if (!f || castKind(f) !== 'catch' || !castAutoCfg().on || !rulesAccepted || !ownsGameLock() || castAutoSweepBlocked() || btJob || btAll) return false;
+      const run = castAutoRun();
+      return !(run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase));
+    } catch { return false; }
+  }
+  function btCastAutoClearOldRun() {
+    try {
+      const run = castAutoRun();
+      if (run && !['away', 'waiting', 'rerolling', 'entering'].includes(run.phase)) setCastAutoRun(null);
+      store.del('castAutoBlocked');
+    } catch {}
+  }
+  // 模拟结束后，若自动离线已开启且这场属于可离线预测的捕获战：
+  // 自动应用最佳队伍（开启自动禁技能时连同禁用招式）并进入挑战，后续自动离线会刷新到标题页计算时间并抓取。
+  async function btAutoOfflineAfterCompute(key) {
+    if (btJob || btAll) return false;
+    try {
+      const f = btFights().find((x) => x.key === key), r = btRes[key];
+      if (!btCastAutoLive(f) || !r?.best || r.failed || r.update || r.shut || r.none || r.stale) return false;
+      if (!btCanStart(f) || btBusy(f)) return false;
+      if (btChanged(r, [r.now, r.best])) return false;
+      const put = !!r.now && r.now.uids.join() === r.best.uids.join();
+      const cut = btAutoBan ? r.best.ban?.bans : null;
+      const bansOn = !cut || Object.entries(cut).every(([u, w]) => banSame(NS.Game.getMon(u)?.ban, w.ban));
+      if (!put || !bansOn || !r.applied) {
+        let ok = btApply(key, 'best', !!cut);
+        if (!ok && cut) ok = btApply(key, 'best', false);
+        if (!ok) return false;
+        render(true);
+      }
+      btCastAutoClearOldRun();
+      return await btStartFight(key);
+    } catch { return false; }
+  }
   // Every fight of a list worked out in turn, as the list showed them; stopping the one under way stops the rest
-  async function btComputeAll(keys) {
+  async function btComputeAll(keys, use = {}) {
     if (btJob || btAll || !keys.length) return;
     const all = btAll = { keys, at: 0 };
     try {
-      for (; all.at < keys.length; all.at++) if ((await btCompute(keys[all.at]))?.stop) break;
+      for (; all.at < keys.length; all.at++) if ((await btCompute(keys[all.at], use?.autoOffline ? { autoOffline: true } : undefined))?.stop) break;
     } finally { btAll = null; render(true); }
   }
   // 供后台自动异色团体战取用模拟器的最优队伍：有当前缓存就直接用，没有就现场算一次

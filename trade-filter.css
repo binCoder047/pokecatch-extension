@@ -587,3 +587,24 @@ html:not([data-spider-mega-enemy="1"]) #screen-adventure .enemy .wrap > img.spid
     .spider-market-hours { grid-auto-columns: 100%; }
   }
 }
+
+/* 选自己的异色去交换：存几限几 */
+.pcg-keep {
+  position: relative;
+  z-index: 2;
+  box-sizing: border-box;
+  max-width: 100%;
+  margin-top: -9px;
+  padding: 1px 7px;
+  border: 1px solid #4fae74;
+  border-radius: 9px;
+  background: #17301f;
+  color: #7fe3a4;
+  font: 700 11.5px/1.45 system-ui, "Microsoft YaHei UI", sans-serif;
+  text-align: center;
+  white-space: normal;
+  pointer-events: none;
+}
+.pcg-keep b { display: inline-block; font: inherit; white-space: nowrap; }
+.pcg-keep.is-warn { border-color: #d99a3a; background: #35270f; color: #ffc565; }
+.pcg-keep.is-no { border-color: #d9584f; background: #3a1614; color: #ff9d95; }

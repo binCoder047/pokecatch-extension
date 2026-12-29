@@ -12,9 +12,10 @@
       p:spiderMegaTeamScale p:spiderMegaPcScale p:spiderMegaAllyScale p:spiderMegaEnemyScale p:spiderMegaBoxScale p:spiderMegaBattleScale`],
     ['页面优化', `p:spiderPcFilterEnabled p:spiderPenFilterEnabled p:spiderPenXpEtaPerVisitEnabled o:spiderPcFilterItems o:spiderPenFilterItems
       p:spiderPcFilter p:spiderPenFilter p:spiderBattleOptEnabled p:spiderBerryEffectEnabled p:spiderSkipHealFxEnabled p:spiderSkipGeodeFxEnabled
-      p:spiderSkipRankFxEnabled p:spiderSkipHatchFxEnabled p:spiderFamilyCaughtEnabled p:spiderPcStatTagsEnabled`],
+      p:spiderSkipRankFxEnabled p:spiderSkipHatchFxEnabled p:spiderFamilyCaughtEnabled p:spiderPcStatTagsEnabled p:spiderFamilyJumpEnabled
+      o:spiderBerryKeepV1`],
     ['交换', `p:spiderTradeFilterEnabled p:spiderTradeRegionEnabled p:spiderTradeFavEnabled p:spiderTradeHeatEnabled p:spiderTradeUncollectedEnabled
-      p:spiderTradeFirstStageEnabled p:spiderTradeVerdictEnabled p:spiderTradeMarketEnabled p:spiderTradeRegion
+      p:spiderTradeFirstStageEnabled p:spiderTradeVerdictEnabled p:spiderTradeMarketEnabled p:spiderTradeKeepEnabled p:spiderTradeRegion
       #p:spiderTradeHeatMode #p:spiderTradeHeatView #p:spiderTradeHeatScope #o:spiderTradeHeatFilters`],
     ['Mega 石刷取', 'a:megaBatchTargets o:megaQueueSort p:megaAutoConfirmReward p:megaAutoOptimizeRaid p:megaAutoEatBerry p:megaCompactView'],
     ['战斗与扫荡', `a:spiderEliteExclusions p:spiderEliteIgnoreMining p:spiderEliteHideCleared p:spiderEliteHideTiers p:spiderEliteSweepCatchNormal
@@ -41,6 +42,12 @@
   const MINE_STATE_FIELDS = ['planMode', 'excludedThemes', 'autoSkip', 'scanDepth', 'searchTrips', 'lootDepth'];
   const PICK = {
     pcgMinePanelStateV2: value => Object.fromEntries(MINE_STATE_FIELDS.filter(key => key in value).map(key => [key, value[key]])),
+    spiderBerryKeepV1: value => ({
+      on: value.on === true,
+      keys: Array.isArray(value.keys) ? value.keys.filter(key => typeof key === 'string').slice(0, 200) : [],
+      keep: Number.isFinite(Number(value.keep)) ? Math.min(9999, Math.max(0, Math.floor(Number(value.keep)))) : 5,
+      note: typeof value.note === 'string' ? value.note.slice(0, 200) : '',
+    }),
   };
   const MERGE = {
     pcgMinePanelStateV2: (now, value) => ({ ...(isPlain(now) ? now : {}), ...value }),
@@ -48,6 +55,8 @@
   // 会自己跑、会花东西的，导入后一律先关着，由玩家自己打开
   const REST = {
     pcgPenAutoFeedOn: { name: '培育屋自动喂果', on: value => value === '1' || value === 1 || value === true, off: '0' },
+    spiderBerryKeepV1: { name: '树果保持', on: value => !!value && typeof value === 'object' && value.on === true,
+      off: value => ({ ...(value && typeof value === 'object' ? value : {}), on: false, note: '' }) },
   };
 
   const isPlain = value => !!value && typeof value === 'object' && !Array.isArray(value);
@@ -146,7 +155,7 @@
         let value = has ? file.set[key] : null;
         if (has) {
           const rest = REST[key];
-          if (rest && rest.on(value)) { rested.push(rest.name); value = rest.off; }
+          if (rest && rest.on(value)) { rested.push(rest.name); value = typeof rest.off === 'function' ? rest.off(value) : rest.off; }
         }
         if (src === 'storage') {
           if (has) put[key] = value; else drop.push(key);

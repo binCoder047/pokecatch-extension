@@ -1,7 +1,7 @@
 (() => {
   'use strict';
 
-  function createEngineRuntime() {
+  function createEngineRuntime(swiftKit) {
     const noop = () => {};
     const ctor = function () {};
     const BUILTINS = [
@@ -119,6 +119,10 @@
       const env = makeEnv(globalThis, 'zh-Hans');
       const slot = { ns: null };
       let code = String(src || '');
+      // 快速推演（ug-swift.js）：先让游戏脚本把内部推演函数露出来，认不出就原样退回游戏自己的算法
+      if (swiftKit && typeof swiftKit.expose === 'function') {
+        try { code = swiftKit.expose(code, '__ugSlot'); } catch {}
+      }
       let hooked = 0;
       // 旧版 bundle：模块命名空间对象带 __seal:function(){...} 与 get Game(){...}
       code = code.replace(/__seal\s*:\s*function\s*\(\s*\)\s*\{/, () => {
@@ -159,7 +163,11 @@
       if (!ns || !ns.Game || !ns.Underground || !ns.Adventure || !ns.CONFIG) {
         throw new Error('游戏副本启动失败' + (err ? '：' + (err.message || err) : ''));
       }
-      return { ns, env };
+      let swift = null;
+      try {
+        if (slot.inner && swiftKit && typeof swiftKit.create === 'function') swift = swiftKit.create(ns, slot.inner);
+      } catch {}
+      return { ns, env, swift, swiftChecked: false, swiftOk: false };
     }
 
     let booted = null;
@@ -190,28 +198,31 @@
         for (const m of Object.values((ns.Game.S && ns.Game.S.fl && ns.Game.S.fl.copies) || {})) if (m && typeof m === 'object') lentCopies[String(m.uid != null ? m.uid : '')] = m;
       } catch {}
       loaded = true;
+      booted.swiftChecked = false;
+      booted.swiftOk = false;
+      try { booted.swift?.reset?.(); } catch {}
       return { ok: true };
     }
 
-    async function runSim(uids, themeKey, start, seed, withLoot = false) {
+    async function runSim(uids, themeKey, start, seed, withLoot = false, bans = null) {
       if (!booted || !loaded) throw new Error('沙盒未就绪');
       const { ns, env } = booted;
       const G = ns.Game, UG = ns.Underground;
-      const mons = uids.map((u) => {
-        let m = null;
-        try { m = G.getMon(u); } catch {}
-        if (!m) m = lentCopies[String(u)] || null;
-        if (!m) { try { m = Object.values((G.S && G.S.fl && G.S.fl.copies) || {}).find((x) => x && String(x.uid) === String(u)) || null; } catch {} }
-        return m;
-      }).filter(Boolean);
-      if (mons.length !== uids.length) throw new Error('队伍成员未找到');
-      env.state.timers = true;
-      try {
-        const r = await UG.simulate(mons, UG.themeOf(themeKey), start, seed);
+      const detail = withLoot === 'detail';
+      const freshMons = () => {
+        const mons = uids.map((u) => {
+          let m = null;
+          try { m = G.getMon(u); } catch {}
+          if (!m) m = lentCopies[String(u)] || null;
+          if (!m) { try { m = Object.values((G.S && G.S.fl && G.S.fl.copies) || {}).find((x) => x && String(x.uid) === String(u)) || null; } catch {} }
+          return m;
+        }).filter(Boolean);
+        if (mons.length !== uids.length) throw new Error('队伍成员未找到');
+        return mons;
+      };
+      const tally = (r, wantDetail) => {
         const floors = Math.max(0, Math.floor(+r?.floors || 0));
-        if (!withLoot) return floors;
         let legend = 0, supreme = 0;
-        const detail = withLoot === 'detail';
         const rewards = [0, 0, 0, 0, 0, 0, 0, 0, 0, 0];
         const items = {};
         const supremeFloors = [];
@@ -222,9 +233,9 @@
         const addGeode = (tier, floor) => {
           if (tier === 4 && megaOpen) {
             supreme++;
-            if (detail) supremeFloors.push(floor);
+            if (wantDetail) supremeFloors.push(floor);
           } else if (tier === 3) legend++;
-          else if (detail && tier >= 0 && tier <= 2) rewards[4 - tier]++;
+          else if (wantDetail && tier >= 0 && tier <= 2) rewards[4 - tier]++;
         };
         for (const [index, entries] of loot.entries()) {
           if (!Array.isArray(entries)) continue;
@@ -235,11 +246,11 @@
             } else if (e.k === 'plate' && e.type) {
               const owned = !!(U.plates?.[e.type] || (ns.FORMS?.plateForm && G.owns?.(ns.FORMS.plateForm(e.type))));
               if (owned) {
-                if (e.t === 4 && megaOpen) { supreme++; if (detail) supremeFloors.push(index + 1); }
+                if (e.t === 4 && megaOpen) { supreme++; if (wantDetail) supremeFloors.push(index + 1); }
                 else if (e.t === 3) legend++;
-              else if (detail && e.t >= 0 && e.t <= 2) rewards[4 - e.t]++;
+                else if (wantDetail && e.t >= 0 && e.t <= 2) rewards[4 - e.t]++;
               }
-            } else if (detail) {
+            } else if (wantDetail) {
               if (e.k === 'item') {
                 if (e.id === 'rare-candy') rewards[5]++;
                 else { rewards[8]++; items[e.id] = (items[e.id] || 0) + 1; }
@@ -250,14 +261,71 @@
             }
           }
         }
-        if (!detail) return { floors, supreme, legend };
+        if (!wantDetail) return { floors, supreme, legend };
         rewards[0] = supreme;
         rewards[1] = legend;
         const steps = Math.max(r.end ?? 0, r.at?.[r.at.length - 1] ?? r.steps ?? 0) + 1;
         return { floors, supreme, legend, rewards, items, supremeFloors, fossils, duration: steps * ns.CONFIG.UNDERGROUND.STEP_MS };
-      } finally {
-        env.state.timers = false;
+      };
+      const runOne = async (useSwift, wantDetail) => {
+        const mons = freshMons();
+        const savedBans = [];
+        if (bans) {
+          for (const m of mons) {
+            const key = String(m && m.uid);
+            if (key && Array.isArray(bans[key])) {
+              savedBans.push([m, m.ban]);
+              m.ban = [...bans[key]];
+            }
+          }
+        }
+        let r;
+        env.state.timers = true;
+        try {
+          if (useSwift) {
+            if (!booted.swift) throw new Error('swift unavailable');
+            r = booted.swift.run(mons, UG.themeOf(themeKey), start, seed);
+          } else {
+            r = await UG.simulate(mons, UG.themeOf(themeKey), start, seed);
+          }
+        } finally {
+          for (const [m, prev] of savedBans) {
+            if (prev === undefined) delete m.ban;
+            else m.ban = prev;
+          }
+          env.state.timers = false;
+        }
+        return tally(r, wantDetail);
+      };
+      const project = (out) => withLoot ? (detail ? out : { floors: out.floors, supreme: out.supreme, legend: out.legend }) : out.floors;
+      const sameDetail = (a, b) => {
+        if (!a || !b) return false;
+        if (a.floors !== b.floors || a.supreme !== b.supreme || a.legend !== b.legend || a.duration !== b.duration) return false;
+        if (JSON.stringify(a.rewards) !== JSON.stringify(b.rewards)) return false;
+        if (JSON.stringify(a.supremeFloors) !== JSON.stringify(b.supremeFloors)) return false;
+        if (JSON.stringify(a.fossils) !== JSON.stringify(b.fossils)) return false;
+        const keys = (o) => Object.keys(o || {}).sort();
+        if (JSON.stringify(keys(a.items)) !== JSON.stringify(keys(b.items))) return false;
+        return keys(a.items).every((k) => a.items[k] === b.items[k]);
+      };
+      // 首次使用直接推演时，用同一场和游戏原本的算法逐项核对；有一项不同就停用直接推演
+      if (booted.swift && !booted.swiftChecked) {
+        booted.swiftChecked = true;
+        let nativeDetail = null, swiftDetail = null;
+        try { swiftDetail = await runOne(true, true); } catch { swiftDetail = null; }
+        try { nativeDetail = await runOne(false, true); } catch { nativeDetail = null; }
+        if (swiftDetail && nativeDetail && sameDetail(swiftDetail, nativeDetail)) {
+          booted.swiftOk = true;
+          return project(swiftDetail);
+        }
+        booted.swiftOk = false;
+        booted.swift = null;
+        if (nativeDetail) return project(nativeDetail);
       }
+      if (booted.swift && booted.swiftOk) {
+        try { return project(await runOne(true, detail)); } catch { booted.swift = null; booted.swiftOk = false; }
+      }
+      return project(await runOne(false, detail));
     }
 
     function boot(src, bundle) {
@@ -272,9 +340,9 @@
     return { bootGame, boot, loadSave, runSim };
   }
 
-  function workerEntry(factorySource) {
+  function workerEntry(factorySource, swiftSource) {
     'use strict';
-    const runtime = (0, eval)('(' + factorySource + ')()');
+    const runtime = (0, eval)('(' + factorySource + ')(' + (swiftSource ? '(0,eval)(' + JSON.stringify(swiftSource) + ')' : 'null') + ')');
     self.addEventListener('unhandledrejection', (e) => { try { e.preventDefault(); } catch {} });
     self.onmessage = async (event) => {
       const msg = event.data || {};
@@ -287,7 +355,7 @@
           const data = runtime.loadSave(msg.saveJson);
           self.postMessage({ id, ok: true, data });
         } else if (type === 'sim') {
-          const res = await runtime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot);
+          const res = await runtime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.bans || null);
           const data = typeof res === 'object' && res !== null ? res : { floors: res };
           self.postMessage({ id, ok: true, data });
         } else {
@@ -300,7 +368,8 @@
   }
 
   // ---- Multi-core Web Worker pool with graceful single-thread fallback ----
-  const localRuntime = createEngineRuntime();
+  const swiftKit = typeof SpiderSwift !== 'undefined' ? SpiderSwift : (globalThis.SpiderSwift || null);
+  const localRuntime = createEngineRuntime(swiftKit);
   let workers = [];
   let workerBlobUrl = '';
   let poolBundle = '';
@@ -357,7 +426,8 @@
     }
     destroyPool();
     const factorySrc = createEngineRuntime.toString();
-    const code = '(' + workerEntry.toString() + ')(' + JSON.stringify(factorySrc) + ');';
+    const swiftSrc = swiftKit && swiftKit.source ? String(swiftKit.source) : '';
+    const code = '(' + workerEntry.toString() + ')(' + JSON.stringify(factorySrc) + ',' + JSON.stringify(swiftSrc) + ');';
     const blob = new Blob([code], { type: 'application/javascript' });
     workerBlobUrl = URL.createObjectURL(blob);
     const count = targetWorkerCount(corePct, cap);
@@ -493,7 +563,7 @@
     }
     if (type === 'sim') {
       if (usePool && workers.length) {
-        dispatchSim({ type: 'sim', uids: msg.uids, themeKey: msg.themeKey, start: msg.start, seed: msg.seed, withLoot: msg.withLoot })
+        dispatchSim({ type: 'sim', uids: msg.uids, themeKey: msg.themeKey, start: msg.start, seed: msg.seed, withLoot: msg.withLoot, ...(msg.bans ? { bans: msg.bans } : {}) })
           .then((data) => reply(true, data))
           .catch((e) => reply(false, null, String(e?.message || e)));
         return;
@@ -501,7 +571,7 @@
       localQueue = localQueue.then(async () => {
         try {
           await breathe();
-          const res = await localRuntime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot);
+          const res = await localRuntime.runSim(msg.uids, msg.themeKey, msg.start, msg.seed, msg.withLoot, msg.bans || null);
           reply(true, typeof res === 'object' && res !== null ? res : { floors: res });
         } catch (e) {
           reply(false, null, String(e?.message || e));

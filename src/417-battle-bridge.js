@@ -1,6 +1,6 @@
   // ---- 对战页：扩展到 MAIN world 的桥（复用工具箱对战引擎的 HTML 渲染与操作） ----
   (function () {
-    const EMBED_VIEWS = ['sweep', 'daily', 'sim', 'train', 'loop'];
+    const EMBED_VIEWS = ['sweep', 'daily', 'loop'];
     function progressOf() {
       if (btJob) {
         const total = +btJob.total || 0, done = +btJob.runs || 0;
@@ -22,7 +22,7 @@
           try {
             const u = new URL(m[1]);
             const mod = u.searchParams.get('mod'), sub = u.searchParams.get('sub');
-            const view = mod === 'train' ? 'train' : mod === 'loop' ? 'loop' : sub === 'sweep' ? 'sweep' : sub === 'daily' ? 'daily' : mod === 'elite' ? 'sim' : null;
+            const view = mod === 'loop' ? 'loop' : sub === 'sweep' ? 'sweep' : sub === 'daily' ? 'daily' : null;
             if (view) return { ok: true, embedView: view, busy: !!(btJob || btAll), options: opts, progress: progressOf() };
           } catch (_) {}
         }

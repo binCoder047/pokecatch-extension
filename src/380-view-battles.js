@@ -257,7 +257,7 @@
       // A best not clearly better than the team in place says so under its chance (btNearHTML)
       const near = split && !put ? btNearHTML(r.best, r.now) : '';
       if (r.trained) rows += btHeadHTML(t.btLvNow);
-      if (r.now) rows += line(t.btNow, r.now, split ? '' : lost ? quiet(t.btNoWin) : put ? back || (r.applied ? doneHTML(t.btApplied) : quiet(t.btSame)) : '');
+      if (r.now) rows += line(t.btNow, r.now, split ? '' : lost ? quiet(t.btNoWin) : put ? back || (r.applied ? btAppliedHTML(f) : quiet(t.btSame) + btGoBtn(f)) : '');
       if (split || !r.now) rows += line(t.btBest, r.best, lost ? quiet(t.btNoWin) : put ? back || btAppliedHTML(f) : btApplyHTML(f, r.best.uids), near);
       if (r.trained) rows += btTrainedRowHTML(f, r, split, back);
       const warn = r.stale ? t.btStale : moved ? t.btMoved : btChanged(r, [r.now, (split || !r.now) && r.best, r.trained]) ? t.btChanged : '';
@@ -408,24 +408,20 @@
   // Today's draw heads the Events tab, there with it alone before the game has drawn.
   function battleNativeHTML() {
     const t = T(), fights = btFights(), kindOf = (f) => (btHub(f) ? 'raid' : f.kind === 'mch' ? 'mega' : f.kind === 'roam' ? 'zone' : f.kind);
-    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'sim' || v === 'train' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
+    const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega' && kindOf(f) !== 'gym') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
     const lone = mainLone(fights), was = lone ? `<div class="cc-bt"><div class="cc-btg">${btBackRow(lone.team, btBackHTML(''))}</div></div>` : '';
     const autoPanel = castAutoPanelHTML();
     if (!views.length) return `${autoPanel}${was && `<div class="cc-sec">${was}</div>`}<div class="cc-sec cc-empty">${t.btNone}</div>`;
     const view = views.includes(btView) ? btView : views[0], job = btJob ? fights.find((f) => f.key === btJob.key) : null;
-    if (view === 'sweep' || view === 'daily' || view === 'sim' || view === 'train' || view === 'loop') {
+    if (view === 'sweep' || view === 'daily' || view === 'loop') {
       const seg = `<div class="cc-seg cc-wide cc-turns cc-views" role="group">${views.map((v) => `<button type="button" data-bt-view="${v}"${v === view ? ' class="cc-sel"' : ''}>${t.btTabs[v] || v}</button>`).join('')}</div>`;
-      const embed = view === 'sim'
-        ? pcgEmbedHTML('elite', { sub: 'all', fill: true, height: '640px', title: '对战模拟' })
-        : view === 'train'
-          ? pcgEmbedHTML('train', { group: 'single', fill: true, height: '680px', title: '自定义模拟 / 培养方案' })
-          : view === 'loop'
-            ? pcgEmbedHTML('loop', { group: 'single', fill: true, height: '560px', title: '定点循环' })
-            : pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' });
+      const embed = view === 'loop'
+        ? pcgEmbedHTML('loop', { group: 'single', fill: true, height: '560px', title: '定点循环' })
+        : pcgEmbedHTML('elite', { sub: view, fill: true, height: '560px', title: view === 'daily' ? '一键日常' : '一键扫荡' });
       return `${autoPanel}<div class="cc-btviews">${seg}${helpBtn('battle')}</div>${embed}`;
     }
     const seg = (cls, attr, items, sel) => `<div class="cc-seg cc-wide cc-turns${cls}" role="group">${items.map(([k, label, busy]) => `<button type="button" ${attr}="${esc(k)}"${k === sel ? ' class="cc-sel"' : ''}${busy ? ' data-busy' : ''}>${label}</button>`).join('')}</div>`;
-    let list = view === 'all' ? fights.filter((f) => kindOf(f) !== 'mega') : fights.filter((f) => kindOf(f) === view), regs = '';
+    let list = view === 'all' ? fights.filter((f) => kindOf(f) !== 'mega' && kindOf(f) !== 'gym') : fights.filter((f) => kindOf(f) === view), regs = '';
     if (view === 'zone' || view === 'elite') {
       // The region picked last, else the one you are in, else the first
       const order = (NS.STORY.REGIONS || []).map((r) => r.key), rank = (k) => (order.includes(k) ? order.indexOf(k) : order.length);

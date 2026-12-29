@@ -2,6 +2,7 @@
   // 复用 325-title.js 的离线重放（castAt/castPlay/btEngine.away），加上自动离开、等待继续、换种子重抽与捕获核实。
   // 配置与运行状态存 localStorage（store 的 cc- 前缀），刷新页面后仍可继续；只读取/操作本地存档，不联网。
   let castAutoMissingTicks = 0;
+  let castAutoLeftTitleAt = 0;
   const CAST_AUTO_GO_TXT = /^(继续|繼續|Continuer|Continue)$/i;
   function castAutoSweepBlocked() {
     try {
@@ -215,6 +216,10 @@
   function castAutoToggle() {
     const cfg = castAutoCfg();
     if (cfg.on) { castAutoStop(); return false; }
+    if (!rulesAccepted) {
+      try { if (typeof showToast === 'function') showToast(T().castAutoNeedRules); } catch {}
+      return false;
+    }
     if (castAutoSweepBlocked()) {
       try { if (typeof showToast === 'function') showToast(T().castAutoSweepBlocked); } catch {}
       return false;
@@ -223,6 +228,10 @@
     store.del('castAutoBlocked');
     setCastAutoRun(null);
     castAutoMissingTicks = 0;
+    if (castAutoTarget()) return castAutoStartCurrent();
+    if (NS?.Game?.S?.adv?.battle) {
+      try { if (typeof showToast === 'function') showToast(T().castAutoNoFight); } catch {}
+    }
     return true;
   }
   function castAutoStop() {
@@ -255,6 +264,7 @@
     const cfg = castAutoCfg(), run = castAutoRun();
     if (!cfg.on || !run) { castAutoMissingTicks = 0; return; }
     if (castAutoSweepBlocked()) return;
+    if (castAutoLeftTitleAt && Date.now() - castAutoLeftTitleAt < 15000) return;
     const go = castAutoGoButton();
     if (!go) return;
     const t = T();
@@ -275,6 +285,7 @@
       const btn = castAutoGoButton();
       if (!btn) return;
       setCastAutoRun({ ...run, phase: 'away', dueAt: null, updatedAt: Date.now() });
+      castAutoLeftTitleAt = Date.now();
       btn.click();
       return 'clicked';
     }
@@ -410,6 +421,7 @@
     const t = T();
     let cur = run;
     if (cur && cur.phase === 'entering') {
+      if (!castAutoCaptured(cur.target) && Date.now() - (cur.enteredAt || 0) < 1500) return;
       if (castAutoCaptured(cur.target)) {
         castAutoRecord({
           ok: true, name: cur.name || cur.target?.name || '', rolls: cur.roll || 0,

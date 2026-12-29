@@ -9,6 +9,18 @@
     pcStatTagsOn = on !== false;
     try { if (document.documentElement) document.documentElement.dataset.pcgPcStatTags = pcStatTagsOn ? '1' : '0'; } catch (_) {}
   }
+  var TRADE_KEEP_KEY = 'spiderTradeKeepEnabled';
+  var tradeKeepOn = true;
+  function applyTradeKeep(on) {
+    tradeKeepOn = on !== false;
+    try { if (document.documentElement) document.documentElement.dataset.pcgTradeKeep = tradeKeepOn ? '1' : '0'; } catch (_) {}
+  }
+  var FAMILY_JUMP_KEY = 'spiderFamilyJumpEnabled';
+  var familyJumpOn = true;
+  function applyFamilyJump(on) {
+    familyJumpOn = on !== false;
+    try { if (document.documentElement) document.documentElement.dataset.pcgFamilyJump = familyJumpOn ? '1' : '0'; } catch (_) {}
+  }
   var SIDE_BTN_IMAGE_KEY = 'spiderSideBtnImage';
   var SIDE_BTN_SCALE_KEY = 'spiderSideBtnScale';
   var SIDE_BTN_NAME_KEY = 'spiderSideBtnName';
@@ -52,14 +64,18 @@
     } catch (_) {}
   }
   applyPcStatTags(true);
+  applyTradeKeep(true);
+  applyFamilyJump(true);
   applySideBtnImage('');
   applySideBtnScale(100);
   applySideBtnName('');
   try { window.addEventListener('resize', function () { applySideBtnScale(); }); } catch (_) {}
   try {
-    chrome.storage.local.get([PC_STAT_TAGS_KEY, SIDE_BTN_IMAGE_KEY, SIDE_BTN_SCALE_KEY, SIDE_BTN_NAME_KEY], function (values) {
+    chrome.storage.local.get([PC_STAT_TAGS_KEY, TRADE_KEEP_KEY, FAMILY_JUMP_KEY, SIDE_BTN_IMAGE_KEY, SIDE_BTN_SCALE_KEY, SIDE_BTN_NAME_KEY], function (values) {
       if (chrome.runtime.lastError) return;
       applyPcStatTags(values && values[PC_STAT_TAGS_KEY] !== false);
+      applyTradeKeep(values && values[TRADE_KEEP_KEY] !== false);
+      applyFamilyJump(values && values[FAMILY_JUMP_KEY] !== false);
       applySideBtnImage((values && values[SIDE_BTN_IMAGE_KEY]) || '');
       applySideBtnScale(values && values[SIDE_BTN_SCALE_KEY] != null ? values[SIDE_BTN_SCALE_KEY] : 100);
       applySideBtnName((values && values[SIDE_BTN_NAME_KEY]) || '');
@@ -67,6 +83,8 @@
     chrome.storage.onChanged.addListener(function (changes, area) {
       if (area !== 'local') return;
       if (changes[PC_STAT_TAGS_KEY]) applyPcStatTags(changes[PC_STAT_TAGS_KEY].newValue !== false);
+      if (changes[TRADE_KEEP_KEY]) applyTradeKeep(changes[TRADE_KEEP_KEY].newValue !== false);
+      if (changes[FAMILY_JUMP_KEY]) applyFamilyJump(changes[FAMILY_JUMP_KEY].newValue !== false);
       if (changes[SIDE_BTN_IMAGE_KEY]) applySideBtnImage(changes[SIDE_BTN_IMAGE_KEY].newValue || '');
       if (changes[SIDE_BTN_SCALE_KEY]) applySideBtnScale(changes[SIDE_BTN_SCALE_KEY].newValue != null ? changes[SIDE_BTN_SCALE_KEY].newValue : 100);
       if (changes[SIDE_BTN_NAME_KEY]) applySideBtnName(changes[SIDE_BTN_NAME_KEY].newValue || '');
@@ -80,6 +98,8 @@
       doc.dataset.pcgMisaka = '1';
       doc.dataset.pcgExtBase = base;
       doc.dataset.pcgPcStatTags = pcStatTagsOn ? '1' : '0';
+      doc.dataset.pcgTradeKeep = tradeKeepOn ? '1' : '0';
+      doc.dataset.pcgFamilyJump = familyJumpOn ? '1' : '0';
       try {
         var manifest = chrome.runtime.getManifest();
         doc.dataset.pcgExtVersion = String(manifest.version || manifest.version_name || '');

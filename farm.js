@@ -351,7 +351,7 @@
     if(!gate(save)&&(!M.fixedSource(save,key)||variant==='shiny'&&D.raids.some(raid=>raid.key===key&&raid.shiny)))return {reason:'其余获取途径需先完成卡洛斯联盟'};
     const entry=blocked.get(key);
     if(entry&&entry.until>now)return {reason:entry.reason,next:entry.until};
-    return M.decide(save,key,now,env,variant,{skipFixed:cycle||queued&&variant==='shiny',autoSpotTeam:queued,cycleSpot:cycle});
+    return M.decide(save,key,now,env,variant,{skipFixed:cycle||queued&&variant==='shiny',autoSpotTeam:queued});
   }
   function queueNextVariant(save,key,now,decision,prediction){
     return decision.mode==='fixed'?'normal':M.nextVariant(save,key,prediction,now,{story:false});
@@ -668,6 +668,22 @@
     }finally{document.removeEventListener('spider-road-result',receive);}
     return state||save.adv;
   }
+  // 定点路线实时状态：地点判定只在进图/重开的那一刻做，冷却一打满就马上重开再判定
+  function spotRoute(save){
+    const adv=save.adv,node=Number(adv.node)||0,nodes=Array.isArray(adv.nodes)?adv.nodes:[],{left,cool}=M.predict(save,job.key)||{};
+    return {
+      rolls:spotAttempts(save,job.key),battles:Number(save.stats?.battles)||0,cool:cool||0,waiting:left===0,
+      at:nodes.findIndex((item,i)=>i>=node&&(item.gem||item.find?.gem)===job.key),
+      chapter:adv.chapter,node,size:nodes.length,free:!blockingBattle(adv)&&!adv.pending,
+    };
+  }
+  function restartSpot(chapter,spot){
+    if(!spot.free)return false;
+    if(retryChapter(chapter,true)&&job)job.redo={rolls:spot.rolls,battles:spot.battles};
+    return true;
+  }
+  const spotRetried=spot=>job.redo?.rolls===spot.rolls&&spot.battles-job.redo.battles<D.mega.spotGap;
+  const spotDue=spot=>!spot.waiting&&!spot.cool&&!spotRetried(spot);
   function battleJob(save,decision){
     const chapter=D.chapters[job.target.i];
     const raid=job.mode==='raid';
@@ -720,6 +736,13 @@
     }
     const nodes=adv.nodes;
     if(!Array.isArray(nodes)||!nodes.length){wait('等待目标路线加载');return;}
+    if(job.mode==='spot'&&!job.cycle){
+      const spot=spotRoute(save);
+      if(spotDue(spot)&&restartSpot(chapter,spot)){
+        if(job)message='冷却已打满 · 重开 '+D.placeName(job.target.n)+' 再判定一次';
+        return;
+      }
+    }
     const index=Number(adv.node)||0;
     const place=job.target.n;
     const targetIndices=nodes.flatMap((node,i)=>node.name===place&&node.type==='wild'?[i]:[]);
@@ -958,7 +981,8 @@
         try{chrome.storage?.local?.set({megaBatchTargets:queueTargets.filter(t=>missing(save,t))}).catch?.(()=>{});}catch{}
       }
     }
-    if(job.queued&&queueTargets.some(target=>missing(save,target)))stop(summary,true);
+    // 还要回原来的神兽区域时，队列先不结束，由 scanQueue 送回去再收尾
+    if(job.queued&&(preemptReturn||queueTargets.some(target=>missing(save,target))))stop(summary,true);
     else if(job.queued)stopQueue(summary+' · 队列已完成');
     else stop(summary,true);
   }
@@ -2551,6 +2575,12 @@
   }
   function handle(request){
     if(request.type==='mega-prefs')return handlePrefs(request);
+    if(request.type==='mega-dex-read')return pcgMainOp('shiny-dex-read',{},15000);
+    if(request.type==='mega-dex-show')return pcgMainOp('shiny-dex-show',{uid:request.uid},8000);
+    if(request.type==='mega-berry-keep-state')return (async()=>{
+      const live=await pcgMainOp('berry-keep-state',{},6000);
+      return {set:tidyBerryKeep(berryKeepSet),live};
+    })();
     if(request.type==='mega-egg-dock')return globalThis.SpiderEggDock?.() || {html:''};
     if(request.type==='mega-verify')return verifyBuild();
     if(request.type==='mega-loop-status')return loopStatus();
@@ -2875,6 +2905,79 @@
   }
   setTimeout(titleContinueTick,1200);
   setInterval(titleContinueTick,1800);
+
+  // ---- 树果保持（优化模块）：后台每 20 秒检查，选中的 buff 树果剩余不足 5 分钟时自动补一颗，保留最低库存 ----
+  const BERRY_KEEP_KEY='spiderBerryKeepV1';
+  let berryKeepSet={on:false,keys:[],keep:5,account:'',note:''}, berryKeepBusy=false, berryKeepTimer=0, berryKeepStopAll=0;
+  function tidyBerryKeep(value){
+    const v=value&&typeof value==='object'?value:{};
+    const rawKeep=Number(v.keep);
+    return {
+      on:v.on===true,
+      keys:Array.isArray(v.keys)?[...new Set(v.keys.filter(k=>typeof k==='string'&&k))]:[],
+      keep:Number.isFinite(rawKeep)?Math.min(9999,Math.max(0,Math.floor(rawKeep))):5,
+      account:typeof v.account==='string'?v.account:'',
+      note:typeof v.note==='string'?v.note:''
+    };
+  }
+  async function berryKeepSave(patch){
+    berryKeepSet={...berryKeepSet,...patch};
+    try{await chrome.storage.local.set({[BERRY_KEEP_KEY]:berryKeepSet});}catch{}
+  }
+  async function berryKeepStop(text){
+    if(!berryKeepSet.on&&!text)return;
+    await berryKeepSave({on:false,note:text||''});
+  }
+  async function berryKeepTick(){
+    if(berryKeepBusy||!berryKeepSet.on)return;
+    berryKeepBusy=true;
+    try{
+      const now=await pcgMainOp('berry-keep-state',{},6000);
+      if(!berryKeepSet.on)return;
+      if(!now||now.error||!now.ok)return;
+      if(!berryKeepSet.account)await berryKeepSave({account:now.account||''});
+      else if(now.account!==berryKeepSet.account)return void await berryKeepStop('换了存档');
+      if(!now.owner)return;
+      const kept=Math.max(0,Number(berryKeepSet.keep)||0);
+      const chosen=(now.list||[]).filter(b=>berryKeepSet.keys.includes(b.key));
+      for(const b of chosen){
+        if(b.busy||b.left>5*60000||b.have<=kept)continue;
+        const r=await pcgMainOp('berry-keep-eat',{key:b.key,keep:kept,account:now.account},6000);
+        if(!r||r.error)return;
+        if(!r.ate)return void await berryKeepStop('「'+(b.name||b.key)+'」没有吃成功');
+      }
+    }finally{berryKeepBusy=false;}
+  }
+  function berryKeepEnsureTimer(){
+    if(!berryKeepTimer)berryKeepTimer=setInterval(()=>{void berryKeepTick();},20000);
+  }
+  async function berryKeepInit(){
+    try{
+      const data=await chrome.storage.local.get([BERRY_KEEP_KEY,'spiderStopAllTasksAt']);
+      berryKeepSet=tidyBerryKeep(data[BERRY_KEEP_KEY]);
+      berryKeepStopAll=Number(data.spiderStopAllTasksAt)||0;
+    }catch{}
+    berryKeepEnsureTimer();
+    if(berryKeepSet.on)void berryKeepTick();
+  }
+  try{
+    chrome.storage.onChanged.addListener((changes,area)=>{
+      if(area!=='local')return;
+      if(changes[BERRY_KEEP_KEY]){
+        const prevSig=[berryKeepSet.on,berryKeepSet.keys.join(','),berryKeepSet.keep].join('|');
+        const next=tidyBerryKeep(changes[BERRY_KEEP_KEY].newValue);
+        berryKeepSet=next;
+        const nextSig=[next.on,next.keys.join(','),next.keep].join('|');
+        if(next.on&&nextSig!==prevSig)void berryKeepTick();
+      }
+      const at=Number(changes.spiderStopAllTasksAt?.newValue)||0;
+      if(at>berryKeepStopAll){
+        berryKeepStopAll=at;
+        if(berryKeepSet.on)void berryKeepStop('已全部停止');
+      }
+    });
+  }catch{}
+  void berryKeepInit();
 
   window.MegaFarmHandle=handle;
   chrome.runtime.onMessage.addListener((request,sender,reply)=>{

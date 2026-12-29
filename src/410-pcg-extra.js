@@ -19,6 +19,35 @@
   // 只隐藏、不销毁，这样一键扫荡/日常等轮询任务不会因为切换页面而被中断。
   var pcgEmbedPool = pcgEmbedPool || new Map();
   var pcgEmbedLayer = pcgEmbedLayer || null, pcgEmbedBound = pcgEmbedBound || false, pcgEmbedScheduled = pcgEmbedScheduled || false;
+  var pcgPendingDexTab = pcgPendingDexTab || '';
+  function pcgDexExtOrigin() {
+    try { return new URL(pcgExtBaseUrl()).origin; } catch (_) { return ''; }
+  }
+  function domMarkPcgDexTab(tab) {
+    if (typeof panel === 'undefined' || !panel) return;
+    panel.querySelectorAll('[data-pcg-dex-tab]').forEach((b) => {
+      const on = b.dataset.pcgDexTab === tab;
+      b.classList.toggle('cc-sel', on);
+      b.setAttribute('aria-pressed', String(on));
+    });
+  }
+  function pcgSendDexTab(tab) {
+    if (!['mons', 'shiny', 'stones', 'automega'].includes(tab)) return;
+    pcgPendingDexTab = tab;
+    domMarkPcgDexTab(tab);
+    try { setDexView(tab); if (typeof dexControls === 'function') dexControls(); } catch (_) {}
+    let live = null;
+    try {
+      for (const item of pcgEmbedPool.values()) {
+        const src = item?.iframe?.getAttribute('src') || item?.iframe?.src || '';
+        if (/[?&]mod=dex(?:&|$)/.test(src)) { live = item; break; }
+      }
+    } catch (_) {}
+    if (!live?.iframe?.contentWindow) return;
+    const origin = pcgDexExtOrigin();
+    if (!origin) return;
+    try { live.iframe.contentWindow.postMessage({ type: 'pcg-dex-tab', tab }, origin); } catch (_) {}
+  }
   function pcgEmbedHTML(mod, opts) {
     opts = opts || {};
     const base = pcgExtBaseUrl();
@@ -61,6 +90,13 @@
       window.addEventListener('resize', run);
       document.addEventListener('scroll', run, true);
       new MutationObserver(run).observe(panel, { attributes: true, attributeFilter: ['style', 'class'] });
+      window.addEventListener('message', (event) => {
+        if (!event.data || event.data.type !== 'pcg-dex-tab-state') return;
+        const origin = pcgDexExtOrigin();
+        if (origin && event.origin !== origin) return;
+        const tab = String(event.data.tab || '');
+        if (['mons', 'shiny', 'stones', 'automega'].includes(tab)) domMarkPcgDexTab(tab);
+      });
       setInterval(() => { if (panel.classList.contains('cc-open')) run(); }, 800);
     }
     if (!pcgEmbedLayer || !pcgEmbedLayer.isConnected) {
@@ -87,7 +123,14 @@
         pcgEmbedLayer.append(wrap);
         live = { wrap, iframe };
         pcgEmbedPool.set(src, live);
-        iframe.addEventListener('load', () => { try { pcgEmbedPostVis(live, live.wanted === true, true); } catch (_) {} });
+        iframe.addEventListener('load', () => {
+          try { pcgEmbedPostVis(live, live.wanted === true, true); } catch (_) {}
+          try {
+            const src = iframe.getAttribute('src') || '';
+            const origin = pcgDexExtOrigin();
+            if (origin && pcgPendingDexTab && /[?&]mod=dex(?:&|$)/.test(src)) iframe.contentWindow?.postMessage({ type: 'pcg-dex-tab', tab: pcgPendingDexTab }, origin);
+          } catch (_) {}
+        });
         pcgEmbedHide(live);
       }
       if (!open) { pcgEmbedHide(live); return; }

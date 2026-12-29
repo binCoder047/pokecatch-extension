@@ -641,7 +641,7 @@
   const PEN_AUTO_KEY = 'pcgPenAutoFeedOn';
   const PEN_STATE_KEY = 'pcgPenFeedState';
   const PEN_STATUS_KEY = 'pcgPenFeedStatus';
-  let penCtl = null, penFeeding = false, penCssDone = false;
+  let penCtl = null, penFeeding = false, penCssDone = false, penAutoCooldownUntil = 0;
 
   function penRead() {
     const save = readSave();
@@ -841,18 +841,27 @@
     ctl.classList.add('is-busy');
     penSay(`准备喂 ${planText}，之后剩 ${penFmt(plan.remaining)}`);
     const before = cur.eggs;
-    let fed = 0;
+    let fed = 0, estimated = cur.remaining, stalled = false;
     try {
       for (const key of plan.keys) {
+        if (!document.querySelector('#screen-pension.active')) { penSay('已离开培育屋页面，停止喂果'); break; }
         const btn = document.querySelector(`#pen-berries button[data-berry="${key}"]`);
         if (!btn || btn.disabled) break;
+        const stockBefore = penStock()[key] ?? 0;
         btn.click();
         fed++;
-        await new Promise((r) => setTimeout(r, 90));
-        const now = penRead();
-        if (!now) break;
-        if (now.eggs > before) break;
-        if (parsed.ms > 0 && now.remaining <= parsed.ms + 1000) break;
+        // 不每颗都解析整份存档：用树果栏位数量是否减少来确认这一次喂果生效，最多等 0.9 秒
+        let changed = false;
+        for (let w = 0; w < 9; w++) {
+          await new Promise((r) => setTimeout(r, 100));
+          const nowBtn = document.querySelector(`#pen-berries button[data-berry="${key}"]`);
+          const stockNow = penStock()[key] ?? 0;
+          if (stockNow < stockBefore || !nowBtn || nowBtn.disabled) { changed = true; break; }
+        }
+        if (!changed) { stalled = true; break; }
+        estimated = Math.max(0, estimated - (PEN_MIN[key] || 5) * 60000);
+        if (estimated <= parsed.ms + 1000) break;
+        if (fed >= 96) break;
       }
     } catch (e) {
       penSay(String(e?.message || e), true);
@@ -860,15 +869,39 @@
       penFeeding = false;
       ctl.classList.remove('is-busy');
     }
+    if (stalled) {
+      penAutoCooldownUntil = Date.now() + 60000;
+      penSay('树果数量没有变化，自动喂果已暂停 1 分钟。请确认培育屋可喂果后再试', true);
+      return;
+    }
+    await new Promise((r) => setTimeout(r, 250));
     const after = penRead();
     if (after && after.eggs > before) penSay(`已生蛋！喂了 ${planText} · 剩 ${penFmt(after.remaining)}`);
     else if (after) penSay(`已喂 ${planText}（${fed} 个）· 剩 ${penFmt(after.remaining)}${parsed.clock ? ` · 目标 ${parsed.clock}` : ''}`);
     else penSay(`已喂 ${fed} 个`, true);
+    // 自动模式下如果存档里的剩余时间没有跟着减少，说明游戏还没把喂果写回存档：
+    // 暂停自动一段时间，避免每 5 秒按旧剩余时间反复补喂把游戏卡住/浪费树果。
+    if (fed > 0 && after && after.eggs <= before && after.remaining >= cur.remaining - 1000) {
+      penAutoCooldownUntil = Date.now() + 60000;
+      penSay(`已喂 ${fed} 个，但存档剩余时间暂未变化，自动喂果暂停 1 分钟`, true);
+    } else {
+      penAutoCooldownUntil = Date.now() + 8000;
+    }
   }
   function penTickCtl() {
     const screen = document.getElementById('screen-pension');
     const berries = document.getElementById('pen-berries');
     const onPension = !!(screen && screen.classList.contains('active') && berries);
+    if (!onPension) {
+      // 不在培育屋时不解析整份存档，只写一个轻量状态给外部「自动」页
+      try {
+        localStorage.setItem(PEN_STATE_KEY, JSON.stringify({
+          onPension: false, hasGoal: false, full: false, remaining: 0, eggs: 0, cap: 0, at: Date.now()
+        }));
+      } catch {}
+      return;
+    }
+    if (document.hidden) return;
     const cur = penRead();
     try {
       localStorage.setItem(PEN_STATE_KEY, JSON.stringify({
@@ -881,7 +914,6 @@
         at: Date.now()
       }));
     } catch {}
-    if (!onPension) return;
     const ctl = penEnsureCtl();
     if (!ctl) return;
     penAvoidBerries();
@@ -896,7 +928,7 @@
     if (curEl) curEl.textContent = !cur || !cur.goal ? '剩 —' : cur.full ? '孵化器满' : `剩 ${penFmt(cur.remaining)}`;
     // 外部配置开启自动喂果后：进入培育屋页面时，剩余时间晚于目标就自动按最少树果方案喂到达标
     try {
-      if (!penFeeding && cur && cur.goal && !cur.full && cur.remaining > 0 && localStorage.getItem(PEN_AUTO_KEY) === '1') {
+      if (!penFeeding && Date.now() >= penAutoCooldownUntil && cur && cur.goal && !cur.full && cur.remaining > 0 && localStorage.getItem(PEN_AUTO_KEY) === '1') {
         const raw = input ? input.value : (localStorage.getItem(PEN_INPUT_KEY) || '');
         const parsed = penParseTarget(raw);
         if (!parsed.error && parsed.ms < cur.remaining - 1000) {
