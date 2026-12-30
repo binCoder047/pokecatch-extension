@@ -920,6 +920,7 @@
       return;
     }
     if(job.mode==='nursery'){
+      if(document.documentElement.dataset.pcgAutoBreed==='1'){wait('自动培育正在管理蛋位',6000);return;}
       if(!decision.ready){wait(decision.reason,12000);return;}
       if(!on('pension')){click(tab('pension'),'前往培育屋');return;}
       if(visible('.dexcard-modal')){
@@ -2582,6 +2583,7 @@
       return {set:tidyBerryKeep(berryKeepSet),live};
     })();
     if(request.type==='mega-egg-dock')return globalThis.SpiderEggDock?.() || {html:''};
+    if(request.type==='mega-auto-breed')return pcgMainOp('auto-breed',{action:request.action,ids:request.ids,profile:request.profile},1500);
     if(request.type==='mega-verify')return verifyBuild();
     if(request.type==='mega-loop-status')return loopStatus();
     if(request.type==='mega-loop-start')return startLoopRun(request);
@@ -2792,6 +2794,8 @@
   }
   function stopAllTasks(){
     const reason='已全任务中止';
+    try{sessionStorage.removeItem('pcgAutoBreedRun');}catch{}
+    void pcgMainOp('auto-breed',{action:'stop'},1500);
     try{chrome.storage.local.remove('pcgDailyResumeV1');}catch{}
     for(const kind of ['candy','blocks','mine']){
       try{sessionStorage.removeItem(MINE_RESUME_PREFIX+kind);}catch{}

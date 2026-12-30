@@ -887,7 +887,7 @@
   async function poll(){
     if(window.pcgEmbedVisible&&!window.pcgEmbedVisible())return;
     if(busy||document.hidden||!panelExposed)return;
-    if(!eggModule.hidden)void eggPanel.refreshDock();
+    if(!eggModule.hidden){void eggPanel.refreshDock();void eggPanel.refreshBreed();}
     if(!casinoModule.hidden)void casino.refresh();
     if(!splitModule.hidden)void splitPanel?.poll?.();
     if(!chapterModule.hidden)void chapterPanel?.poll?.();

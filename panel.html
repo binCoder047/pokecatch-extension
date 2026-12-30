@@ -674,6 +674,34 @@
 <section id="egg-module" class="module-content casino-module" hidden aria-labelledby="egg-title">
   <header class="module-header"><h2 id="egg-title">孵蛋</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll filter-scroll">
+    <details id="auto-breed" class="elite-card shiny-section" open>
+      <summary>自动培育</summary>
+      <form class="auto-breed-form">
+        <label class="auto-breed-search">搜索精灵<input type="search" placeholder="名称或地区" data-breed-search></label>
+        <div class="auto-breed-roster">
+          <label>百变怪<select data-breed-slot="0"></select></label>
+        </div>
+        <fieldset class="auto-breed-roster">
+          <legend>产蛋亲代（选 1～3 只，按 1 → 2 → 3 尝试）</legend>
+          <label>亲代 1<select data-breed-slot="1"></select><small class="auto-breed-preview" data-breed-preview="1" hidden></small></label>
+          <label>亲代 2<select data-breed-slot="6"></select><small class="auto-breed-preview" data-breed-preview="6" hidden></small></label>
+          <label>亲代 3<select data-breed-slot="7"></select><small class="auto-breed-preview" data-breed-preview="7" hidden></small></label>
+        </fieldset>
+        <div class="auto-breed-roster">
+          <label>练级精灵 1<select data-breed-slot="2"></select></label>
+          <label>练级精灵 2<select data-breed-slot="3"></select></label>
+          <label>练级精灵 3<select data-breed-slot="4"></select></label>
+          <label>练级精灵 4<select data-breed-slot="5"></select></label>
+        </div>
+        <div class="loop-actions auto-breed-actions">
+          <button type="submit" class="loop-start-btn" data-breed-action="start" disabled>启动</button>
+          <button type="button" class="loop-stop-btn" data-breed-action="stop" disabled>停止</button>
+          <button type="button" data-breed-action="save" disabled>保存名单</button>
+          <button type="button" data-breed-action="options">刷新精灵</button>
+        </div>
+        <p class="loop-status" data-breed-status role="status">等待游戏存档载入</p>
+      </form>
+    </details>
     <div class="shiny-section-wrap">
       <details id="egg-predict-details" class="elite-card shiny-section" open>
         <summary>蛋闪预测</summary>

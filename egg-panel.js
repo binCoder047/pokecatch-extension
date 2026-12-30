@@ -6,7 +6,117 @@
 
   const DOCK_KEY = 'spiderEggPredictDocked';
 
+  function setupAutoBreed(send) {
+    const card = document.getElementById('auto-breed');
+    const form = card.querySelector('form');
+    const fields = [...card.querySelectorAll('[data-breed-slot]')].sort((a, b) => +a.dataset.breedSlot - +b.dataset.breedSlot);
+    const search = card.querySelector('[data-breed-search]');
+    const previews = [...card.querySelectorAll('[data-breed-preview]')];
+    const parentSlots = new Set(previews.map((preview) => +preview.dataset.breedPreview));
+    const status = card.querySelector('[data-breed-status]');
+    const buttons = Object.fromEntries([...card.querySelectorAll('[data-breed-action]')].map((el) => [el.dataset.breedAction, el]));
+    let state = null, mons = [], draft = fields.map(() => ''), rolling = false, sending = false, generation = 0, error = '';
+
+    function paintStatus() {
+      const parents = [...parentSlots].map((index) => draft[index]).filter(Boolean);
+      const training = draft.slice(2, 6);
+      buttons.start.disabled = sending || !state || state.running || state.busy || state.cap < 4 || state.slots < 4 ||
+        !draft[0] || !parents.length || training.some((uid) => !uid);
+      buttons.stop.disabled = sending || !state?.running;
+      buttons.save.disabled = sending || !state;
+      buttons.options.disabled = sending;
+      const text = error || state?.message || '等待游戏存档载入';
+      if (status.textContent !== text) status.textContent = text;
+    }
+
+    function paintPreview() {
+      for (const preview of previews) {
+        const parent = mons.find((m) => m.uid === draft[+preview.dataset.breedPreview]);
+        preview.hidden = !parent?.egg;
+        preview.textContent = parent?.egg ? `通常产出：${parent.egg}` : '';
+      }
+    }
+
+    function paintOptions() {
+      const query = search.value.trim().toLocaleLowerCase();
+      const monLabel = (mon) => `${mon.shiny ? '✦ ' : ''}${mon.name} · Lv.${mon.level ?? '–'} · ${mon.reg || '未知地区'}${mon.daycare ? ' · 已寄放' : ''}${mon.team ? ' · 出战中' : ''}`;
+      const counts = new Map();
+      for (const mon of mons) {
+        const label = monLabel(mon);
+        counts.set(label, (counts.get(label) || 0) + 1);
+      }
+      fields.forEach((field, index) => {
+        const choices = mons.filter((m) => index === 0 ? m.ditto : !m.ditto && (!parentSlots.has(index) || m.egg));
+        const options = [new Option('请选择', '')];
+        for (const mon of choices) {
+          if (mon.uid !== draft[index] && query && !`${mon.name} ${mon.reg}`.toLocaleLowerCase().includes(query)) continue;
+          const label = monLabel(mon);
+          const option = new Option(counts.get(label) > 1 ? `${label} · ${mon.uid}` : label, mon.uid);
+          option.disabled = !!mon.team;
+          options.push(option);
+        }
+        if (draft[index] && !options.some((option) => option.value === draft[index])) {
+          options.push(new Option('已选精灵当前不可用', draft[index]));
+        }
+        field.replaceChildren(...options);
+        field.value = draft[index];
+      });
+      paintPreview();
+      paintStatus();
+    }
+
+    function accept(result) {
+      const switched = state?.who !== result.who;
+      state = result;
+      if (switched) draft = fields.map((_, index) => result.ids[index] || '');
+      if (result.mons) {
+        mons = result.mons.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-CN') || Number(b.shiny) - Number(a.shiny) || b.level - a.level);
+        paintOptions();
+      } else paintStatus();
+    }
+
+    async function refresh() {
+      if (rolling || sending || !card.open || card.closest('section').hidden) return;
+      const current = generation;
+      rolling = true;
+      try {
+        let result = await send('mega-auto-breed', { action: state ? 'state' : 'options' });
+        if (result?.who && state && state.who !== result.who) result = await send('mega-auto-breed', { action: 'options' });
+        if (current !== generation) return;
+        if (result?.who) accept(result);
+        else if (!state) { status.textContent = result?.error || '等待游戏存档载入'; }
+      } finally { rolling = false; }
+    }
+
+    async function command(action) {
+      if (sending) return;
+      generation++;
+      sending = true;
+      error = '';
+      paintStatus();
+      try {
+        const result = await send('mega-auto-breed', { action, ids: draft, profile: state?.who });
+        if (result?.who) accept(result);
+        else error = result?.error || '游戏页未响应，请重试';
+      } finally { sending = false; paintStatus(); }
+    }
+
+    fields.forEach((field, index) => field.addEventListener('change', () => {
+      draft[index] = field.value;
+      error = '';
+      paintPreview();
+      paintStatus();
+    }));
+    search.addEventListener('input', paintOptions);
+    search.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
+    card.addEventListener('toggle', () => void refresh());
+    form.addEventListener('submit', (event) => { event.preventDefault(); if (!buttons.start.disabled) void command('start'); });
+    for (const action of ['stop', 'save', 'options']) buttons[action].addEventListener('click', () => void command(action));
+    return refresh;
+  }
+
   function setup(send) {
+    const refreshBreed = setupAutoBreed(send);
     const dock = document.getElementById('egg-predict-dock-toggle');
     const previews = [...document.querySelectorAll('.egg-option-preview')];
     const dockStatus = document.getElementById('egg-dock-status');
@@ -98,6 +208,7 @@
     }
 
     async function refresh() {
+      void refreshBreed();
       try {
         const data = await chrome.storage.local.get([KEY, COLS_KEY, DOCK_KEY]);
         render(data?.[KEY] === true, data?.[COLS_KEY], data?.[DOCK_KEY] === true);
@@ -131,7 +242,7 @@
     });
 
     void refresh();
-    return { refresh, refreshDock };
+    return { refresh, refreshDock, refreshBreed };
   }
 
   window.SpiderEggPanel = { setup };

@@ -108,6 +108,7 @@
     return { ate, have: afterHave, left: Math.max(0, afterUntil - buffNow(game)) };
   }
   const ops = { 'sell-item': sell, 'shiny-dex-read': shinyDexRead, 'shiny-dex-show': shinyDexShow, 'berry-keep-state': berryKeepState, 'berry-keep-eat': berryKeepEat };
+  ops['auto-breed'] = (options) => window.__pcgBreedBridge?.(options) || { error: '自动培育模块正在加载' };
   document.addEventListener('pcg-main-request', async event => {
     let rid;
     let data;

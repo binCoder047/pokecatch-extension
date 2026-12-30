@@ -2,7 +2,7 @@
 """打包发布用扩展 zip（deflate 压缩，兼容更新器内置解压）。
 
 排除项：.git、src（tools-main.js 的分片源码）、road-shiny（上游遗留、无引用）、
-dist、本机缓存与系统元数据（.DS_Store/._*/__MACOSX/.trae-html-share-packages/.screenshots）。
+dist、远端更新清单 update.json（包含安装包的 SHA-256）、本机缓存与系统元数据。
 用法：python3 pack.py
 """
 import json
@@ -20,6 +20,8 @@ EXCLUDE_NAMES = {'.DS_Store', '.gitignore', 'pack.py'}
 
 def keep(path: Path) -> bool:
     parts = path.relative_to(ROOT).parts
+    if parts == ('update.json',):
+        return False
     if parts[0] in EXCLUDE_DIRS:
         return False
     if path.name in EXCLUDE_NAMES or path.name.startswith('._') or path.name.endswith('.zip'):

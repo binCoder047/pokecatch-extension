@@ -1271,6 +1271,15 @@ body.embedded .raid-strip{padding-right:134px}
 .egg-option:last-child .egg-option-preview:not([hidden]) { overflow-y: scroll; scrollbar-gutter: stable; }
 #egg-dock-status { margin-top: 8px; }
 
+.auto-breed-form { display: grid; gap: 8px; margin: 7px 0 2px; }
+.auto-breed-roster { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(155px, 100%), 1fr)); gap: 8px; }
+.auto-breed-form fieldset { min-width: 0; margin: 0; padding: 7px; border: 1px solid var(--line); border-radius: 8px; }
+.auto-breed-form legend { padding: 0 4px; font-size: 12px; font-weight: 700; }
+.auto-breed-form label { display: grid; gap: 4px; min-width: 0; font-size: 12px; font-weight: 650; }
+.auto-breed-form input, .auto-breed-form select { width: 100%; min-height: 32px; padding: 4px 7px; border: 1px solid var(--line); border-radius: 8px; background: var(--card-solid, #fff); color: var(--ink); font: inherit; }
+.auto-breed-actions { flex-wrap: wrap; }
+.auto-breed-preview { margin: 0; font-size: 12px; }
+
 .egg-dock-option {
   display: inline-flex;
   align-items: center;

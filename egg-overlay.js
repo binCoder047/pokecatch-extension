@@ -819,6 +819,7 @@
   }
   async function penAutoFeed() {
     if (penFeeding) return;
+    if (document.documentElement.dataset.pcgAutoBreed === '1') { penSay('自动培育正在管理喂果'); return; }
     const ctl = penEnsureCtl();
     if (!ctl) { penWriteStatus('请先打开培育屋页面再执行自动喂果', true); return; }
     const input = ctl.querySelector('.pcg-pen-input');
@@ -844,6 +845,7 @@
     let fed = 0, estimated = cur.remaining, stalled = false;
     try {
       for (const key of plan.keys) {
+        if (document.documentElement.dataset.pcgAutoBreed === '1') return;
         if (!document.querySelector('#screen-pension.active')) { penSay('已离开培育屋页面，停止喂果'); break; }
         const btn = document.querySelector(`#pen-berries button[data-berry="${key}"]`);
         if (!btn || btn.disabled) break;
@@ -928,7 +930,7 @@
     if (curEl) curEl.textContent = !cur || !cur.goal ? '剩 —' : cur.full ? '孵化器满' : `剩 ${penFmt(cur.remaining)}`;
     // 外部配置开启自动喂果后：进入培育屋页面时，剩余时间晚于目标就自动按最少树果方案喂到达标
     try {
-      if (!penFeeding && Date.now() >= penAutoCooldownUntil && cur && cur.goal && !cur.full && cur.remaining > 0 && localStorage.getItem(PEN_AUTO_KEY) === '1') {
+      if (document.documentElement.dataset.pcgAutoBreed !== '1' && !penFeeding && Date.now() >= penAutoCooldownUntil && cur && cur.goal && !cur.full && cur.remaining > 0 && localStorage.getItem(PEN_AUTO_KEY) === '1') {
         const raw = input ? input.value : (localStorage.getItem(PEN_INPUT_KEY) || '');
         const parsed = penParseTarget(raw);
         if (!parsed.error && parsed.ms < cur.remaining - 1000) {

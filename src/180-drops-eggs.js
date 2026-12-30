@@ -207,7 +207,7 @@
   // fixedRoll('egg', k, 2) < rate.
   function eggSpeciesOf(st, pid, k = null) {
     const P = eggPension(), prevo = NS.Game.PREVO || {};
-    let sp = P.LAYS?.[pid] ?? eggFormEgg(pid);
+    let sp = P.LAYS?.[pid] ?? NS.FORMS?.eggOf?.(pid) ?? eggFormEgg(pid) ?? NS.Game.famHead?.(pid);
     if (sp == null) {
       sp = eggBase(pid);
       while (prevo[sp] && st.isOpen(prevo[sp].from)) sp = prevo[sp].from;
