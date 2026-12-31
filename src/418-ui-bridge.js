@@ -72,7 +72,7 @@
     }
     function setView(page, view) {
       if (page === 'dex' && ['mons', 'stones', 'shiny', 'automega'].includes(view)) {
-        applyPage(page);
+        // 嵌入卡片初始化只设置内部视图；主面板页签由导航入口决定。
         dexView = view;
         try { store.set('dexView', view); } catch (_) {}
         try { render(true); } catch (_) {}
