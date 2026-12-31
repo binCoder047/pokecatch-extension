@@ -13,7 +13,7 @@
     ['页面优化', `p:spiderPcFilterEnabled p:spiderPenFilterEnabled p:spiderPenXpEtaPerVisitEnabled o:spiderPcFilterItems o:spiderPenFilterItems
       p:spiderPcFilter p:spiderPenFilter p:spiderBattleOptEnabled p:spiderBerryEffectEnabled p:spiderSkipHealFxEnabled p:spiderSkipGeodeFxEnabled
       p:spiderSkipRankFxEnabled p:spiderSkipHatchFxEnabled p:spiderFamilyCaughtEnabled p:spiderPcStatTagsEnabled p:spiderFamilyJumpEnabled
-      o:spiderBerryKeepV1`],
+      o:spiderBerryKeepV1 p:pcgBattleFastEnabled`],
     ['交换', `p:spiderTradeFilterEnabled p:spiderTradeRegionEnabled p:spiderTradeFavEnabled p:spiderTradeHeatEnabled p:spiderTradeUncollectedEnabled
       p:spiderTradeFirstStageEnabled p:spiderTradeVerdictEnabled p:spiderTradeMarketEnabled p:spiderTradeKeepEnabled p:spiderTradeRegion
       #p:spiderTradeHeatMode #p:spiderTradeHeatView #p:spiderTradeHeatScope #o:spiderTradeHeatFilters`],
@@ -54,6 +54,7 @@
   };
   // 会自己跑、会花东西的，导入后一律先关着，由玩家自己打开
   const REST = {
+    pcgBattleFastEnabled: { name: '战斗加速', on: value => value === true, off: false },
     pcgPenAutoFeedOn: { name: '培育屋自动喂果', on: value => value === '1' || value === 1 || value === true, off: '0' },
     spiderBerryKeepV1: { name: '树果保持', on: value => !!value && typeof value === 'object' && value.on === true,
       off: value => ({ ...(value && typeof value === 'object' ? value : {}), on: false, note: '' }) },

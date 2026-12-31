@@ -455,7 +455,7 @@
     if (action !== 'save' && action !== 'start') return { error: '未知自动培育操作' };
     if (profile !== who) return { error: '游戏存档已切换，请刷新名单后重试' };
     if (!ownsGameLock()) return { error: '请在当前持有游戏存档的标签页操作' };
-    const next = breedIds(ids);
+    const next = breedIds(action === 'start' && ids === undefined ? store.get(key, null) : ids);
     if (action === 'start') {
       if (breedRun || breedBusy) return { error: '自动培育正在运行或等待游戏收蛋完成' };
       if (!rulesAccepted) return { error: '请先在扩展主面板确认使用提示' };

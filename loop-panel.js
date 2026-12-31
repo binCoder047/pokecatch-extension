@@ -139,7 +139,7 @@
       const plan = buildQuestPlan(quests);
       if (!plan.length) {
         questPlan.replaceChildren(node('p', '勾选上方未完成的任务道具后，自动规划并合并同章节最优刷取路线。', 'loop-plan-empty'));
-        questStart.disabled = !lastState?.connected || !!lastState?.execution?.running;
+        questStart.disabled = true;
         return;
       }
       const frag = document.createDocumentFragment();
@@ -156,14 +156,14 @@
       }
       frag.append(ol);
       questPlan.replaceChildren(frag);
-      const runnable = plan.some(r => r.unlocked);
+      const runnable = quests.some(q => selectedQuests.has(q.key) && !q.done && q.prereqOk && q.route?.unlocked);
       questStart.disabled = !runnable || !lastState?.connected || !!lastState?.execution?.running;
     }
 
     function renderQuests() {
       const quests = lastState?.quests || [];
       if (!quests.length) {
-        questList.replaceChildren(node('p', '等待游戏载入后读取 Boss 任务道具进度…', 'loop-plan-empty'));
+        questList.replaceChildren(node('p', '等待游戏载入后读取材料进度…', 'loop-plan-empty'));
         renderQuestPlan();
         return;
       }
@@ -174,7 +174,7 @@
         const cb = document.createElement('input');
         cb.type = 'checkbox';
         cb.checked = !item.done && selectedQuests.has(item.key);
-        cb.disabled = item.done || !!lastState?.execution?.running;
+        cb.disabled = item.done || !item.prereqOk || !item.route?.unlocked || !!lastState?.execution?.running;
         cb.onchange = () => {
           if (cb.checked) selectedQuests.add(item.key);
           else selectedQuests.delete(item.key);
@@ -346,7 +346,7 @@
 
     questAll.onclick = () => {
       for (const q of lastState?.quests || []) {
-        if (!q.done && q.route?.unlocked) selectedQuests.add(q.key);
+        if (!q.done && q.prereqOk && q.route?.unlocked) selectedQuests.add(q.key);
       }
       renderQuests();
     };

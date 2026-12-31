@@ -13,6 +13,7 @@
     tradeKeep: 'spiderTradeKeepEnabled',
     familyJump: 'spiderFamilyJumpEnabled',
     battle: 'spiderBattleOptEnabled',
+    battleFast: 'pcgBattleFastEnabled',
     pc: 'spiderPcFilterEnabled',
     pen: 'spiderPenFilterEnabled',
     penXpEta: 'spiderPenXpEtaPerVisitEnabled',
@@ -78,6 +79,31 @@
       [byId('filter-trade-first-stage'), KEYS.tradeFirstStage, '初始形态'],
     ];
     const battleToggle = byId('filter-battle-toggle');
+    const battleFast = byId('filter-battle-fast');
+    const battleFastStatus = byId('filter-battle-fast-status');
+    let lastFastInput = 0;
+    for (const type of ['pointerdown', 'keydown', 'wheel', 'input', 'touchstart']) document.addEventListener(type, event => {
+      if (!event.isTrusted || !send || Date.now() - lastFastInput < 200) return;
+      lastFastInput = Date.now();
+      void send('mega-battle-fast-input').catch(() => {});
+    }, { capture: true, passive: true });
+    let fastFetching = false;
+    async function refreshBattleFast() {
+      if (!send || !battleFastStatus || fastFetching) return;
+      fastFetching = true;
+      try {
+        const state = await send('mega-battle-fast-state');
+        battleFastStatus.textContent = (state?.note || '等待游戏载入') + (state?.recentStep != null ? ' · 最近约 ' + state.recentStep + ' 毫秒/步' : '');
+      } catch { battleFastStatus.textContent = '等待游戏载入'; }
+      finally { fastFetching = false; }
+    }
+    if (battleFast) battleFast.onchange = async () => {
+      await chrome.storage.local.set({ [KEYS.battleFast]: battleFast.checked });
+      void refreshBattleFast();
+    };
+    setInterval(() => {
+      if (!byId('filter-module')?.hidden) void refreshBattleFast();
+    }, 1000);
     const battleSub = byId('filter-battle-sub');
     const pcToggle = byId('filter-pc-toggle');
     const pcSubCard = byId('filter-pc-subcard');
@@ -257,6 +283,7 @@
 
       const battleOn = data?.[KEYS.battle] !== false;
       if (battleToggle) battleToggle.checked = battleOn;
+      if (battleFast) battleFast.checked = data?.[KEYS.battleFast] === true;
       if (battleSub) battleSub.hidden = !battleOn;
 
       const pcOn = data?.[KEYS.pc] !== false;
@@ -307,6 +334,7 @@
         sync(data);
       } catch {}
       if (berryKeepEnabled) void refreshBerryKeep();
+      void refreshBattleFast();
     }
 
     tradeToggle.onchange = async () => {

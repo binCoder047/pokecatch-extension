@@ -616,6 +616,11 @@
   }
 
   function renderAll() {
+    if (document.body.dataset.autoShortcut === 'mine') {
+      if (!snap) return `<div class="pcm-empty">${esc(snapErr || '正在读取地下数据…')}<button type="button" class="pcm-btn" data-act="refresh">重试</button></div>`;
+      const au = snap.auto || {};
+      return `<div class="pcm-sec"><div class="pcm-row"><button type="button" class="pcm-btn${au.on ? '' : ' sel'}" data-act="${au.on ? 'auto-stop' : 'auto-start'}">${au.on ? '停止' : '启动'}</button><span class="pcm-note" role="status">${esc(snapErr || au.status || autoNotice || '尚未启动')}</span></div><div class="pcm-note">今日还能派 ${snap.left ?? 0}/${snap.perDay ?? 0} 次 · 在外 ${(snap.active || []).length} 支${au.on ? ` · 已派 ${au.sent || 0} 趟 · 已领 ${au.collected || 0} 支` : ''}</div></div>`;
+    }
     let h = renderTabs();
     if (!snap) return h + `<div class="pcm-empty">${esc(snapErr || '正在读取地下数据…')}<div class="pcm-row" style="justify-content:center;margin-top:8px"><button type="button" class="pcm-btn" data-act="refresh">重试</button></div></div>`;
     if (state.tab === 'plan') h += renderPlan();
@@ -741,6 +746,7 @@
     if (!rootEl) return { refresh() {}, poll() {} };
     ensureStyle();
     bindEvents();
+    window.addEventListener('pcg-auto-shortcut-change', () => { paint(); void fetchSnap(true); });
     try {
       chrome.storage.local.get(['spiderMineReturnEta']).then((v) => { etaOn = v?.spiderMineReturnEta !== false; }).catch(() => {});
     } catch (_) {}

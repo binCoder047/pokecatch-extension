@@ -20,6 +20,7 @@
     const pickerNote = dialog.querySelector('[data-breed-picker-note]');
     const pickerError = dialog.querySelector('[data-breed-picker-error]');
     const status = card.querySelector('[data-breed-status]');
+    const summary = card.querySelector('[data-breed-summary]');
     const count = card.querySelector('[data-breed-count]');
     const parentOrder = card.querySelector('[data-breed-parent-order]');
     const otherSupport = card.querySelector('[data-breed-other-support]');
@@ -43,10 +44,16 @@
       buttons.stop.disabled = sending || !state?.running;
       buttons.save.disabled = sending || !state;
       buttons.options.disabled = sending;
-      const text = error || (incompatible ? '旧版培育屋最多支持 3 只亲代，请清空亲代 4' : state?.message) || '等待游戏存档载入';
+      const unconfigured = document.body.dataset.autoShortcut === 'breed' && state && !state.running && (!draft[0] || !parents.length || training.some((uid) => !uid));
+      const text = error || (unconfigured ? '请先在培育模块保存百变怪、亲代和 4 只练级精灵' : incompatible ? '旧版培育屋最多支持 3 只亲代，请清空亲代 4' : state?.message) || '等待游戏存档载入';
       if (status.textContent !== text) status.textContent = text;
       count.hidden = !state;
       if (state) count.textContent = `蛋位 ${state.eggs ?? 0} / ${state.cap}`;
+      if (summary) {
+        summary.hidden = document.body.dataset.autoShortcut !== 'breed' || !state;
+        const names = parents.map((uid) => byUid.get(uid)?.name || '已保存亲代');
+        summary.textContent = `亲代：${names.join('、') || '未配置'} · 练级 ${training.filter(Boolean).length}/4 · 蛋位 ${state?.eggs ?? 0}/${state?.cap ?? 0}`;
+      }
       pickerError.hidden = !error;
       pickerError.textContent = error;
     }
@@ -101,7 +108,7 @@
       const switched = state?.who !== result.who;
       if (state && switched && dialog.open) dialog.close();
       state = result;
-      if (switched) draft = fields.map((_, index) => result.ids[index] || '');
+      if (switched || document.body.dataset.autoShortcut === 'breed') draft = fields.map((_, index) => result.ids[index] || '');
       if (result.mons) {
         mons = result.mons.slice().sort((a, b) => Number(!!b.fav) - Number(!!a.fav) || a.name.localeCompare(b.name, 'zh-CN') || Number(b.shiny) - Number(a.shiny) || b.level - a.level);
         byUid = new Map(mons.map((mon) => [mon.uid, mon]));
@@ -131,7 +138,9 @@
       paintRoster();
       paintChoice();
       try {
-        const result = await send('mega-auto-breed', { action, ids: draft, profile: state?.who });
+        // 快捷入口启动时让游戏侧直接读取已保存名单，避免旧面板草稿覆盖配置。
+        const shortcut = document.body.dataset.autoShortcut === 'breed';
+        const result = await send('mega-auto-breed', { action, ...(!shortcut && { ids: draft }), profile: state?.who });
         if (result?.who) accept(result);
         else error = result?.error || '游戏页未响应，请重试';
       } finally { sending = false; paintRoster(); paintChoice(); }
@@ -163,6 +172,7 @@
     shinyOnly.addEventListener('change', paintOptions);
     search.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
     card.addEventListener('toggle', () => void refresh());
+    window.addEventListener('pcg-auto-shortcut-change', () => void refresh());
     form.addEventListener('submit', (event) => { event.preventDefault(); if (!buttons.start.disabled) void command('start'); });
     for (const action of ['stop', 'save', 'options']) buttons[action].addEventListener('click', () => void command(action));
     return refresh;

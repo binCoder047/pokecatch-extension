@@ -82,6 +82,36 @@ body.pcg-embed .module-header h2{font-size:14px}
 body.pcg-sub-sweep .elite-mode-tabs, body.pcg-sub-sweep .elite-intro,
 body.pcg-sub-daily .elite-mode-tabs, body.pcg-sub-daily .elite-intro { display:none!important; }
 body.pcg-sub-sweep .elite-form, body.pcg-sub-daily .elite-form { gap:6px; }
+/* 自动入口仅显示运行控件，原模块仍保留完整配置。 */
+body.pcg-auto-shortcut{padding:0!important;min-height:0!important;background:transparent!important}
+body.pcg-auto-shortcut .module-header,
+body.pcg-auto-shortcut .module-rail{display:none!important}
+body.pcg-auto-shortcut .module-workspace{grid-template-columns:minmax(0,1fr)!important}
+body.pcg-auto-shortcut[data-auto-shortcut="breed"] #egg-module .casino-scroll > :not(#auto-breed),
+body.pcg-auto-shortcut[data-auto-shortcut="breed"] .auto-breed-group,
+body.pcg-auto-shortcut[data-auto-shortcut="breed"] [data-breed-action="save"],
+body.pcg-auto-shortcut[data-auto-shortcut="breed"] [data-breed-action="options"],
+body.pcg-auto-shortcut[data-auto-shortcut="breed"] #auto-breed > summary{display:none!important}
+body.pcg-auto-shortcut[data-auto-shortcut="breed"] #auto-breed{margin:0;padding:8px}
+body.pcg-auto-shortcut[data-auto-shortcut="daily"] #elite-form > :not(.elite-main),
+body.pcg-auto-shortcut[data-auto-shortcut="daily"] .elite-main > :not(#elite-daily-panel),
+body.pcg-auto-shortcut[data-auto-shortcut="daily"] #elite-daily-panel > .elite-sweep-head,
+body.pcg-auto-shortcut[data-auto-shortcut="daily"] #elite-daily-candy-info,
+body.pcg-auto-shortcut[data-auto-shortcut="daily"] .elite-sweep-subnote,
+body.pcg-auto-shortcut[data-auto-shortcut="daily"] #elite-daily-log{display:none!important}
+body.pcg-auto-shortcut[data-auto-shortcut="daily"] #elite-daily-panel{margin:0;padding:8px}
+body.pcg-auto-shortcut[data-auto-shortcut="daily"] .elite-main{padding:0!important}
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] #dex-module > :not(#dex-mega-wrap),
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] #mega-options-fold,
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] #mega-module > #list,
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] #mega-queue-fold > summary,
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] .batch-main > :not(#start-all),
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] .queue-sort,
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] #queue-details > #queue-order{display:none!important}
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] #mega-module .module-header{display:flex!important;padding:8px;margin:0}
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] #mega-title,
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] #summary{display:none!important}
+body.pcg-auto-shortcut[data-auto-shortcut="mega"] #mega-queue-fold{margin:0;padding:0 8px}
 /* 图鉴内嵌自动刷石：复用同一面板内的 Mega 模块，保持整页单滚动 */
 body.pcg-embed #dex-mega-wrap{flex:none!important;height:auto!important;min-height:0!important;overflow:visible!important}
 body.pcg-embed #dex-mega-wrap #mega-module{flex:none!important;height:auto!important;min-height:0!important;overflow:visible!important}

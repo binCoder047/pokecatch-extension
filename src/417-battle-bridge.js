@@ -3,6 +3,58 @@
     const EMBED_VIEWS = ['sweep', 'daily', 'loop'];
     // Sweep and daily tasks share the native search, without applying a team or spending a run.
     let taskSearch = null;
+    // The instant Pokéblock attack has its own job and event team. It never borrows the adventure team.
+    let blocJob = null;
+    function blocState() {
+      const BB = NS.BlocBoss;
+      if (!BB?.unlocked?.()) return { unlocked: false, running: !!blocJob && !blocJob.done, token: blocJob?.token, error: blocJob?.error };
+      const f = btFights().find((x) => x.kind === 'bloc');
+      return { unlocked: true, ready: !!f?.day, day: f?.day?.day, bossName: f?.day ? rawName(f.day.boss) : '',
+        runsToday: f?.runs || 0, perDay: f?.per || 1, done: !!f?.played, running: !!blocJob && !blocJob.done,
+        token: blocJob?.token, error: blocJob?.error };
+    }
+    function startBloc(o) {
+      if (!ownsGameLock()) throw Error('请在负责存档的游戏标签页运行。');
+      if (!NS.BlocBoss?.unlocked?.()) throw Error('宝可方块首领尚未解锁。');
+      if (blocJob && !blocJob.done) return { token: blocJob.token };
+      const G = NS.Game, save = G.S, f = btFights().find((x) => x.kind === 'bloc');
+      if (!f?.day) throw Error('今日宝可方块首领未加载或尚未解锁，请先打开活动页。');
+      if (f.played) return { done: true };
+      const banned = new Set(o.excluded || []);
+      const box = save.mons.filter((m) => !m.lent && !banned.has(m.uid) && btCan(f, m));
+      const x = blocJob = { token: crypto.randomUUID(), stop: false, runs: 0, done: false };
+      const invalid = () => G.S !== save || !ownsGameLock() || NS.BlocBoss.today?.()?.day !== f.day.day;
+      let attacks = 0;
+      void (async () => {
+        try {
+          while (!x.stop) {
+            if (invalid()) throw Error('存档、账号或日期已变化，首领自动任务已停止。');
+            const current = btFights().find((v) => v.kind === 'bloc');
+            if (!current?.day) throw Error('今日首领数据已失效，请重新加载活动页。');
+            if (current?.played) break;
+            if (++attacks > current.per) throw Error('首领次数异常，已停止。');
+            const result = await btBlocSearch(current, x, box);
+            if (x.stop) break;
+            if (invalid()) throw Error('存档、账号或日期已变化，首领自动任务已停止。');
+            const team = result.best?.uids;
+            if (!team?.length || !team.every((u) => box.some((m) => m.uid === u && save.mons.includes(m) && btCan(current, m))) || !btFits(current, team)) throw Error('没有符合首领规则的队伍，请检查禁用名单。');
+            const before = G.eventTeam(NS.BlocBoss.TEAM_KEY).slice();
+            const target = G.eventTeam(NS.BlocBoss.TEAM_KEY);
+            target.splice(0, target.length, ...team);
+            try {
+              const why = NS.BlocBoss.why?.();
+              if (why === 'played') break;
+              if (why) throw Error('首领当前不可挑战：' + why);
+              const runs = current.runs;
+              if (!NS.BlocBoss.attack?.()) throw Error('首领攻击未成功，请重试。');
+              if ((btFights().find((v) => v.kind === 'bloc')?.runs || 0) <= runs) throw Error('首领次数没有更新，已停止以避免重复攻击。');
+            } finally { target.splice(0, target.length, ...before); G.save(); }
+          }
+        } catch (e) { if (!x.stop) x.error = String(e.message || e); }
+        finally { x.done = true; }
+      })();
+      return { token: x.token };
+    }
     function taskCatalog() {
       const LZ = NS.LegendZones, names = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
       const boss = (z) => {
@@ -179,6 +231,9 @@
           if (options?.op === 'act') return act(options);
           if (options?.op === 'verify-sweep') return btVerifySweep(options);
           if (options?.op === 'task-catalog') return taskCatalog();
+          if (options?.op === 'daily-bloc-state') return blocState();
+          if (options?.op === 'daily-bloc-start') return startBloc(options);
+          if (options?.op === 'daily-bloc-stop') { if (blocJob && (!options.token || options.token === blocJob.token)) blocJob.stop = true; return blocState(); }
           if (options?.op === 'task-search-start') return startTaskSearch(options);
           if (options?.op === 'task-search-state') return taskSearchState(options.token);
           if (options?.op === 'task-search-stop') return taskSearchState(options.token || taskSearch?.token, true);

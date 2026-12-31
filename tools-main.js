@@ -12559,8 +12559,8 @@
   // the last one), then fewer out on an expedition, then damage. Each place takes each of the strongest by matchup the
   // game's team rules let in beside the rest (btFits: no pair it keeps apart, as Reshiram and White Kyurem), and the
   // places swap, as the order sets when each strikes and the attack's dice.
-  async function btBlocSearch(f, job) {
-    const BB = NS.BlocBoss, pool = await btPool(f, btFoes(f), job), size = Math.min(btSize(f), pool.length), now = btTeamNow(f);
+  async function btBlocSearch(f, job, box = null) {
+    const BB = NS.BlocBoss, pool = await btPool(f, btFoes(f), job, box), size = Math.min(btSize(f), pool.length), now = btTeamNow(f).filter((u) => !box || box.some((m) => m.uid === u));
     if (!size) return { none: true, at: Date.now() };
     const done = new Map();
     let slice = Date.now();
@@ -14448,7 +14448,7 @@
   const GAME_PX = { egg: 'assets/items/mystery-egg.png', spark: 'assets/ui/sparkle.svg', mine: 'assets/ui/explorer-kit.png', mega: 'assets/ui/mega-symbol.png' };
   // The game's icons for a step's kind: its timeline's grass and Pokémon Center, and its icon set's other kinds
   const STEP_PX = { wild: 'assets/ui/tallgrass-icon.png', heal: 'assets/ui/pokecenter.png', item: 'assets/ui/calcium.png', static: 'assets/ui/shiny-charm.png', berry: 'assets/ui/berry-leppa.png', gift: 'assets/items/premier-ball.png' };
-  const TABS = [['chapter', 'tabChapter', PX.map], ['dex', 'tabDex', PX.dex], ['shiny', 'tabShiny', PX.shiny], ['slots', 'tabSlots', PX.slots], ['mine', 'tabMine', GAME_PX.mine], ['battle', 'tabBattle', PX.battle], ['cultivate', 'tabCultivate', PX.ball], ['auto', 'tabAuto', PX.time], ['optimize', 'tabOptimize', PX.xp]];
+  const TABS = [['auto', 'tabAuto', PX.time], ['chapter', 'tabChapter', PX.map], ['dex', 'tabDex', PX.dex], ['shiny', 'tabShiny', PX.shiny], ['slots', 'tabSlots', PX.slots], ['mine', 'tabMine', GAME_PX.mine], ['battle', 'tabBattle', PX.battle], ['cultivate', 'tabCultivate', PX.ball], ['optimize', 'tabOptimize', PX.xp]];
   // Control glyphs: 24-unit line drawings in the text colour
   const SVG = {
     x: '<path d="M6 6l12 12M18 6 6 18"/>',
@@ -14588,6 +14588,15 @@ html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:
 #cc-panel .pcg-auto-field{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#e2d3bb;white-space:nowrap}
 #cc-panel .pcg-auto-input{width:108px;height:28px;padding:0 7px;border:1px solid #51483d;border-radius:7px;font-size:12px}
 #cc-panel .pcg-auto-note{font-size:11.5px;line-height:1.5;color:#cfc0a6}
+#cc-panel .pcg-plan-list{display:grid;gap:5px}
+#cc-panel .pcg-plan-row{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:3px;width:100%;padding:8px 10px;border:1px solid #51483d;border-radius:8px;background:#241f1b;color:#eee0c5;cursor:pointer}
+#cc-panel .pcg-plan-row:hover{border-color:#c9a978}
+#cc-panel .pcg-plan-name{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+#cc-panel .pcg-plan-text{font-size:11px;color:#cfc0a6;line-height:1.45;overflow-wrap:anywhere}
+#cc-panel .pcg-plan-state{white-space:nowrap;color:#b6aa99}
+#cc-panel .pcg-plan-state[data-state="running"]{color:#b7f0c6}
+#cc-panel .pcg-plan-state[data-state="waiting"]{color:#f2cf87}
+#cc-panel [data-auto-inactive]>summary{cursor:pointer;font-size:11px;color:#cfc0a6;margin:5px 0}
 #cc-panel .pcg-auto-note.pcg-auto-ok{color:#b7f0c6}
 #cc-panel .pcg-auto-note.pcg-auto-bad{color:#ffb4b4}
 #cc-panel .pcg-auto-wrap .cc-label small{margin-left:auto;color:#c9a978;font-size:11px;font-weight:500}
@@ -16372,9 +16381,30 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (e.target.closest('[data-cast-auto-start]')) { if (castAutoStartCurrent()) setOpen(false); else render(true); return; }
       if (e.target.closest('[data-cast-auto-stop]')) { castAutoStop(); render(true); return; }
       if (e.target.closest('[data-cast-auto-clear]')) { store.del('castAutoHistory'); render(true); return; }
-      if (e.target.closest('[data-auto-pen-save]')) { pcgAutoSetPenTarget(); try { showToast('已保存培育屋自动喂果目标'); } catch {} render(true); return; }
-      if (e.target.closest('[data-auto-pen-run]')) { pcgAutoSetPenTarget(); document.dispatchEvent(new Event('pcg-pen-run')); try { showToast('已通知培育屋执行自动喂果'); } catch {} render(true); return; }
-      if (e.target.closest('[data-auto-pen-auto]')) { pcgAutoTogglePenAuto(); render(true); return; }
+      const autoJump = e.target.closest('[data-auto-jump]');
+      if(autoJump){
+        const id=autoJump.dataset.autoJump,card={breed:'cultivate',mine:'mine',candy:'daily',raid:'daily',bloc:'daily',road:'shiny',mega:'mega'}[id];
+        const target=body.querySelector(`[data-auto-card="${card}"]`);
+        if(target){body.scrollTop+=target.getBoundingClientRect().top-body.getBoundingClientRect().top;syncPcgEmbeds();}
+        return;
+      }
+      if(e.target.closest('[data-auto-stopall]')){
+        const btn=e.target.closest('[data-auto-stopall]');
+        if(btn.disabled)return;
+        btn.disabled=true;
+        Promise.resolve(pcgExtRequest('storage-set',{items:{spiderStopAllTasksAt:Date.now()}})).then(res=>{
+          if(res?.ok){if(shinyAuto)setShinyAuto(false);showToast(T().stopAllDone);}else showToast(T().keepSaveFail);
+        }).catch(()=>showToast(T().keepSaveFail)).finally(()=>{btn.disabled=false;pcgAutoPlanNext=0;pcgAutoPlanTick();});
+        return;
+      }
+      const autoConfig = e.target.closest('[data-auto-config]');
+      if (autoConfig) {
+        const target = autoConfig.dataset.autoConfig;
+        tab = target === 'daily' ? 'battle' : target === 'mega' ? 'dex' : target;
+        if (target === 'daily') { btView = 'daily'; store.set('btView', btView); }
+        if (target === 'mega') { setDexView('automega'); pcgSendDexTab('automega'); }
+        store.set('tab', tab); render(true); return;
+      }
       const tryo = e.target.closest('[data-try-open]');
       if (tryo) { tryToggle(tryo.dataset.tryOpen); render(true); return; }
       const trb = e.target.closest('[data-try]');
@@ -16433,14 +16463,6 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
     wireDrag();
     wirePickDrag();
     wireSearch();
-    body.addEventListener('input', (e) => {
-      const inp = e.target.closest('[data-auto-pen-target]');
-      if (inp) { try { localStorage.setItem(PCG_AUTO_PEN_TARGET_KEY, String(inp.value || '')); } catch {} }
-    });
-    body.addEventListener('change', (e) => {
-      if (e.target.closest('[data-auto-pen-target]')) { pcgAutoSetPenTarget(); render(true); }
-    });
-
     const pos = store.get('pos', null);
     if (pos) Object.assign(panel.style, { left: pos.x + 'px', top: pos.y + 'px', right: 'auto', bottom: 'auto' });
     const bpos = store.get('btnPos', null);
@@ -20631,6 +20653,7 @@ ${manual}
   }
   // 对战页已迁移到扩展 panel 的 battle 模块，工具箱只负责嵌入
   function battleHTML() {
+    if (btView === 'daily') return battleNativeHTML();
     if (typeof pcgEmbedHTML === 'function') return pcgEmbedHTML('battle', { group: 'single', fill: true, height: '680px', title: '对战预测' });
     return battleNativeHTML();
   }
@@ -21260,7 +21283,7 @@ ${manual}
     if (opts.sub) q.set('sub', opts.sub);
     const src = base + 'panel.html?' + q.toString();
     const style = `height:${opts.height || '520px'}`;
-    return `<div class="pcg-embed pcg-embed-slot${(opts.group || opts.fill) ? ' pcg-embed-tab' : ''}" data-pcg-embed="${esc(src)}" data-pcg-title="${esc(opts.title || 'Pokémon 模块')}" style="${esc(style)}"></div>`;
+    return `<div class="pcg-embed pcg-embed-slot${(opts.group || opts.fill) ? ' pcg-embed-tab' : ''}" data-pcg-embed="${esc(src)}" data-pcg-shortcut="${esc(opts.shortcut || '')}" data-pcg-title="${esc(opts.title || 'Pokémon 模块')}" style="${esc(style)}"></div>`;
   }
   function pcgEmbedPostVis(live, visible, force = false) {
     if (!live) return;
@@ -21268,6 +21291,11 @@ ${manual}
     if (!force && live.vis === visible) return;
     live.vis = visible;
     try { live.iframe?.contentWindow?.postMessage({ type: 'pcg-embed-visibility', visible: visible === true }, '*'); } catch (_) {}
+  }
+  function pcgEmbedShortcut(live, shortcut, force = false) {
+    if (!force && live.shortcut === shortcut) return;
+    live.shortcut = shortcut;
+    try { live.iframe?.contentWindow?.postMessage({ type: 'pcg-auto-shortcut', shortcut }, pcgDexExtOrigin()); } catch (_) {}
   }
   function pcgEmbedHide(live) {
     pcgEmbedPostVis(live, false);
@@ -21298,6 +21326,8 @@ ${manual}
         const tab = String(event.data.tab || '');
         if (['mons', 'shiny', 'stones', 'automega'].includes(tab)) domMarkPcgDexTab(tab);
       });
+      window.addEventListener('message', pcgAutoPlanMessage);
+      setInterval(() => { if (panel.classList.contains('cc-open')) { run(); pcgAutoPlanTick(); } }, 800);
     }
     if (!pcgEmbedLayer || !pcgEmbedLayer.isConnected) {
       pcgEmbedLayer = document.createElement('div');
@@ -21324,6 +21354,7 @@ ${manual}
         live = { wrap, iframe };
         pcgEmbedPool.set(src, live);
         iframe.addEventListener('load', () => {
+          try { pcgEmbedShortcut(live, live.shortcut || '', true); } catch (_) {}
           try { pcgEmbedPostVis(live, live.wanted === true, true); } catch (_) {}
           try {
             const src = iframe.getAttribute('src') || '';
@@ -21333,6 +21364,7 @@ ${manual}
         });
         pcgEmbedHide(live);
       }
+      pcgEmbedShortcut(live, slot.dataset.pcgShortcut || '');
       if (!open) { pcgEmbedHide(live); return; }
       const r = slot.getBoundingClientRect();
       if (!r.width || !r.height) { pcgEmbedHide(live); return; }
@@ -21411,79 +21443,71 @@ ${manual}
     // 拆超级石/存档已并入培育组的子功能，不再单独占顶部一块
     return pcgEmbedHTML('pokeblock', { group: 'cultivate', fill: true, height: '680px', title: '培育' });
   }
-  // ---- 外部「自动」页签：集中配置自动喂果（培育屋）/ 自动挖矿 / 对战一键日常 ----
-  const PCG_AUTO_PEN_TARGET_KEY = 'pcgPenFeedTarget';
-  const PCG_AUTO_PEN_ON_KEY = 'pcgPenAutoFeedOn';
-  const PCG_AUTO_PEN_STATE_KEY = 'pcgPenFeedState';
-  const PCG_AUTO_PEN_STATUS_KEY = 'pcgPenFeedStatus';
-  function pcgAutoFmt(ms) {
-    const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
-    const h = Math.floor(total / 3600), m = Math.floor((total % 3600) / 60), s = total % 60;
-    if (h) return `${h}时${String(m).padStart(2, '0')}分`;
-    return s ? `${m}分${String(s).padStart(2, '0')}秒` : `${m}分`;
+  const pcgAutoPlanRows = new Map();
+  let pcgAutoPlanSave = null, pcgAutoPlanEpoch = 0, pcgAutoPlanNext = 0, pcgAutoPlanId = 0, pcgAutoInactiveOpen = false;
+  const pcgAutoPlanKinds = { breed: ['breed'], mine: ['mine'], daily: ['candy','raid','bloc'], mega: ['mega'] };
+  function pcgAutoPlanMessage(event) {
+    const data=event.data;
+    if(data?.type!=='pcg-auto-plan-state'||event.origin!==pcgDexExtOrigin()||data.epoch!==pcgAutoPlanEpoch||NS.Game?.S!==pcgAutoPlanSave)return;
+    const live=[...pcgEmbedPool.values()].find(x=>x.iframe.contentWindow===event.source);
+    if(!live||live.autoPlanKind!==data.kind||live.autoPlanId!==data.id)return;
+    live.autoPlanAt=0;
+    if(Array.isArray(data.rows))for(const r of data.rows){
+      if(!pcgAutoPlanKinds[data.kind]?.includes(r.id)||!['running','waiting','done','stopped','unknown'].includes(r.state))continue;
+      pcgAutoPlanRows.set(r.id,{state:r.state,text:String(r.text||'').slice(0,240),at:Date.now()});
+    }
+    pcgAutoPlanPaint();
   }
-  function pcgAutoPenSnap() {
-    let target = '', auto = false, state = null, status = null;
-    try { target = localStorage.getItem(PCG_AUTO_PEN_TARGET_KEY) || ''; } catch {}
-    try { auto = localStorage.getItem(PCG_AUTO_PEN_ON_KEY) === '1'; } catch {}
-    try { state = JSON.parse(localStorage.getItem(PCG_AUTO_PEN_STATE_KEY) || 'null'); } catch {}
-    try { status = JSON.parse(localStorage.getItem(PCG_AUTO_PEN_STATUS_KEY) || 'null'); } catch {}
-    return { target, auto, state, status };
+  function pcgAutoPlanHTML() {
+    const labels={breed:'自动培育',mine:'自动挖矿',candy:'糖果工厂',raid:'异色团体战',bloc:'宝可方块首领',road:'路闪',mega:'自动刷石'};
+    const states={running:'执行中',waiting:'等待',done:'已完成',stopped:'已停止',unknown:'读取中'};
+    const rows=Object.entries(labels).map(([id,name])=>{
+      let s=pcgAutoPlanRows.get(id);
+      if(!s||Date.now()-s.at>10000)s={state:'unknown',text:'等待状态同步'};
+      if(id==='road')s={state:shinyAuto?(/等待|暂停/.test(notice||'')?'waiting':'running'):'stopped',text:notice||'目标 '+shinyPicks.size+' 只 · '+(shinyAuto?'自动定位已开启':'自动定位未开启')};
+      return {id,name,...s};
+    });
+    const active=rows.filter(r=>['running','waiting','unknown'].includes(r.state)),inactive=rows.filter(r=>!active.includes(r));
+    const row=r=>`<button type="button" class="pcg-plan-row" data-auto-jump="${r.id}"><span class="pcg-plan-name">${r.name}<small class="pcg-plan-state" data-state="${r.state}">${states[r.state]}</small></span><span class="pcg-plan-text">${esc(r.text)}</span></button>`;
+    const counts=['running','waiting'].map(k=>states[k]+' '+rows.filter(r=>r.state===k).length+' 项').join(' · ');
+    return `<div class="cc-label"><span>总计划</span><button type="button" class="cc-link" data-auto-stopall>全部停止</button></div><div class="pcg-auto-note" role="status">${counts}${rows.some(r=>r.state==='unknown')?' · 正在同步':''}</div><div class="pcg-plan-list">${active.map(row).join('')||'<div class="pcg-auto-note">当前没有自动任务在执行。</div>'}</div>${inactive.length?`<details data-auto-inactive${pcgAutoInactiveOpen?' open':''}><summary>已停止 / 已完成（${inactive.length} 项）</summary><div class="pcg-plan-list">${inactive.map(row).join('')}</div></details>`:''}`;
   }
-  function pcgAutoPenStateText(st) {
-    if (!st || !st.at || Date.now() - st.at > 20000) return '等待培育屋状态同步（进入培育屋页面后更新）';
-    if (!st.onPension) return '当前不在培育屋页面';
-    if (!st.hasGoal) return '当前没有可生蛋的亲代 / 百变怪';
-    if (st.full) return '孵化器满（生蛋暂停中）';
-    if (!(Number(st.remaining) > 0)) return '下一颗蛋已就绪，无需喂果';
-    return `下一颗蛋剩余 ${pcgAutoFmt(st.remaining)}${st.cap ? ` · 已有蛋 ${st.eggs}/${st.cap}` : ''}`;
+  function pcgAutoPlanPaint() {
+    const root=panel?.querySelector('[data-auto-plan]');
+    if(!root)return;
+    const details=root.querySelector('[data-auto-inactive]');
+    if(details)pcgAutoInactiveOpen=details.open;
+    const html=pcgAutoPlanHTML();
+    if(root.pcgPlanHTML!==html){root.innerHTML=html;root.pcgPlanHTML=html;}
   }
-  function pcgAutoPenTargetInput() {
-    return document.querySelector('#cc-panel [data-auto-pen-target]');
+  function pcgAutoPlanTick() {
+    if(!panel?.querySelector('[data-auto-plan]'))return;
+    const save=NS.Game?.S;
+    if(save!==pcgAutoPlanSave){pcgAutoPlanSave=save;pcgAutoPlanEpoch++;pcgAutoPlanRows.clear();pcgAutoPlanNext=0;}
+    pcgAutoPlanPaint();
+    if(Date.now()<pcgAutoPlanNext)return;
+    pcgAutoPlanNext=Date.now()+2000;
+    for(const live of pcgEmbedPool.values()){
+      const url=new URL(live.iframe.src),mod=url.searchParams.get('mod');
+      const kind=mod==='pokeblock'?'breed':mod==='mine'?'mine':mod==='elite'&&url.searchParams.get('sub')==='daily'?'daily':mod==='dex'?'mega':null;
+      if(!kind||(live.autoPlanEpoch===pcgAutoPlanEpoch&&Date.now()-(live.autoPlanAt||0)<7000))continue;
+      live.autoPlanKind=kind;live.autoPlanEpoch=pcgAutoPlanEpoch;live.autoPlanId=++pcgAutoPlanId;live.autoPlanAt=Date.now();
+      live.iframe.contentWindow?.postMessage({type:'pcg-auto-plan-read',kind,epoch:pcgAutoPlanEpoch,id:live.autoPlanId},pcgDexExtOrigin());
+    }
   }
-  function pcgAutoSetPenTarget() {
-    const input = pcgAutoPenTargetInput();
-    const val = input ? String(input.value || '').trim() : '';
-    try { localStorage.setItem(PCG_AUTO_PEN_TARGET_KEY, val); } catch {}
-    document.dispatchEvent(new Event('pcg-pen-config'));
-    return val;
-  }
-  function pcgAutoTogglePenAuto() {
-    let on = false;
-    try { on = localStorage.getItem(PCG_AUTO_PEN_ON_KEY) === '1'; } catch {}
-    const next = !on;
-    try { localStorage.setItem(PCG_AUTO_PEN_ON_KEY, next ? '1' : '0'); } catch {}
-    document.dispatchEvent(new Event('pcg-pen-config'));
-    try { showToast(next ? '已开启：进入培育屋自动喂果' : '已关闭培育屋自动喂果'); } catch {}
-    return next;
-  }
+  // 自动页只提供入口；复用常驻面板、保存的配置和执行流程。
   function pcgAutoConfigHTML() {
-    const pen = pcgAutoPenSnap();
-    const stateTxt = pcgAutoPenStateText(pen.state);
-    const status = pen.status && pen.status.text && Date.now() - (pen.status.at || 0) < 300000 ? pen.status : null;
-    const penCard = `<div class="cc-sec pcg-auto-wrap">
-      <div class="cc-label"><span>自动喂果（培育屋）</span></div>
-      <div class="pcg-auto-row">
-        <label class="pcg-auto-field">目标剩余时间
-          <input class="cc-num pcg-auto-input" type="text" inputmode="decimal" autocomplete="off" data-auto-pen-target placeholder="30 或 12:30" value="${esc(pen.target)}">
-        </label>
-        <button type="button" class="cc-radd" data-auto-pen-save>保存目标</button>
-        <button type="button" class="cc-radd" data-auto-pen-run>立即喂果</button>
-        <button type="button" class="cc-tog${pen.auto ? ' cc-on' : ''}" data-auto-pen-auto aria-pressed="${pen.auto}"><span>进入培育屋自动喂果</span><span class="cc-switch"><i></i></span></button>
-      </div>
-      <div class="pcg-auto-note">当前：${esc(stateTxt)}</div>
-      ${status ? `<div class="pcg-auto-note ${status.err ? 'pcg-auto-bad' : 'pcg-auto-ok'}">${esc(status.text)}</div>` : ''}
-      <div class="pcg-auto-note">支持剩余分钟（如 30）、时间 HH:MM（如 12:30）或 0（立刻生蛋）。开启后每 5 秒检查培育屋，达到目标前自动喂树果；需要先进入培育屋页面。</div>
-    </div>`;
-    const mineCard = `<div class="cc-sec pcg-auto-wrap">
-      <div class="cc-label"><span>自动挖矿</span><small>与「地下」页共用同一个面板</small></div>
-      ${pcgEmbedHTML('mine', { group: 'single', fill: true, height: '640px', title: '自动挖矿' })}
-    </div>`;
-    const dailyCard = `<div class="cc-sec pcg-auto-wrap">
-      <div class="cc-label"><span>一键日常</span><small>对战 · 日常任务配置与执行</small></div>
-      ${pcgEmbedHTML('elite', { sub: 'daily', fill: true, height: '560px', title: '一键日常' })}
-    </div>`;
-    return penCard + mineCard + dailyCard;
+    const card = (title, note, target, embed) => `<div class="cc-sec pcg-auto-wrap" data-auto-card="${target}"><div class="cc-label"><span>${title}</span><button type="button" class="cc-link" data-auto-config="${target}">配置 →</button></div><div class="pcg-auto-note">${note}</div>${embed}</div>`;
+    return `<div class="cc-sec pcg-auto-wrap" data-auto-plan>${pcgAutoPlanHTML()}</div>` + card('自动培育', '使用已保存的百变怪、亲代与练级名单；自动产蛋、收蛋，蛋位满时练级。', 'cultivate',
+      pcgEmbedHTML('pokeblock', { group: 'cultivate', shortcut: 'breed', height: '190px', title: '自动培育' }))
+      + card('自动挖矿', '沿用地下排班与收益偏好。糖果工厂、团体战运行时暂停新派遣，仍自动领取；宝可方块首领可并行。', 'mine',
+        pcgEmbedHTML('mine', { group: 'single', shortcut: 'mine', height: '190px', title: '自动挖矿' }))
+      + card('一键日常', '糖果工厂与异色团体战按顺序执行，宝可方块首领独立并行。已出发的矿队需等归来。', 'daily',
+        pcgEmbedHTML('elite', { sub: 'daily', shortcut: 'daily', height: '380px', title: '一键日常' }))
+      + card('路闪', '沿用路闪中保存的目标与定位设置。', 'shiny',
+        `<div class="cc-sub">目标 ${shinyPicks.size} 只 · ${shinyAuto ? '运行中 · 自动定位已开启' : '已停止'}${notice ? ' · ' + esc(notice) : ''}</div><button type="button" class="cc-radd" data-act="shauto">${shinyAuto ? '停止自动定位' : '开始自动定位'}</button>`)
+      + card('自动刷石', '使用已勾选的刷取队列与选项。', 'mega',
+        pcgEmbedHTML('dex', { group: 'single', shortcut: 'mega', height: '190px', title: '自动刷石' }));
   }
   function pcgBattleExtra() { return ''; }
   (function pcgExtraBind(){
@@ -21591,6 +21615,71 @@ ${manual}
       e.preventDefault(); e.stopPropagation();
       splitAct(el.getAttribute('data-pcg-act'), el);
     }, true);
+  })();
+  // Read-only live route forecast for the extension's Mega and material loops.
+  // Keep this in the toolbox scope: use the same pool/order/rolls as its wild forecast.
+  (function () {
+    function farmProgress(options = {}) {
+      if (!NS?.Game?.S?.trainer) throw new Error('等待游戏接口加载');
+      const S = NS.Game.S, adv = S.adv;
+      if (!Array.isArray(adv?.nodes) || !adv.nodes.length) throw new Error('等待地图节点生成');
+      if (NS.CatchUp?.held || NS.TabLock?.mine?.() === false) throw new Error('等待当前游戏标签页完成存档同步');
+      const out = JSON.parse(JSON.stringify({
+        account: JSON.stringify([S.trainer.id, S.trainer.since]),
+        chapter: adv.chapter, node: adv.node, nodes: adv.nodes, battle: adv.battle || null,
+        pending: adv.pending || null, zone: adv.zone || null, league: adv.league || null,
+        tower: adv.tower || null, event: adv.event || null,
+      }));
+      if (Array.isArray(options.family) && options.family.length) {
+        const rootOf = (id) => NS.Game.famRoot(NS.FORMS?.baseOf?.(id) ?? id);
+        const family = new Set(options.family.map(rootOf));
+        const numbers = new Map(numberedAhead(adv).map(({ i, n }) => [i, n]));
+        out.hits = []; out.forecastComplete = true;
+        for (let i = Math.max(0, adv.node | 0); i < adv.nodes.length; i++) {
+          const node = adv.nodes[i];
+          if (node?.type !== 'wild' || node.megaRaid || (options.place && node.name !== options.place)) continue;
+          try {
+            let ids;
+            if (i === adv.node && adv.battle) ids = adv.battle.enemies?.map((m) => m.id);
+            else if (node.roamer && roamFree(node.roamer)) ids = [node.roamer];
+            else if (numbers.has(i)) ids = previewWild(node, adv.chapter, numbers.get(i)).entries.map((m) => m.id);
+            if (!ids?.length) { out.forecastComplete = false; continue; }
+            if (ids.some((id) => family.has(rootOf(id)))) out.hits.push({ index: i, ids });
+          } catch { out.forecastComplete = false; }
+        }
+      }
+      if (Array.isArray(options.materials)) {
+        out.materialHits = []; out.materialComplete = true; out.materialBlocked = [];
+        const steps = NS.STORY.CHAPTERS[adv.chapter]?.steps || [];
+        for (const { key, stepName } of options.materials) {
+          const step = steps.find((s) => s.name === stepName);
+          const quest = step?.questFind?.item === key;
+          const battleDrop = key === 'soul' || key === 'zygarde-cell';
+          const loot = step?.loot?.[key];
+          if (!quest && !battleDrop && loot == null) { out.materialComplete = false; continue; }
+          if (stepWhen(step).length || (loot != null && !lootOk(key, loot, step, adv.chapter))) {
+            out.materialBlocked.push(key); continue;
+          }
+          for (let i = Math.max(0, adv.node | 0); i < adv.nodes.length; i++) {
+            const node = adv.nodes[i];
+            if (node?.name !== stepName) continue;
+            if (battleDrop ? node.type === 'wild' : quest
+              ? node.type === 'item' && node.find?.item === key
+              : node.type === 'item' && !node.find) out.materialHits.push({ index: i, key });
+          }
+        }
+      }
+      return out;
+    }
+    document.addEventListener('pcg-farm-request', (event) => {
+      let req;
+      try { req = JSON.parse(event.detail); } catch { return; }
+      if (typeof req?.rid !== 'string') return;
+      let reply;
+      try { reply = { rid: req.rid, ok: true, data: farmProgress(req.options) }; }
+      catch (e) { reply = { rid: req.rid, ok: false, error: String(e.message || e) }; }
+      document.dispatchEvent(new CustomEvent('pcg-farm-result', { detail: JSON.stringify(reply) }));
+    });
   })();
   // ---- 自定义模拟 / 培养方案：扩展到 MAIN world 的桥（复用工具箱对战引擎，面板 UI 迁移到 panel.html） ----
   (function () {
@@ -21739,11 +21828,63 @@ ${manual}
       },
     };
   })();
-  // ---- 对战页：扩展到 MAIN world 的桥（复用工具箱对战引擎的 HTML 渲染与操作） ----
+// ---- 对战页：扩展到 MAIN world 的桥（复用工具箱对战引擎的 HTML 渲染与操作） ----
   (function () {
     const EMBED_VIEWS = ['sweep', 'daily', 'loop'];
     // Sweep and daily tasks share the native search, without applying a team or spending a run.
     let taskSearch = null;
+    // The instant Pokéblock attack has its own job and event team. It never borrows the adventure team.
+    let blocJob = null;
+    function blocState() {
+      const BB = NS.BlocBoss;
+      if (!BB?.unlocked?.()) return { unlocked: false, running: !!blocJob && !blocJob.done, token: blocJob?.token, error: blocJob?.error };
+      const f = btFights().find((x) => x.kind === 'bloc');
+      return { unlocked: true, ready: !!f?.day, day: f?.day?.day, bossName: f?.day ? rawName(f.day.boss) : '',
+        runsToday: f?.runs || 0, perDay: f?.per || 1, done: !!f?.played, running: !!blocJob && !blocJob.done,
+        token: blocJob?.token, error: blocJob?.error };
+    }
+    function startBloc(o) {
+      if (!ownsGameLock()) throw Error('请在负责存档的游戏标签页运行。');
+      if (!NS.BlocBoss?.unlocked?.()) throw Error('宝可方块首领尚未解锁。');
+      if (blocJob && !blocJob.done) return { token: blocJob.token };
+      const G = NS.Game, save = G.S, f = btFights().find((x) => x.kind === 'bloc');
+      if (!f?.day) throw Error('今日宝可方块首领未加载或尚未解锁，请先打开活动页。');
+      if (f.played) return { done: true };
+      const banned = new Set(o.excluded || []);
+      const box = save.mons.filter((m) => !m.lent && !banned.has(m.uid) && btCan(f, m));
+      const x = blocJob = { token: crypto.randomUUID(), stop: false, runs: 0, done: false };
+      const invalid = () => G.S !== save || !ownsGameLock() || NS.BlocBoss.today?.()?.day !== f.day.day;
+      let attacks = 0;
+      void (async () => {
+        try {
+          while (!x.stop) {
+            if (invalid()) throw Error('存档、账号或日期已变化，首领自动任务已停止。');
+            const current = btFights().find((v) => v.kind === 'bloc');
+            if (!current?.day) throw Error('今日首领数据已失效，请重新加载活动页。');
+            if (current?.played) break;
+            if (++attacks > current.per) throw Error('首领次数异常，已停止。');
+            const result = await btBlocSearch(current, x, box);
+            if (x.stop) break;
+            if (invalid()) throw Error('存档、账号或日期已变化，首领自动任务已停止。');
+            const team = result.best?.uids;
+            if (!team?.length || !team.every((u) => box.some((m) => m.uid === u && save.mons.includes(m) && btCan(current, m))) || !btFits(current, team)) throw Error('没有符合首领规则的队伍，请检查禁用名单。');
+            const before = G.eventTeam(NS.BlocBoss.TEAM_KEY).slice();
+            const target = G.eventTeam(NS.BlocBoss.TEAM_KEY);
+            target.splice(0, target.length, ...team);
+            try {
+              const why = NS.BlocBoss.why?.();
+              if (why === 'played') break;
+              if (why) throw Error('首领当前不可挑战：' + why);
+              const runs = current.runs;
+              if (!NS.BlocBoss.attack?.()) throw Error('首领攻击未成功，请重试。');
+              if ((btFights().find((v) => v.kind === 'bloc')?.runs || 0) <= runs) throw Error('首领次数没有更新，已停止以避免重复攻击。');
+            } finally { target.splice(0, target.length, ...before); G.save(); }
+          }
+        } catch (e) { if (!x.stop) x.error = String(e.message || e); }
+        finally { x.done = true; }
+      })();
+      return { token: x.token };
+    }
     function taskCatalog() {
       const LZ = NS.LegendZones, names = { kanto: '关都', johto: '城都', hoenn: '丰缘', sinnoh: '神奥', unova: '合众', kalos: '卡洛斯' };
       const boss = (z) => {
@@ -21920,6 +22061,9 @@ ${manual}
           if (options?.op === 'act') return act(options);
           if (options?.op === 'verify-sweep') return btVerifySweep(options);
           if (options?.op === 'task-catalog') return taskCatalog();
+          if (options?.op === 'daily-bloc-state') return blocState();
+          if (options?.op === 'daily-bloc-start') return startBloc(options);
+          if (options?.op === 'daily-bloc-stop') { if (blocJob && (!options.token || options.token === blocJob.token)) blocJob.stop = true; return blocState(); }
           if (options?.op === 'task-search-start') return startTaskSearch(options);
           if (options?.op === 'task-search-state') return taskSearchState(options.token);
           if (options?.op === 'task-search-stop') return taskSearchState(options.token || taskSearch?.token, true);
@@ -22497,7 +22641,7 @@ ${manual}
     if (action !== 'save' && action !== 'start') return { error: '未知自动培育操作' };
     if (profile !== who) return { error: '游戏存档已切换，请刷新名单后重试' };
     if (!ownsGameLock()) return { error: '请在当前持有游戏存档的标签页操作' };
-    const next = breedIds(ids);
+    const next = breedIds(action === 'start' && ids === undefined ? store.get(key, null) : ids);
     if (action === 'start') {
       if (breedRun || breedBusy) return { error: '自动培育正在运行或等待游戏收蛋完成' };
       if (!rulesAccepted) return { error: '请先在扩展主面板确认使用提示' };

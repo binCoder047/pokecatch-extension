@@ -150,6 +150,9 @@
   }
   const ops = { 'weekly-state': weeklyState, 'weekly-stop': () => { weeklyEpoch++; return { stopped: true }; }, 'weekly-start': weeklyStart, 'sell-item': sell, 'shiny-dex-read': shinyDexRead, 'shiny-dex-show': shinyDexShow, 'berry-keep-state': berryKeepState, 'berry-keep-eat': berryKeepEat };
   ops['auto-breed'] = (options) => window.__pcgBreedBridge?.(options) || { error: '自动培育模块正在加载' };
+  ops['battle-fast-state'] = () => window.__pcgBattleFast?.state() || { note: '等待加速模块载入' };
+  ops['battle-fast-input'] = () => window.__pcgBattleFast?.input() || { ok: true };
+  ops['battle-fast-stop'] = () => window.__pcgBattleFast?.stop() || { stopped: true };
   document.addEventListener('pcg-main-request', async event => {
     let rid;
     let data;

@@ -472,6 +472,7 @@
   }
   // 对战页已迁移到扩展 panel 的 battle 模块，工具箱只负责嵌入
   function battleHTML() {
+    if (btView === 'daily') return battleNativeHTML();
     if (typeof pcgEmbedHTML === 'function') return pcgEmbedHTML('battle', { group: 'single', fill: true, height: '680px', title: '对战预测' });
     return battleNativeHTML();
   }

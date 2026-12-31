@@ -78,6 +78,15 @@ html[data-pcg-btn-custom="1"] #cc-btn{background-size:cover;background-position:
 #cc-panel .pcg-auto-field{display:inline-flex;align-items:center;gap:5px;font-size:12px;color:#e2d3bb;white-space:nowrap}
 #cc-panel .pcg-auto-input{width:108px;height:28px;padding:0 7px;border:1px solid #51483d;border-radius:7px;font-size:12px}
 #cc-panel .pcg-auto-note{font-size:11.5px;line-height:1.5;color:#cfc0a6}
+#cc-panel .pcg-plan-list{display:grid;gap:5px}
+#cc-panel .pcg-plan-row{display:flex;flex-direction:column;align-items:stretch;text-align:left;gap:3px;width:100%;padding:8px 10px;border:1px solid #51483d;border-radius:8px;background:#241f1b;color:#eee0c5;cursor:pointer}
+#cc-panel .pcg-plan-row:hover{border-color:#c9a978}
+#cc-panel .pcg-plan-name{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:12px}
+#cc-panel .pcg-plan-text{font-size:11px;color:#cfc0a6;line-height:1.45;overflow-wrap:anywhere}
+#cc-panel .pcg-plan-state{white-space:nowrap;color:#b6aa99}
+#cc-panel .pcg-plan-state[data-state="running"]{color:#b7f0c6}
+#cc-panel .pcg-plan-state[data-state="waiting"]{color:#f2cf87}
+#cc-panel [data-auto-inactive]>summary{cursor:pointer;font-size:11px;color:#cfc0a6;margin:5px 0}
 #cc-panel .pcg-auto-note.pcg-auto-ok{color:#b7f0c6}
 #cc-panel .pcg-auto-note.pcg-auto-bad{color:#ffb4b4}
 #cc-panel .pcg-auto-wrap .cc-label small{margin-left:auto;color:#c9a978;font-size:11px;font-weight:500}

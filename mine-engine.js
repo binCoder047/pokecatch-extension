@@ -3057,7 +3057,7 @@
   }
   // ---- 自动挖矿（引擎侧执行，面板关闭后仍可继续） ----
   let mineAuto=(()=>{try{const raw=JSON.parse(localStorage.getItem('pcgMineAuto')||'null');return raw&&typeof raw==='object'?{on:raw.on===true,day:raw.day||null,startedAt:+raw.startedAt||0,sent:+raw.sent||0,collected:+raw.collected||0,status:raw.status||'',fail:0,scope:raw.scope||null}:{on:false,day:null,startedAt:0,sent:0,collected:0,status:'',fail:0,scope:null};}catch{return {on:false,day:null,startedAt:0,sent:0,collected:0,status:'',fail:0,scope:null};}})();
-  let mineAutoTimer=null,mineAutoBusy=false;
+  let mineAutoTimer=null,mineAutoBusy=false,mineDailyHeld=false;
   let mineAutoResumePending=!!mineAuto.on,mineAutoResumeChecking=false;
   let mineExtSeq=900000;
   function mineExtStorageGet(keys){
@@ -3073,6 +3073,9 @@
   const mineAutoState=()=>({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status});
   function mineAutoPersist(){try{localStorage.setItem('pcgMineAuto',JSON.stringify({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status,scope:mineAuto.scope}))}catch{}}
   function mineAutoSetTimer(on){if(on){if(!mineAutoTimer)mineAutoTimer=setInterval(()=>{void mineAutoTick();},800);}else{if(mineAutoTimer)clearInterval(mineAutoTimer);mineAutoTimer=null;}}
+  function mineDailyActive(){
+    try{const at=Number(localStorage.getItem('ccDailyActive')||0);return at>0&&Date.now()-at<120000;}catch{return false;}
+  }
   function mineAutoStart(scope){
     const st=ugState(); if(!st)return {ok:false,error:'请先打开一次游戏内的地下通道页面。'};
     if(scope&&typeof scope==='object')mineAuto.scope={...scope};
@@ -3082,7 +3085,7 @@
     if(st.left<=0&&!st.slots.length){mineAuto.status='今日挖矿已完成';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
     if(NS?.TabLock?.mine?.()===false){mineAuto.status='当前标签不是主存档页';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
     const excludedAuto=new Set((Array.isArray(mineAuto.scope.excludedUids)?mineAuto.scope.excludedUids:[]).map(String));
-    if(ugPool(st).filter((p)=>!excludedAuto.has(String(p.mon.uid))).length<3){mineAuto.status='目前凑不出三只可出发的宝可梦';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
+    if(!mineDailyActive()&&ugPool(st).filter((p)=>!excludedAuto.has(String(p.mon.uid))).length<3){mineAuto.status='目前凑不出三只可出发的宝可梦';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
     mineAuto={...mineAuto,on:true,day:st.day,startedAt:Date.now(),sent:0,collected:0,status:'自动挖矿中',fail:0};
     mineAutoResumePending=false;
     mineAutoResumeChecking=false;
@@ -3140,6 +3143,13 @@
       st=ugState(); if(!st)return;
       if(st.left<=0&&!st.slots.length){mineAutoStop('今日挖矿已完成');return;}
       if(st.left<=0){if(mineAuto.status!=='今日次数已派完，等待领取…'){mineAuto.status='今日次数已派完，等待领取…';mineAutoPersist();}return;}
+      // 日常共用同一批精灵：允许矿队归来领取，但整段日常期间不再占用新队员。
+      if(mineDailyActive()){
+        mineDailyHeld=true;
+        if(mineAuto.status!=='等待一键日常结束，暂停新派遣'){mineAuto.status='等待一键日常结束，暂停新派遣';mineAutoPersist();}
+        return;
+      }
+      if(mineDailyHeld){mineDailyHeld=false;ugResults.ten=null;}
       const scope=mineAuto.scope;
       const baysNow=ugBays(st);
       if(!baysNow.some((b)=>!b.slot)){if(!mineAuto.status){mineAuto.status='自动挖矿中';mineAutoPersist();}return;}
@@ -3178,7 +3188,7 @@
       // 借出的队员出发前复核：好友撤下或属性变了优先换备用队，没有备用队就重排
       if(team.some((m)=>m&&m.lent)){
         await ugLentRefresh();
-        if(!mineAuto.on)return;
+        if(!mineAuto.on||mineDailyActive())return;
         const offers=new Map(ugLentPool().map((m)=>[String(m.uid),m]));
         const lentOk=team.every((m)=>{
           if(!m||!m.lent)return true;
@@ -3211,6 +3221,7 @@
         mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：矿道变化');return;}startSearch('plan',scope,true);return;
       }
       try{const lent=ugLentPool();for(const u of uids){const m=lent.find((x)=>String(x.uid)===String(u));if(m){const c=G.S.fl?.copies||{};G.S.fl=G.S.fl||{};G.S.fl.copies=c;c[String(u)]=m;}}}catch{}
+      if(!mineAuto.on||mineDailyActive())return;
       ugBanOn(action.bay, action.runN, uids, usedBackup ? null : (action.result?.idle || null));
       let sent=null; try{const sendP=U.send(uids,action.bay,start); setTimeout(mineAutoConfirmModals,120); sent=await sendP;}catch(e){sent={error:String(e?.message||e)};}
       if(!sent||sent.error)ugBanOff((trip)=>trip.bay===action.bay&&!trip.sent);

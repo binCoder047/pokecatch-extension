@@ -668,20 +668,22 @@
     stop('本轮未计入地点判定 · 等待重新尝试');
     return true;
   }
-  function liveWildRoute(save){
+  function liveFarmRoute(save,options={}){
     const rid='mega-farm-'+crypto.randomUUID();
-    let state;
+    let state,error;
     const receive=event=>{
       try{
         const reply=JSON.parse(event.detail);
-        if(reply.rid===rid&&reply.ok&&reply.data.account===accountOf(save))state=reply.data;
+        if(reply.rid!==rid)return;
+        if(reply.ok&&reply.data.account===accountOf(save))state=reply.data;
+        else error=reply.error||'游戏存档已变化';
       }catch{}
     };
-    document.addEventListener('spider-road-result',receive);
+    document.addEventListener('pcg-farm-result',receive);
     try{
-      document.dispatchEvent(new CustomEvent('spider-road-request',{detail:JSON.stringify({rid,cmd:'mega-farm-progress'})}));
-    }finally{document.removeEventListener('spider-road-result',receive);}
-    return state||save.adv;
+      document.dispatchEvent(new CustomEvent('pcg-farm-request',{detail:JSON.stringify({rid,options})}));
+    }finally{document.removeEventListener('pcg-farm-result',receive);}
+    return state||{error:error||'野外预报接口未加载，请刷新游戏页面'};
   }
   // 定点路线实时状态：地点判定只在进图/重开的那一刻做，冷却一打满就马上重开再判定
   function spotRoute(save){
@@ -744,7 +746,9 @@
       wait(reason,12000);
       return;
     }
-    const adv=job.mode==='wild'?liveWildRoute(save):save.adv;
+    const wildRule=job.mode==='wild'?D.wild.find(r=>[].concat(r.gem).includes(job.key)):null;
+    const adv=job.mode==='wild'?liveFarmRoute(save,job.cycle?{}:{family:wildRule?.fam,place:job.target.n}):save.adv;
+    if(adv.error){wait(adv.error,1500);return;}
     if(!on('adventure')||adv.chapter!==chapter.i||adv.zone||adv.league||adv.tower){
       retryChapter(chapter,false);
       return;
@@ -760,19 +764,22 @@
     }
     const index=Number(adv.node)||0;
     const place=job.target.n;
-    const targetIndices=nodes.flatMap((node,i)=>node.name===place&&node.type==='wild'?[i]:[]);
+    if(job.mode==='wild'&&!job.cycle&&(!wildRule?.fam?.length||!adv.forecastComplete)){
+      wait('本轮野怪预报尚未完整，等待游戏数据同步',1500);return;
+    }
+    const targetIndices=job.mode==='wild'&&!job.cycle?adv.hits.map(hit=>hit.index)
+      :nodes.flatMap((node,i)=>node.name===place&&node.type==='wild'?[i]:[]);
     const gemIndex=nodes.findIndex(node=>node.find?.gem===job.key);
     const guest=isInterleaveGuest(job);
-    const last=!guest&&!job.cycle&&hasOpeningTarget(adv)?0:Math.max(-1,...targetIndices,gemIndex);
-    if(last<0&&job.mode==='wild'){stop('当前章节未识别到对应的野怪节点');return;}
+    const last=job.mode==='wild'&&!job.cycle?Math.max(-1,...targetIndices)
+      :!guest&&!job.cycle&&hasOpeningTarget(adv)?0:Math.max(-1,...targetIndices,gemIndex);
     const pastTarget=index>last||index>=nodes.length;
     if((pastTarget?blockingBattle(adv):adv.battle)||adv.pending||visible('.dexcard-modal')){
       if(job.mode==='wild'&&pastTarget)message='已离开 '+place+' · 等待结算后重开';
       return;
     }
     if(job.mode==='wild'&&pastTarget){
-      job.restart=true;
-      goMap();
+      if(click(tab('map')||visible('#side-chapter,#chapter-btn'),last<0?'本轮预报无目标家族 · 重开地图':'本轮目标家族已打完 · 重开地图',350)&&job)job.restart=true;
       return;
     }
     if(job.cycle){
@@ -860,7 +867,9 @@
       }
     }
     lastStage='';
-    message='刷取 '+place+' · 本轮目标节点 '+(last+1);
+    message=job.mode==='wild'&&!job.cycle
+      ?'野怪预报 · '+place+' · 前往第 '+(targetIndices.find(i=>i>=index)+1)+' 步（目标家族）'
+      :'刷取 '+place+' · 本轮目标节点 '+(last+1);
     clickAdvance();
   }
   function fixedJob(save){
@@ -1167,7 +1176,7 @@
         }
         if(job.restart&&on('map')&&decision.ready){
           const chapter=D.chapters[job.target.i];
-          const openingUnused=hasOpeningTarget(save.adv)&&Number(save.adv.node||0)===0;
+          const openingUnused=job.mode!=='wild'&&hasOpeningTarget(save.adv)&&Number(save.adv.node||0)===0;
           if(retryChapter(chapter,!openingUnused))job.restart=false;
           return;
         }
@@ -2263,7 +2272,7 @@
     });
   }
   function planQuestRoutes(save,keys){
-    const selected=QUEST_ITEMS.filter(item=>keys.includes(item.key)).filter(item=>!item.check(save).done);
+    const selected=QUEST_ITEMS.filter(item=>keys.includes(item.key)).filter(item=>{const st=item.check(save);return !st.done&&st.prereqOk;});
     const byChapter=new Map();
     for(const item of selected){
       const route=bestRouteForQuest(save,item);
@@ -2458,7 +2467,7 @@
         loopRun.restart=true;
       }
       if(loopRun.routeIndex>=loopRun.routes.length){
-        stopLoopRun('所选 Boss 任务道具已全部刷齐！');
+        stopLoopRun('所选材料已全部刷齐！');
         return;
       }
     }
@@ -2502,8 +2511,23 @@
       if(now>=cooldown)clickAdvance(loopExecution.message);
       return;
     }
-    const nodes=save.adv.nodes||[];
-    let index=Number(save.adv.node||0);
+    const materials=loopRun.mode==='quest'?route.items.flatMap(key=>{
+      const def=QUEST_ITEMS.find(q=>q.key===key),st=def?.check(save);
+      if(!st||st.done)return [];
+      return [{key,stepName:bestRouteForQuest(save,def).stepName}];
+    }):null;
+    const live=materials?liveFarmRoute(save,{materials}):save.adv;
+    if(live.error||live.chapter!==route.ch){loopExecution.message=live.error||'等待目标地图同步';return;}
+    if(materials&&!live.materialComplete){loopExecution.message='材料节点规则尚未完整，等待游戏数据同步';return;}
+    if(materials?.length&&materials.every(m=>live.materialBlocked.includes(m.key))){
+      stopLoopRun('所选材料当前的时间、天气或前置条件不满足，请条件满足后再启动。');return;
+    }
+    if(live.pending){
+      if(now>=cooldown)clickAdvance(loopExecution.message);
+      return;
+    }
+    const nodes=live.nodes||[];
+    let index=Number(live.node||0);
     try{
       const sideText=(q('#side-chapter')?.textContent||'')+' '+(q('#screen-adventure')?.querySelector('.adv-head,.adv-top,.track-cnt')?.textContent||'');
       const m=sideText.match(/第\s*(\d+)\s*步\s*\/\s*共\s*(\d+)\s*步/)||sideText.match(/\b(\d+)\s*\/\s*(\d+)\b/);
@@ -2528,24 +2552,22 @@
         if(node?.name===route.stepName&&(node?.type==='wild'||node?.type==='static'))last=i;
       });
     }else{
-      const wildQuest=route.items.some(k=>k==='soul'||k==='zygarde-cell');
-      const fangOnly=route.items.length===1&&route.items[0]==='axew-fang';
-      nodes.forEach((node,i)=>{
-        if(node?.name!==route.stepName)return;
-        if(wildQuest&&node?.type==='wild')last=i;
-        else if(fangOnly&&node?.type==='item'&&node?.find?.item==='axew-fang')last=i;
-        else if(!wildQuest&&!fangOnly&&node?.type==='item'&&!node?.find)last=i;
-      });
+      last=Math.max(-1,...live.materialHits.map(hit=>hit.index));
+      if(last>=0)loopExecution.message+=' · 材料节点第 '+(last+1)+' 步';
     }
-    if(last>=0&&(index>last||index>=nodes.length)){
-      loopRun.rounds++;
+    if((loopRun.mode==='quest'&&last<0)||(last>=0&&(index>last||index>=nodes.length))){
+      if(now<cooldown||live.battle||live.pending)return;
       const button=tab('map')||visible('#side-chapter,#chapter-btn');
-      click(button,'目标草丛完成，准备重开下一轮',600);
-      loopRun.restart=true;
+      const label=last<0?'本轮没有所选材料节点 · 立即重开':'目标节点完成，准备重开下一轮';
+      loopExecution.message=label;
+      if(click(button,label,600)){
+        loopRun.rounds++;
+        loopRun.restart=true;
+      }
       return;
     }
     if(now<cooldown)return;
-    if(save.adv.battle)return;
+    if(live.battle)return;
     clickAdvance(loopExecution.message);
   }
   function startLoopRun(request){
@@ -2565,7 +2587,7 @@
     }else if(mode==='quest'){
       const keys=Array.isArray(request?.keys)?request.keys.map(String):[];
       routes=planQuestRoutes(save,keys).filter(r=>r.unlocked);
-      if(!routes.length)return stopLoopRun('所选任务道具均已完成或对应章节尚未解锁。');
+      if(!routes.length)return stopLoopRun('所选材料已完成、前置条件未满足或对应章节尚未解锁。');
     }else{
       const ch=Number(request?.chapter);
       const stepName=String(request?.stepName||'');
@@ -2607,6 +2629,8 @@
   }
   function handle(request){
     if(request.type==='mega-prefs')return handlePrefs(request);
+    if(request.type==='mega-battle-fast-state')return pcgMainOp('battle-fast-state',{},1500);
+    if(request.type==='mega-battle-fast-input')return pcgMainOp('battle-fast-input',{},1500);
     if(request.type==='mega-dex-read')return pcgMainOp('shiny-dex-read',{},15000);
     if(request.type==='mega-dex-show')return pcgMainOp('shiny-dex-show',{uid:request.uid},8000);
     if(request.type==='mega-berry-keep-state')return (async()=>{
@@ -2825,6 +2849,8 @@
   }
   function stopAllTasks(){
     const reason='已全任务中止';
+    void pcgMainOp('battle-fast-stop',{},1500);
+    void chrome.storage.local.set({pcgBattleFastEnabled:false});
     try{sessionStorage.removeItem('pcgAutoBreedRun');}catch{}
     void pcgMainOp('auto-breed',{action:'stop'},1500);
     try{chrome.storage.local.remove('pcgDailyResumeV1');}catch{}
@@ -2842,6 +2868,7 @@
     void commitSweepRun(null);
     const stopRequests=[
       {type:'mega-mine-battle-op',options:{op:'task-search-stop'}},
+      {type:'mega-mine-battle-op',options:{op:'daily-bloc-stop'}},
       {type:'mega-candy-stop'},
       {type:'mega-pokeblock',options:{op:'feed-stop'}},
       {type:'mega-mine-calc-stop'}

@@ -1,0 +1,22 @@
+.topbar #pcg-battle-fast-indicator {
+  display: inline-flex;
+  align-items: center;
+  flex: 0 1 auto;
+  max-width: min(100%, 280px);
+  margin: 2px 4px;
+  padding: 3px 8px;
+  border: 1px solid #608573;
+  border-radius: 999px;
+  background: #17382c;
+  color: #d2f4df;
+  font: 500 11px/1.5 system-ui, sans-serif;
+  overflow-wrap: anywhere;
+}
+.topbar #pcg-battle-fast-indicator[hidden] { display: none; }
+.topbar #pcg-battle-fast-indicator[data-phase="warming"] { background: #343015; border-color: #9e853e; color: #ffe5a4; }
+.topbar #pcg-battle-fast-indicator[data-phase="yielding"],
+.topbar #pcg-battle-fast-indicator[data-phase="waiting"],
+.topbar #pcg-battle-fast-indicator[data-phase="resting"] { background: #292c32; border-color: #69707e; color: #d4d8e1; }
+@media (max-width: 600px) {
+  .topbar #pcg-battle-fast-indicator { font-size: 10px; padding: 2px 6px; }
+}

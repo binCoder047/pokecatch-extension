@@ -3,8 +3,8 @@
   // the last one), then fewer out on an expedition, then damage. Each place takes each of the strongest by matchup the
   // game's team rules let in beside the rest (btFits: no pair it keeps apart, as Reshiram and White Kyurem), and the
   // places swap, as the order sets when each strikes and the attack's dice.
-  async function btBlocSearch(f, job) {
-    const BB = NS.BlocBoss, pool = await btPool(f, btFoes(f), job), size = Math.min(btSize(f), pool.length), now = btTeamNow(f);
+  async function btBlocSearch(f, job, box = null) {
+    const BB = NS.BlocBoss, pool = await btPool(f, btFoes(f), job, box), size = Math.min(btSize(f), pool.length), now = btTeamNow(f).filter((u) => !box || box.some((m) => m.uid === u));
     if (!size) return { none: true, at: Date.now() };
     const done = new Map();
     let slice = Date.now();

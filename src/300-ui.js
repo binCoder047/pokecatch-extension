@@ -821,9 +821,30 @@
       if (e.target.closest('[data-cast-auto-start]')) { if (castAutoStartCurrent()) setOpen(false); else render(true); return; }
       if (e.target.closest('[data-cast-auto-stop]')) { castAutoStop(); render(true); return; }
       if (e.target.closest('[data-cast-auto-clear]')) { store.del('castAutoHistory'); render(true); return; }
-      if (e.target.closest('[data-auto-pen-save]')) { pcgAutoSetPenTarget(); try { showToast('已保存培育屋自动喂果目标'); } catch {} render(true); return; }
-      if (e.target.closest('[data-auto-pen-run]')) { pcgAutoSetPenTarget(); document.dispatchEvent(new Event('pcg-pen-run')); try { showToast('已通知培育屋执行自动喂果'); } catch {} render(true); return; }
-      if (e.target.closest('[data-auto-pen-auto]')) { pcgAutoTogglePenAuto(); render(true); return; }
+      const autoJump = e.target.closest('[data-auto-jump]');
+      if(autoJump){
+        const id=autoJump.dataset.autoJump,card={breed:'cultivate',mine:'mine',candy:'daily',raid:'daily',bloc:'daily',road:'shiny',mega:'mega'}[id];
+        const target=body.querySelector(`[data-auto-card="${card}"]`);
+        if(target){body.scrollTop+=target.getBoundingClientRect().top-body.getBoundingClientRect().top;syncPcgEmbeds();}
+        return;
+      }
+      if(e.target.closest('[data-auto-stopall]')){
+        const btn=e.target.closest('[data-auto-stopall]');
+        if(btn.disabled)return;
+        btn.disabled=true;
+        Promise.resolve(pcgExtRequest('storage-set',{items:{spiderStopAllTasksAt:Date.now()}})).then(res=>{
+          if(res?.ok){if(shinyAuto)setShinyAuto(false);showToast(T().stopAllDone);}else showToast(T().keepSaveFail);
+        }).catch(()=>showToast(T().keepSaveFail)).finally(()=>{btn.disabled=false;pcgAutoPlanNext=0;pcgAutoPlanTick();});
+        return;
+      }
+      const autoConfig = e.target.closest('[data-auto-config]');
+      if (autoConfig) {
+        const target = autoConfig.dataset.autoConfig;
+        tab = target === 'daily' ? 'battle' : target === 'mega' ? 'dex' : target;
+        if (target === 'daily') { btView = 'daily'; store.set('btView', btView); }
+        if (target === 'mega') { setDexView('automega'); pcgSendDexTab('automega'); }
+        store.set('tab', tab); render(true); return;
+      }
       const tryo = e.target.closest('[data-try-open]');
       if (tryo) { tryToggle(tryo.dataset.tryOpen); render(true); return; }
       const trb = e.target.closest('[data-try]');
@@ -882,14 +903,6 @@
     wireDrag();
     wirePickDrag();
     wireSearch();
-    body.addEventListener('input', (e) => {
-      const inp = e.target.closest('[data-auto-pen-target]');
-      if (inp) { try { localStorage.setItem(PCG_AUTO_PEN_TARGET_KEY, String(inp.value || '')); } catch {} }
-    });
-    body.addEventListener('change', (e) => {
-      if (e.target.closest('[data-auto-pen-target]')) { pcgAutoSetPenTarget(); render(true); }
-    });
-
     const pos = store.get('pos', null);
     if (pos) Object.assign(panel.style, { left: pos.x + 'px', top: pos.y + 'px', right: 'auto', bottom: 'auto' });
     const bpos = store.get('btnPos', null);

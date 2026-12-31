@@ -380,6 +380,47 @@
     openModule(name);
     void chrome.storage.local.set({megaOpenModule:name});
   }
+  // 同一常驻 iframe 在原模块与自动入口之间切换展示，执行任务不重建。
+  // 总览查询不受 iframe 是否在滚动区域内影响，直接读取执行器。
+  let autoPlanReading=false;
+  window.addEventListener('message', async event => {
+    const request=event.data;
+    if(!pcgEmbed||event.source!==window.parent||event.origin!==hostOrigin||request?.type!=='pcg-auto-plan-read'||autoPlanReading)return;
+    if(!['breed','mine','daily','mega'].includes(request.kind))return;
+    autoPlanReading=true;
+    let rows;
+    try{
+      if(request.kind==='daily')rows=await elitePanel.autoPlanState();
+      else if(request.kind==='breed'){
+        const s=await send('mega-auto-breed',{action:'state'});
+        rows=[{id:'breed',state:!s?.who?'unknown':s.running?(/等待|暂停|不足|没有/.test(s.message||'')?'waiting':'running'):'stopped',text:s?.error||s?.message||'等待读取培育状态'}];
+      }else if(request.kind==='mine'){
+        const s=await send('mega-mine-calc-status',{}),a=s?.auto;
+        rows=[{id:'mine',state:!a?'unknown':a.on?(/等待|暂停|不足|没有/.test(a.status||'')?'waiting':'running'):/今日.*完成/.test(a.status||'')?'done':'stopped',text:s?.error||a?.status||'等待读取挖矿状态'}];
+      }else{
+        const s=await send('mega-status');
+        const running=!!(s?.job||s?.queue?.running);
+        rows=[{id:'mega',state:!s?.connected?'unknown':running?(/等待|暂停/.test(s.message||'')?'waiting':'running'):/完成|刷齐/.test(s.message||'')?'done':'stopped',text:s?.error||s?.message||(running?'队列剩余 '+(s.queue?.remaining??'–')+' 项':'已勾选 '+targets.length+' 项')}];
+      }
+    }catch(e){rows=(request.kind==='daily'?['candy','raid','bloc']:[request.kind]).map(id=>({id,state:'unknown',text:'读取失败，请稍后重试'}));}
+    finally{autoPlanReading=false;}
+    window.parent.postMessage({type:'pcg-auto-plan-state',kind:request.kind,epoch:request.epoch,id:request.id,rows},hostOrigin);
+  });
+  window.addEventListener('message', event => {
+    if (!pcgEmbed || event.source !== window.parent || event.origin !== hostOrigin || event.data?.type !== 'pcg-auto-shortcut') return;
+    const shortcut = event.data.shortcut;
+    if (!['', 'breed', 'mine', 'daily', 'mega'].includes(shortcut)) return;
+    document.body.classList.toggle('pcg-auto-shortcut', !!shortcut);
+    document.body.dataset.autoShortcut = shortcut;
+    if (shortcut === 'breed') {
+      document.getElementById('auto-breed').open = true;
+      openModule('egg');
+    }
+    if (shortcut === 'mine') mine?.refresh?.();
+    if (shortcut === 'daily') elitePanel?.onOpen?.();
+    if (shortcut === 'mega') showDexTab('automega');
+    window.dispatchEvent(new Event('pcg-auto-shortcut-change'));
+  });
   for(const {key,el,button} of modules){
     button.onclick=()=>chooseModule(el.hidden?key:'');
   }
@@ -1020,7 +1061,7 @@
       tab=tabs.find(item=>item.active&&domain.test(item.url||''))||tabs.find(item=>domain.test(item.url||''));
     }
     if(pcgEmbed){
-      openModule(pcgMod || (pcgAllowed && pcgAllowed[0]) || 'filter');
+      openModule(document.body.dataset.autoShortcut === 'breed' ? 'egg' : pcgMod || (pcgAllowed && pcgAllowed[0]) || 'filter');
       if(pcgMod==='mega'){
         const title=byId('mega-title'); if(title) title.textContent='Mega 石自动刷';
       }
@@ -1101,8 +1142,3 @@
   }, true);
   void init();
 })();
-
-
-
-
-
