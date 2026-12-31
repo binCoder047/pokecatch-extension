@@ -107,7 +107,48 @@
     }
     return { ate, have: afterHave, left: Math.max(0, afterUntil - buffNow(game)) };
   }
-  const ops = { 'sell-item': sell, 'shiny-dex-read': shinyDexRead, 'shiny-dex-show': shinyDexShow, 'berry-keep-state': berryKeepState, 'berry-keep-eat': berryKeepEat };
+  let weeklyEpoch = 0;
+  function weeklyState() {
+    const ns = readyNs();
+    if (!ns?.MegaRaid) return { error: '等待每周 Mega 数据载入。' };
+    const G = ns.Game, MR = ns.MegaRaid;
+    return G.sandbox(JSON.parse(JSON.stringify(G.S)), () => ({ account: accountOf(G.S), week: MR.weekKey(), bosses: MR.bosses().filter((id) => MR.open(id)) }));
+  }
+  async function weeklyStart(options) {
+    const epoch = ++weeklyEpoch;
+    const ns = readyNs();
+    if (!ns) return { error: '等待游戏载入。' };
+    const why = blocked(ns); if (why) return { error: why };
+    const G = ns.Game, MR = ns.MegaRaid, id = Number(options.id), account = accountOf(G.S);
+    if (options.account !== account) return { error: '存档换了。' };
+    const read = () => G.sandbox(JSON.parse(JSON.stringify(G.S)), () => ({ week: MR.weekKey(), open: MR.open(id), step: MR.nextStep(id) }));
+    const before = read();
+    if (!before.open || !before.step) return { error: '所选每周 Mega 挑战当前未开放或已完成。' };
+    const adv = G.S.adv;
+    if (adv.zone || adv.event || adv.league || adv.tower || adv.battle || adv.pending) return { error: '请先结算当前战斗。' };
+    const z = MR.zone(id), foe = { id: before.step === 6 ? ns.LegendZones.chromaFoe(z) : ns.LegendZones.eliteFoe(z), level: 100 };
+    const eligible = (G.S.mons || []).filter((m) => !G.can(m, 'zone', id));
+    const rated = eligible.map((m) => ({ m, value: +ns.Adventure.counterParts(m, foe).value || 0 })).sort((a, b) => b.value - a.value);
+    const team = [], existing = G.eventTeam(`zone:${id}`);
+    for (const m of [...existing.map((u) => G.getMon(u)).filter(Boolean), ...rated.map((x) => x.m)]) {
+      if (team.length >= ns.CONFIG.TEAM_SIZE) break;
+      if (!eligible.includes(m) || team.some((x) => x.uid === m.uid) || G.holdsOne(team.map((x) => x.uid), m)) continue;
+      const next = [...team.map((x) => x.uid), m.uid];
+      if (G.eliteTeam(next).length === next.length) team.push(m);
+    }
+    if (!team.length) return { error: '没有符合规则的每周 Mega 队伍。' };
+    const checked = await window.__pcgBattleBridge?.handle({ op: 'verify-sweep', mode: 'mega_raid', zoneId: id, tier: before.step, team, threshold: 0.5 });
+    if (!checked || checked.waiting || !(checked.wins > 0)) return { error: '当前队伍未通过原生战斗复核，请先模拟并配置每周 Mega 队伍。' };
+    const after = read();
+    if (epoch !== weeklyEpoch || accountOf(G.S) !== account || blocked(ns) || !after.open || after.week !== before.week || after.step !== before.step
+        || adv !== G.S.adv || adv.zone || adv.event || adv.league || adv.tower || adv.battle || adv.pending
+        || !team.every((m) => G.getMon(m.uid) === m && !G.can(m, 'zone', id))) return { error: '战斗或存档状态已变化，请重试。' };
+    existing.splice(0, existing.length, ...team.map((m) => m.uid));
+    if (!ns.Adventure.startZone(id, before.step)) return { error: '游戏未进入所选每周 Mega 挑战。' };
+    try { ns.App.show('adventure'); ns.App.refresh(); } catch {}
+    return { started: true, id, tier: before.step, winRate: checked.winRate };
+  }
+  const ops = { 'weekly-state': weeklyState, 'weekly-stop': () => { weeklyEpoch++; return { stopped: true }; }, 'weekly-start': weeklyStart, 'sell-item': sell, 'shiny-dex-read': shinyDexRead, 'shiny-dex-show': shinyDexShow, 'berry-keep-state': berryKeepState, 'berry-keep-eat': berryKeepEat };
   ops['auto-breed'] = (options) => window.__pcgBreedBridge?.(options) || { error: '自动培育模块正在加载' };
   document.addEventListener('pcg-main-request', async event => {
     let rid;

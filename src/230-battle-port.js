@@ -9,11 +9,23 @@
   // zone's, a chapter's, a league's or an Elite fight on to its end, the game's steps playing the stops between; tower
   // a Battle Tower or Candy Factory run, some steps at a time; ugSim an Underground run whole, about four times as fast
   // as the game's simulate. None when the game lacks a part they read, or when this browser does not sort as V8 does.
+  const btFixedBossCatch = () => !!NS?.CONFIG?.MEGA_RAID?.PITY && typeof NS.Game?.fixedRoll === 'function';
   function btMakeEngine() {
     const G = NS.Game, C = NS.CONFIG, STORY = NS.STORY, MOVES = NS.MOVES, CHART = NS.TYPE_CHART, ST = NS.STATUS, LZ = NS.LegendZones, WX = NS.WEATHER, DITTO = 132;
     const reads = ['random', 'statsOf', 'maxHp', 'lvl', 'learnOf', 'movePower', 'moveAcc', 'minPower', 'hitPowers', 'bestMoveAgainst', 'activeTeam', 'teamMons', 'getMon'];
     if (!G?.DEX || !C || !MOVES || !CHART || !ST || !LZ || reads.some((k) => typeof G[k] !== 'function')) return null;
     const rnd = () => G.random(), pick = (list) => list[Math.floor(rnd() * list.length)];
+    const dynamicPower = (key) => C.POWER_IF?.[key] || C.POWER_HP?.[key];
+    function captureRoll(wildKey, fixedBoss) {
+      if (wildKey != null) {
+        let i = 0;
+        return () => G.fixedRoll('wildcatch', wildKey, i++);
+      }
+      if (!fixedBoss || !btFixedBossCatch()) return rnd;
+      const S = G.S, n = S.bossN = (+S.bossN || 0) + 1;
+      let i = 0;
+      return () => G.fixedRoll('bosscatch', n, i++);
+    }
     // The chapter step whose catches open the souls' drop (So's P), found once
     let soulAt;
     const soulStep = () => (soulAt !== undefined ? soulAt : (soulAt = STORY.CHAPTERS.flatMap((c) => c.steps || []).find((s) => s.once === C.SOULS?.once) || null));
@@ -149,6 +161,19 @@
         return raw ? m : Math.min(C.TYPE_EFF_MAX, Math.max(C.TYPE_EFF_MIN, m));
       }
       const statMult = (mon, stat) => { const x = C.STATUS_FX.STAT[mon.status]; return x && x[0] === stat ? x[1] : 1; };
+      const hpShare = (m) => Math.max(0, Math.min(1, curHp(m) / Math.max(1, maxHp(m))));
+      function powerMult(key, att, def) {
+        const hp = C.POWER_HP?.[key];
+        if (hp) {
+          const power = G.movePower(key);
+          if (hp.low) return hp.low.find(([limit]) => Math.floor(48 * hpShare(att)) <= limit)[1] / power;
+          return Math.max(1 / power, hpShare(hp.foe ? def : att));
+        }
+        const cond = C.POWER_IF?.[key];
+        if (!cond) return 1;
+        const applies = cond.foe ? cond.foe.includes(def.status) : cond.self ? cond.self.includes(att.status) : curHp(def) * 2 <= maxHp(def);
+        return applies ? (cond.fullAtk ? 2 / statMult(att, 'atk') : 2) : 1;
+      }
       function struggle() {
         const m = MOVES.struggle;
         return { key: 'struggle', name: m.name, type: m.type, cat: m.cat, power: G.movePower('struggle'), acc: G.moveAcc('struggle'), typeless: true };
@@ -167,6 +192,8 @@
       // The move a Pokémon uses on its targets, the most damage expected: the same in a fight for the same Pokémon,
       // levels and statuses, so worked out once
       function bestMove(att, targets) {
+        if ((C.POWER_HP || C.POWER_IF) && G.attacksOf(att).some(({ key }) => C.POWER_HP?.[key] || C.POWER_IF?.[key]?.half))
+          return pickMove(att, Array.isArray(targets) ? targets : [targets]);
         if (Array.isArray(targets)) {
           let key = who(att);
           for (const d of targets) key += `|${who(d)}`;
@@ -181,7 +208,7 @@
       }
       function pickMove(att, targets) {
         const types = G.DEX[att.id].types, st = statsOf(att);
-        const defs = targets.map((d) => { const s = statsOf(d); return { types: G.DEX[d.id].types, def: s.def * statMult(d, 'def'), spd: s.spd * statMult(d, 'spd') }; });
+        const defs = targets.map((d) => { const s = statsOf(d); return { mon: d, types: G.DEX[d.id].types, def: s.def * statMult(d, 'def'), spd: s.spd * statMult(d, 'spd') }; });
         let best = null, top = 0, any = false;
         for (const [lv, key] of G.learnOf(att)) {
           if (lv > att.level || C.MOVE_BLACKLIST.includes(key)) continue;
@@ -191,7 +218,10 @@
           const phys = mv.cat === 'phys', a = phys ? st.atk * statMult(att, 'atk') : st.spa * statMult(att, 'spa');
           const w = G.moveAcc(key, att) / 100 * (types.includes(mv.type) ? 1.5 : 1) * weatherMult(mv.type);
           let sum = 0;
-          for (const { types: dt, def, spd } of defs) sum += ((2 * lvl(att) / 5 + 2) * power * a / Math.max(1, phys ? def : spd) / 50 + 2) * w * typeEff(mv.type, dt);
+          for (const { mon, types: dt, def, spd } of defs) {
+            const mult = C.POWER_IF?.[key]?.cure ? 1 : powerMult(key, att, mon);
+            sum += ((2 * lvl(att) / 5 + 2) * power * mult * a / Math.max(1, phys ? def : spd) / 50 + 2) * w * typeEff(mv.type, dt);
+          }
           if (sum > top) { top = sum; best = key; }
         }
         if (!best) return any ? struggle() : G.bestMoveAgainst(att, defs[0].types);
@@ -235,7 +265,7 @@
         const a = statsOf(att), d = statsOf(def), phys = mv.cat === 'phys';
         const atk = phys ? a.atk * statMult(att, 'atk') : a.spa * statMult(att, 'spa'), dfn = phys ? d.def * statMult(def, 'def') : d.spd * statMult(def, 'spd');
         const stab = mv.typeless ? 1 : (G.DEX[att.id].types.includes(mv.type) ? 1.5 : 1) * weatherMult(mv.type);
-        const base = (2 * lvl(att) / 5 + 2) * mv.power * atk / dfn / 50 + 2, gap = C.LEVEL_GAP ** (lvl(att) - lvl(def));
+        const base = (2 * lvl(att) / 5 + 2) * mv.power * powerMult(mv.key, att, def) * atk / dfn / 50 + 2, gap = C.LEVEL_GAP ** (lvl(att) - lvl(def));
         return Math.max(1, Math.floor(base * stab * eff * gap * (crit ? C.CRIT_MULT : 1) * k));
       }
       const foeDamage = (b) => (b.kind === 'gym' ? C.GYM_DAMAGE * (b.gym.power || 1) : (C.ENEMY_DAMAGE[b.kind] ?? 1) * (b.power || 1));
@@ -254,13 +284,21 @@
             if (power <= 0) continue;
             const m = { key: mk, name: mv.name, type: mv.type, cat: mv.cat, power, acc: G.moveAcc(mk, a) }, eff = typeEff(mv.type, types);
             if (eff === 0) continue;
-            const dmg = damage(a, def, { ...m, power: G.minPower(mk) }, eff, false, 0.85);
-            list.push([m, ally ? dmg : Math.max(1, Math.round(dmg * k))]);
+            const dmg = dynamicPower(mk) ? null : damage(a, def, { ...m, power: G.minPower(mk) }, eff, false, 0.85);
+            list.push([m, dmg == null || ally ? dmg : Math.max(1, Math.round(dmg * k)), eff]);
           }
           by.set(kd, list);
         }
         let best = null;
-        for (const [m, dmg] of list) if (!(dmg < hp) && (!best || m.acc > best.acc || (m.acc === best.acc && m.power > best.power))) best = m;
+        for (const [m, fixedDamage, eff] of list) {
+          if (best && !(m.acc > best.acc || (m.acc === best.acc && m.power > best.power))) continue;
+          let dmg = fixedDamage;
+          if (dmg == null) {
+            dmg = damage(a, def, { ...m, power: G.minPower(m.key) }, eff, false, 0.85);
+            if (!ally) dmg = Math.max(1, Math.round(dmg * foeDamage(b)));
+          }
+          if (dmg >= hp) best = m;
+        }
         return best && { att: a, mv: best };
       }
 
@@ -381,7 +419,7 @@
         let best = foes[0], top = -1;
         for (const f of foes) {
           const types = G.DEX[f.id].types, mv = bestMove(att.id === DITTO && f.id !== DITTO ? { ...att, id: f.id } : att, f);
-          const s = Math.max(0, mv.power) * (mv.typeless ? 1 : typeEff(mv.type, types)) / Math.max(1, f.hp) * (0.95 + rnd() * 0.1);
+          const s = Math.max(0, mv.power) * powerMult(mv.key, att, f) * (mv.typeless ? 1 : typeEff(mv.type, types)) / Math.max(1, f.hp) * (0.95 + rnd() * 0.1);
           if (s > top) { top = s; best = f; }
         }
         return best;
@@ -541,8 +579,8 @@
           return Math.min(C.CAPTURE_MAX * k, (base + pity) * k);
         };
         const prob = opts?.prob ?? rate(), k = Math.pow(prob, 0.25);
-        let n = 0, i = 0;
-        const draw = w.wk != null && !opts ? () => G.fixedRoll('wildcatch', w.wk, i++) : rnd;
+        let n = 0;
+        const draw = captureRoll(opts ? null : w.wk, force || adv.battle?.kind === 'static');
         while (n < 4 && draw() < k) n++;
         if (n === 4 && !gone) throw unported('caught');
         if (n === 4) ended = 'caught';
@@ -690,6 +728,17 @@
         return out;
       }
       function landEffect(b, def, r) { // after damage: a fire move thaws, a move's status lands
+        const cond = C.POWER_IF?.[r.move.key];
+        if (cond?.cure && cond.foe.includes(def.status)) {
+          r.cured = def.status;
+          delete def.bit;
+          const lock = def.lockCd;
+          unstatus(def);
+          if (r.cured === 'paralysis') {
+            if (lock == null) delete def.lockCd;
+            else def.lockCd = lock;
+          }
+        }
         if (def.status === 'freeze' && r.move.type === 'fire') { unstatus(def); r.thaw = true; }
         const fx = ST.effectOf(r.move.key);
         if (fx && rnd() * 100 < fx.chance * chanceMult(def, b, fx.status) && ST.canGet(def, fx.status)) { ST.inflict(def, fx.status); landed(b, def, fx.status); r.inflict = fx.status; }
@@ -908,7 +957,13 @@
         const cls = STORY.classesOf(adv.chapter, w.classes, w);
         const pt = w.sprite && (cls.find((x) => x.sprite === w.sprite) || STORY.classesOf(adv.chapter, [w.sprite])[0]);
         const et = pt || STORY.classesOf(adv.chapter, [w.sprite])[0] || { name: w.trainer, sprite: w.sprite };
-        const foes = w.team.map(([id, lv, rk]) => { const m = makeFoe(id, lv); if (rk) { m.rank = rk; m.hp = maxHp(m); } return m; });
+        const foes = w.team.map(([id, lv, rk, sb]) => {
+          const m = makeFoe(id, lv);
+          if (sb) Object.assign(m, { shiny: true, sb });
+          if (rk) m.rank = rk;
+          if (sb || rk) m.hp = maxHp(m);
+          return m;
+        });
         if (w.statMult > 1 || w.rank) for (const m of foes) { if (w.rank) m.rank = w.rank; if (w.statMult > 1) m.statMult = w.statMult; m.hp = maxHp(m); }
         const name = w.trainer ? STORY.trainerLabel(w.trainer) : STORY.trainerName(et);
         startFight({ kind: 'trainer', enemies: foes, trainer: name, sprite: et.sprite, edge: undefined, power: w.gymTrainer ? C.GYM_TRAINERS.damage : w.power, league: w.league, lpay: w.lpay, tower: w.tower });
@@ -1001,7 +1056,8 @@
     // the day the time away is played, not on the clock set, and asking the game of the first may have it ask its server:
     // left to the caller. So are the modules' caches of a run (btFloorRest)
     function away(adv, from, every, steps, loose = 0) {
-      const z = adv.zone, v = adv.event, climb = adv.tower, elite = !!z?.elite, w = world(adv, elite, !climb, true), RD = NS.Raids, zone = z && LZ.get(z.id), hold = Math.pow(C.ELITE.CHROMA.CATCH, 0.25);
+      const z = adv.zone, v = adv.event, climb = adv.tower, elite = !!z?.elite, w = world(adv, elite, !climb, true), RD = NS.Raids, zone = z && LZ.get(z.id);
+      const mega = zone?.mega ? NS.MegaRaid : null, shiny = !!z?.chroma;
       const out = { steps: 0, won: 0, lost: 0, end: null, tied: null, foes: 0, gem: null, floor: null };
       let minute = -1, sky = null, up = true, past = false;
       const again = () => { adv.node = 0; G.healTeam(); w.fresh(); };
@@ -1025,9 +1081,17 @@
         if (w.ended !== 'win') { out.lost++; return; }
         out.won++;
         if (megaShut(z)) { out.end = 'shut'; return; }
+        if (!G.hasRoom()) { out.end = 'full'; return; }
+        const prob = mega?.odds?.(z.id, shiny) ?? C.ELITE.CHROMA.CATCH, hold = Math.pow(prob, 0.25);
         let k = 0;
-        while (k < 4 && rnd() < hold) k++;
+        const draw = captureRoll(null, true);
+        while (k < 4 && draw() < hold) k++;
         if (k === 4) out.end = 'caught';
+        else if (mega && C.MEGA_RAID?.PITY) {
+          const progress = ((G.S.elite ||= {})[z.id] ||= {});
+          const record = (progress[shiny ? 'cx' : 'mc'] ||= {});
+          record.tries = (record.tries || 0) + 1;
+        }
       }
       function step() {
         const at = from + out.steps * every, min = Math.floor(at / 6e4), b = adv.battle, foes = b?.enemies, n = adv.nodes[adv.node];

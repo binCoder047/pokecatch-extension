@@ -173,6 +173,9 @@
 #cc-panel .cc-search{width:100%;height:34px;padding:0 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--text);font:13px system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
 #cc-panel .cc-search::placeholder{color:var(--faint)}
 #cc-panel .cc-search:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(246,196,69,.14)}
+#cc-panel .cc-shsort{display:flex;align-items:center;justify-content:space-between;gap:8px;margin:6px 0;color:var(--dim);font-size:12.5px}
+#cc-panel .cc-shsort select{max-width:65%;min-width:0;height:34px;padding:0 8px;background:var(--card);color:var(--text);border:1px solid var(--line);border-radius:10px;font:inherit;color-scheme:dark;cursor:pointer}
+#cc-panel .cc-shsort select:focus-visible{border-color:var(--acc)}
 #cc-panel .cc-sugs{position:absolute;left:8px;right:8px;top:46px;z-index:4;background:var(--card2);border:1px solid var(--line2);border-radius:10px;box-shadow:0 10px 24px rgba(0,0,0,.5);overflow:hidden}
 #cc-panel .cc-sug{display:flex;align-items:center;gap:8px;width:100%;height:38px;padding:0 10px;background:none;border:0;cursor:pointer;text-align:left}
 #cc-panel .cc-sug:not(:disabled):hover,#cc-panel .cc-sug:focus-visible{background:rgba(255,255,255,.05);outline:none}
@@ -920,4 +923,3 @@
 @media (max-width:640px){#cc-panel .cc-fastrow select{font-size:16px}}
 @media (prefers-reduced-motion:reduce){#cc-panel,#cc-panel *,#cc-toast{transition:none!important}}
 ` + PCG_EXTRA_CSS;
-

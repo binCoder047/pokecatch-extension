@@ -120,11 +120,17 @@
       return { error: '开始宝可方块首领挑战失败：' + String(e?.message || e) };
     }
   }
-  function btStartWb() {
+  async function btStartWb(f) {
+    if (NS.TabLock?.mine?.() === false || NS.CatchUp?.held) return { error: '游戏正在由其他标签或离线补算使用，请稍后再试' };
+    const WB = NS.WorldBoss, G = NS.Game, st = f.st.two ? WB.second?.() : WB.state();
+    if (!st || st.phase !== 'shield' || st.n !== f.st.n || st.day !== f.st.day || st.type !== f.st.type) return { error: '护盾状态已变化，请重新计算' };
+    const team = G.eventTeam(f.team).map((uid) => G.getMon(uid)).filter(Boolean), why = WB.why(team, st);
+    if (why) return { error: why };
+    const result = await WB.attack(team, !!st.two);
+    if (result?.error) return result;
     try { NS.Screens?.raid?.open?.('wb'); } catch {}
-    const btn = document.querySelector('#screen-raid.active [data-wbz-go]');
-    if (btn && !btn.disabled && btn.getClientRects().length) { btn.click(); return { started: true }; }
-    return { error: '当前无法直接攻击阿尔宙斯（可能今日次数已用完或阶段未开放）' };
+    try { NS.App?.refresh?.(); } catch {}
+    return result ? { started: true, res: result } : { error: '游戏未确认本次攻击' };
   }
   async function btStartFight(key) {
     if (btJob) return false;
@@ -133,7 +139,7 @@
     let res = { error: '该类型暂不支持一键挑战' };
     try {
       if (f.kind === 'bloc') res = btStartBloc();
-      else if (f.kind === 'wb') res = btStartWb();
+      else if (f.kind === 'wb') res = await btStartWb(f);
       else if (f.kind === 'candy') res = await btGameReq('candy-auto-start', { from: 1 });
       else if (f.kind === 'zone') res = await btGameReq('elite-start-battle', { mode: 'legend_normal', zoneId: f.id });
       else if (f.kind === 'elite') res = await btGameReq('elite-start-battle', { mode: 'legend_elite', zoneId: f.id, foeId: f.foe, tier: f.tier });
@@ -219,7 +225,7 @@
             const tier = [1, 2, 3, 4, 5, BT_CHROMA].includes(picked) ? picked : autoTier;
             const chroma = tier === BT_CHROMA ? (LZ.chromaStage(z.id) || 2) : 0;
             if (!z.roam && regionOpen(z.region) && (st === 'open' || st === 'closed' || st === 'sealed')) list.push({ kind: 'zone', key: `zone:${z.id}`, id: z.id, reg: z.region, foe: zoneFoe(z) ?? z.id, state: st, team: `zone:${z.id}` });
-            if (tier && (z.chromaOf != null || LZ.eliteShown(z))) list.push({ kind: 'elite', key: `elite:${z.id}:${btTierKey(tier, chroma)}`, id: z.id, reg: z.region, foe: LZ.eliteFoe(z) ?? z.id, tier, chroma, shut: z.chromaOf == null && !LZ.eliteOpen(z), team: `zone:${z.id}` });
+            if (tier && (z.chromaOf != null || LZ.eliteShown(z))) list.push({ kind: 'elite', key: `elite:${z.id}:${btTierKey(tier, chroma)}`, id: z.id, reg: z.region, foe: (chroma ? LZ.chromaFoe?.(z) : null) ?? LZ.eliteFoe(z) ?? z.id, tier, chroma, shut: z.chromaOf == null && !LZ.eliteOpen(z), team: `zone:${z.id}` });
           } catch {}
         }
       });
@@ -245,10 +251,10 @@
         NS.Game.sandbox({ ...S, mega: copy(S.mega), megaRaid: copy(S.megaRaid) }, () => {
           const next = MR?.closed() ? MR.next() : null;
           for (const z of MR ? LZ.MEGA_ZONES || [] : []) {
-            const step = MR.nextStep(z.id), ahead = next?.boss === z.id;
+            const step = MR.nextStep(z.id), ahead = (next?.bosses || [next?.boss]).includes(z.id);
             if (!step || !(ahead ? MR.unlocked() && MR.ready(z.id) : MR.open(z.id))) continue;
             const tier = btMegaPick[z.id] || step, week = ahead ? next.week : MR.weekKey();
-            weekly.push({ kind: 'mraid', key: btMegaKey(z.id, week, tier, ahead), id: z.id, reg: z.region, foe: LZ.eliteFoe(z) ?? z.id, tier, chroma: tier === BT_CHROMA ? 2 : 0, week, ...(ahead ? { ahead, at: MR.weekEnds() } : {}), team: `zone:${z.id}` });
+            weekly.push({ kind: 'mraid', key: btMegaKey(z.id, week, tier, ahead), id: z.id, reg: z.region, foe: (tier === BT_CHROMA ? LZ.chromaFoe?.(z) : LZ.eliteFoe(z)) ?? z.id, tier, chroma: tier === BT_CHROMA ? 2 : 0, week, ...(ahead ? { ahead, at: MR.weekEnds() } : {}), team: `zone:${z.id}` });
           }
           for (const r of MC?.RAIDS || []) {
             const st = raidState(r.key), up = MC.active(r.key);
@@ -269,7 +275,7 @@
     list.push(...btGymList(adv));
     // Arceus while its shield can be hit, then its capture fight until caught, today's raids and the week's Legendary
     // Mega Raid
-    try { const w = btWorldBoss(); if (w) list.push(w); } catch {}
+    try { list.push(...btWorldBoss()); } catch {}
     try { list.push(...btRaidDays()); } catch {}
     list.push(...weekly);
     // The Candy Factory and the Pokéblock boss once open, with today's type or boss as the game loaded it (none before
@@ -367,14 +373,18 @@
   // holding it. A raid's keeps yours and the borrowed to them together, and one legendary of yours at most (since
   // v0.6.31). Asked of the box given (the gym planner's, trained), else of yours.
   function btFits(f, uids, box = null) {
+    const loans = btLent(f), copies = Object.fromEntries(loans.map((m) => [m.uid, m]));
+    const borrowed = uids.filter((u) => copies[u]?.lent || NS.FriendLend?.isCopy?.(u));
+    if ((!btBorrowFriend && borrowed.length) || borrowed.some((u) => !copies[u]) || borrowed.length > (f.kind === 'raid' ? NS.CONFIG.RAID.LENT : 1)) return false;
     const G = NS.Game, check = () => (btElite(f) || f.kind === 'league' ? G.eliteTeam(uids).length === uids.length
       : uids.every((u, i) => !G.holdsOne(uids.slice(0, i), G.getMon(u))) && (f.kind !== 'raid' || uids.filter((u) => !NS.FriendLend.isCopy(u) && G.isLegend(G.getMon(u).id)).length <= NS.CONFIG.RAID.LEGENDS));
     const S = G.S;
-    if (box) return G.sandbox({ ...S, mons: box }, check);
-    if (uids.every((u) => G.getMon(u))) return check();
+    // Raid callers already provide an isolated save with all loan copies; native sandboxes cannot nest.
+    if (!box && borrowed.every((u) => S.fl?.copies?.[u]) && uids.every((u) => G.getMon(u))) return check();
     // The rules look their Pokémon up in the box: with one out on an expedition they are asked in the game's sandbox, on
     // a copy of the save holding those out too
-    return G.sandbox({ ...S, mons: [...S.mons, ...btAwayMons()] }, check);
+    return G.sandbox({ ...S, mons: box || [...S.mons, ...btAwayMons()], fl: { ...JSON.parse(JSON.stringify(S.fl || {})), copies } },
+      () => uids.every((u) => !!G.getMon(u)) && check());
   }
   // Fought on a run of a chapter, with the main team: a gym, a roaming legend
   const btOnRun = (f) => f.kind === 'gym' || f.kind === 'roam';
@@ -421,7 +431,8 @@
       // has the cloud save sent at once, so on the copy neither throws one: the shiny legend is one the game lets go once
       // beaten (nocatch), Arceus a spirit (let go the same), the fight itself the same.
       const z = LZ.get(f.id), elite = btElite(f) ? btFightTier(f) : null, chroma = f.tier === BT_CHROMA ? 2 : 0, J = C.LEGEND_ZONE;
-      const at = { name: z.zone, bg: z.bg, fallback: z.fallback, scene: z.scene, sky: z.sky, habitat: z.habitat, ch: adv.chapter, ...('weather' in z ? { weather: z.weather } : {}) };
+      const at = { name: z.zone, bg: z.bg, fallback: z.fallback, scene: z.scene, sky: z.sky, habitat: z.habitat, ch: adv.chapter,
+        ...('weather' in z ? { weather: z.weather } : {}), ...(z.weatherDamage ? { weatherDamage: z.weatherDamage } : {}) };
       adv.zone = { id: z.id, foe: f.foe, level: elite ? C.MAX_LEVEL : z.level, back: adv.chapter, ...(elite ? { elite } : {}), ...(chroma ? { chroma } : {}) };
       const way = !elite && z.areas?.length ? Array.from({ length: J.WILD }, () => ({ ...at, type: 'wild', way: true, dexCh: ST.firstChapterOf(z.region), dex: [1, z.dex[1]], areas: z.areas, lv: [z.level - J.WILD_LV[0], z.level - J.WILD_LV[1]] })) : [];
       adv.nodes = [...way, { ...at, type: 'static', id: f.foe, level: elite ? C.MAX_LEVEL : z.level, zone: z.id, ...(elite ? { elite } : {}), ...(chroma ? { chroma, shiny: true, nocatch: true } : {}), ...(z.mega ? { where: NS.MegaRaid?.PLACE } : {}), ...(f.kind === 'wbz' ? { spirit: true } : {}) }];
@@ -547,6 +558,7 @@
   const BT_ENG_FIRST = 8, BT_ENG_EVERY = 50;
   const btTrialEng = {};
   function btTrial(kind, play, state) {
+    if (NS.CONFIG.POWER_IF) return play(state(), null);
     const k = (btTrialEng[kind] ||= { on: true, runs: 0 }), E = k.on ? btEngine() : null;
     if (!E) return play(state(), null);
     const n = k.runs++, use = { E, ties: 0, noisy: false, failed: false };
@@ -639,6 +651,41 @@
     });
     return { ...r, steps };
   }
+
+  async function btVerifySweep({ mode, zoneId, region, tier, team, threshold }) {
+    const G = NS.Game, LZ = NS.LegendZones;
+    const mega = mode === 'mega_raid', zone = mode === 'legend_elite' || mega ? LZ.get(zoneId) : null;
+    if ((!zone && mode !== 'league_elite') || zone?.wb || (zone?.mega && !mega) || !(mega ? [1, 2, 3, 4, 5, 6, 7] : [1, 2, 3, 4, 5, 6]).includes(tier)
+        || (mode === 'league_elite' && (tier === 6 || !NS.STORY.chaptersOf(region)?.length))
+        || !Array.isArray(team) || !team.length || team.length > NS.CONFIG.TEAM_SIZE
+        || !Number.isFinite(threshold) || threshold < 0 || threshold > 1) return null;
+    const kind = mega ? 'mraid' : zone ? 'elite' : 'league', chroma = zone && tier === BT_CHROMA ? (LZ.chromaStage(zoneId) || 2) : 0;
+    const foe = zone ? ((chroma ? LZ.chromaFoe?.(zone) : null) ?? LZ.eliteFoe(zone) ?? zoneId) : null;
+    const f = { kind, tier, chroma, id: zoneId, foe, reg: zone?.region || region, key: `sweep:${zoneId || region}:${tier}` };
+    const uids = team.map((m) => m.uid);
+    if (new Set(uids).size !== uids.length || !uids.every((uid) => {
+      const mon = G.getMon(uid);
+      return mon && btCan(f, mon);
+    }) || !btFits(f, uids)) return null;
+    const replacements = new Map(team.map((m) => [m.uid, m]));
+    const snapshot = JSON.stringify({ ...G.S, team: uids, mons: G.S.mons.map((m) => {
+      const replacement = replacements.get(m.uid);
+      return replacement ? { ...m, ban: replacement.ban } : m;
+    }) });
+    const when = G.time(), deadline = Date.now() + 5000;
+    let wins = 0, n = 0, total = 60;
+    while (n < total) {
+      if (simHeld()) return { waiting: true };
+      if (Date.now() >= deadline) return null;
+      const res = btTrialRun(f, JSON.parse(snapshot), 1000 + n, when);
+      if (!res.steps) return null;
+      if (res.win) wins++;
+      n++;
+      if (n === 60 && Math.abs(wins / n - threshold) <= 0.1) total = 120;
+      if (!(n % 4) && n < total) await new Promise((resolve) => setTimeout(resolve, 0));
+    }
+    return { wins, n, winRate: wins / n };
+  }
   // The modules' cache of a Battle Tower or Candy Factory run's Pokémon emptied, inside a sandbox of the save (state). A
   // module's finish does so, and ends the run of the save it is called on: called with a record of its own in place of the
   // save's, it leaves the run as it is. The Candy Factory's does so only when there is a run to end, so it is given an
@@ -727,6 +774,8 @@
   async function btFloorTrial(f, job, base, seed, fresh = true) {
     const k = (btTrialEng[f.kind] ||= { on: true, runs: 0, steps: 0 }), clock = (job.clock ??= NS.Game.now());
     const play = (state, E, opt) => btFloorRun(f, job, JSON.parse(state), seed, fresh, E, clock, opt);
+    const saved = JSON.parse(base), forms = [...(saved.mons || []), ...(saved[f.kind]?.run?.mons || [])];
+    if (forms.some((m) => NS.Game.isArceus?.(m.id))) return (await play(base, null)).r;
     if (k.on && btEngine()) {
       const n = k.runs++, part = n < BT_ENG_FIRST ? n : n % BT_ENG_EVERY ? -1 : (n / BT_ENG_EVERY) % BT_ENG_FIRST;
       try {

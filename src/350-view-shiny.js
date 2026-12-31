@@ -3,6 +3,15 @@
     return shinyHTML();
   }
 
+  function shinyOptMatch(o) {
+    const q = shinyOptQuery.trim().replace(/^#/, '');
+    if (!q) return true;
+    const mon = NS?.Game?.DEX?.[o.id];
+    if (/^\d+$/.test(q)) return +q === o.id || +q === mon?.num;
+    const names = [...Object.keys(nameDict).map((l) => rawName(o.id, l)), mon?.name, mon?.key];
+    return names.some((name) => name && fold(name).includes(fold(q)));
+  }
+
   // Whether battle n's shiny, at rate mult, can be caught anywhere in reach (berryCatches), for the shiny list's rows
   function shCatches(n, mult) {
     try {
@@ -165,11 +174,12 @@
       const ready = laterReady(wn, sel.mult);
       if (!ready) { const key = laterKey(wn); shinyWork(laterSteps(wn, sel.mult), () => !laterHeld() && laterKey(wn) === key); }
       try { r = shinyRows(wn, sel.mult, true, ready); } catch (err) { fault('shinyRows', err); }
-      // 过滤掉已收集过的异色（同一进化链也算）和当前抓不住的，再按热度或默认顺序排列
+      // 同一个候选列表，过滤已收集的异色和抓不住的，再按热度优先或目标优先排序
       const allRows = (r.rows || []).filter((o) => !shinyHeld(o.id) && (o.ok || (o.berry && !o.lack)));
+      const matchedRows = allRows.filter(shinyOptMatch);
       const ordered = shinyOptView === 'heat'
-        ? [...allRows].sort((a, b) => (b.heat || 0) - (a.heat || 0) || (b.ok - a.ok) || (b.p || 0) - (a.p || 0) || a.id - b.id)
-        : [...allRows].sort((a, b) => (b.base === r.pick) - (a.base === r.pick) || (a.target ?? 1e9) - (b.target ?? 1e9) || (b.ok - a.ok) || (b.p || 0) - (a.p || 0) || (a.at ?? 0) - (b.at ?? 0) || a.id - b.id);
+        ? [...matchedRows].sort((a, b) => (b.heat || 0) - (a.heat || 0) || (b.ok - a.ok) || (b.p || 0) - (a.p || 0) || a.id - b.id)
+        : [...matchedRows].sort((a, b) => (b.base === r.pick) - (a.base === r.pick) || (a.target ?? 1e9) - (b.target ?? 1e9) || (b.ok - a.ok) || (b.p || 0) - (a.p || 0) || (a.at ?? 0) - (b.at ?? 0) || a.id - b.id);
       const pages = Math.max(1, Math.ceil(ordered.length / SHINY_REC));
       shinyOptPage = Math.max(0, Math.min(shinyOptPage, pages - 1));
       const pageRows = ordered.slice(shinyOptPage * SHINY_REC, (shinyOptPage + 1) * SHINY_REC);
@@ -251,9 +261,10 @@
         return `<button type="button" data-shopt-n="${x.n}"${x === sel ? ' class="cc-sel"' : ''} title="${esc(turnTip(x))}"><span class="cc-tl">${t.shToGo(num(x.n - f.w))}</span><span class="cc-ts">${x.berry ? `<img src="${esc(itemSrc(x.berry))}" width="14" height="14" alt="">` : ''}</span><span class="cc-ts">${c ? ico('check') : ''}</span></button>`;
       }).join('')}</div>` : '';
       const moreTurns = turns.length > SHINY_SHOW ? `<button class="cc-link cc-listmore" type="button" data-act="shlist">${shListOpen ? t.shListLess : t.shListMore(turns.length - SHINY_SHOW)}</button>` : '';
-      const seg = r.all ? `<div class="cc-seg cc-wide">${[['heat', t.shOptHeatView(allRows.length)], ['all', t.shOptAll(allRows.length)]].map(([v, l]) => `<button type="button" data-shopt-view="${v}"${v === shinyOptView ? ' class="cc-sel"' : ''}>${l}</button>`).join('')}</div>` : '';
-      const opts = ordered.length ? `<ol class="cc-q">${rows}</ol>${pager}` : ready ? `<div class="cc-empty">${esc(t.shOptNoUncollected)}</div>` : '';
-      where = `<div class="cc-sec" data-fold-name="${CANBE_FOLD}"><div class="cc-label cc-wrapl"><span>${label}</span>${helpBtn('shOpts', t.help.shOpts)}</div>${turnSeg}${moreTurns}${seg}${pick}${opts ? `<div class="cc-optlist">${opts}</div>` : ''}${ready ? '' : `<div class="cc-empty">${t.shLaterWorking}</div>`}</div>`;
+      const sort = `<div class="cc-shsort"><span>${esc(t.shOptCount(matchedRows.length))}</span><select data-shopt-sort aria-label="${esc(t.shOptSort)}">${[['heat', t.shOptSortHeat], ['all', t.shOptSortTarget]].map(([v, l]) => `<option value="${v}"${v === shinyOptView ? ' selected' : ''}>${esc(l)}</option>`).join('')}</select></div>`;
+      const search = `<div class="cc-dexbar"><input class="cc-search" type="search" autocomplete="off" data-shopt-q value="${esc(shinyOptQuery)}" placeholder="${esc(t.shOptSearch)}" aria-label="${esc(t.shOptSearch)}"></div>`;
+      const opts = ordered.length ? `<ol class="cc-q">${rows}</ol>${pager}` : ready ? `<div class="cc-empty">${esc(shinyOptQuery.trim() && allRows.length ? t.shOptSearchNone(shinyOptQuery.trim()) : t.shOptNoUncollected)}</div>` : '';
+      where = `<div class="cc-sec" data-fold-name="${CANBE_FOLD}"><div class="cc-label cc-wrapl"><span>${label}</span>${helpBtn('shOpts', t.help.shOpts)}</div>${turnSeg}${moreTurns}${search}${sort}${pick}${opts ? `<div class="cc-optlist">${opts}</div>` : ''}${ready ? '' : `<div class="cc-empty">${t.shLaterWorking}</div>`}</div>`;
       }
     }
     // 计划预览：当前下一只异色的安排、原地/换章命中概率与期望尝试次数
@@ -341,4 +352,3 @@
     const log = `<div class="cc-sec"><div class="cc-label"><button class="cc-foldbtn" type="button" data-act="shlog" aria-expanded="${shLogOpen}">${ico('down')}<span>${t.shLogTitle}</span><span class="cc-meta">${shinyLog.length}</span></button><button class="cc-link" type="button" data-shlog-copy>${t.shLogCopy}</button><button class="cc-link" type="button" data-shlog-clear>${t.shLogClear}</button></div>${shLogOpen ? `<pre class="cc-shlog">${esc(logLines || t.shLogEmpty)}</pre>` : ''}</div>`;
     return `<div class="cc-sec">${head}</div>` + switches + strategy + preview + targets + where + berryPlan + statsHtml + control + formula + log;
   }
-

@@ -1,6 +1,6 @@
 // 交换市场热度系数表（2026-12-28 生成，勿手改）
 // 来源：https://pokecatch-online.app/bundle/app.443c0fff1a.js 的 Es.WORLD_SHINY 字符串
-//       + elite-engine/data/game_data.json（版本 0.6.233）的图鉴名称与分档 tier_key
+//       + 历史图鉴数据（版本 0.6.233）的名称与分档 tier_key（已内置，不依赖模拟引擎）
 // 解码：取 WORLD_SHINY 第 id 个字符，在 0-9A-Za-z 中的下标 idx，系数 = exp(idx / 61 * 3.6 - 1.8)；字符 '-' 表示未设置 = 1
 // 热度：比值 = 给出系数 / 想要系数 × (0.9 + 0.2 × 平均个体值 / 31)；比值 ≥ [0.45, 0.8, 2.5] 依次点亮 1~3 格
 // species 项：[图鉴编号, 中文名, 档位下标(0常见/1少见/2稀有), 基础系数]

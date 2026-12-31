@@ -295,7 +295,9 @@
     let save = null;
     try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
     const ids = new Set(Object.keys(save?.dex || {}).filter(id => save.dex[id]?.shiny).map(Number));
-    for (const m of save?.mons || []) if (m?.shiny) ids.add(Number(m.id));
+    // These are the same held exchange records returned by Game.tradingMons(), not marketplace offers.
+    const trading = [save?.tradeOut?.mon, ...(save?.worldOuts || []).map((x) => x?.mon), save?.tradeIn?.mon, ...(save?.mktOut || []).map((x) => x?.mon)];
+    for (const m of [...(save?.mons || []), ...trading]) if (m?.shiny) ids.add(Number(m.id));
     for (const p of save?.pension?.mons || []) if (p?.mon?.shiny) ids.add(Number(p.mon.id));
     for (const s of save?.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ids.add(Number(m.id));
     return ids;
@@ -604,7 +606,7 @@
     try { save = JSON.parse(localStorage.getItem('gachamon-save-v1') || 'null'); } catch {}
     if (!save) return;
     const dex = save.dex || {};
-    const ownedShiny = new Set();
+    const ownedShiny = collectedShinyIds();
     for (const m of save.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));
     for (const p of save.pension?.mons || []) if (p?.mon?.shiny) ownedShiny.add(Number(p.mon.id));
     for (const s of save.under?.slots || []) for (const m of s?.mons || []) if (m?.shiny) ownedShiny.add(Number(m.id));

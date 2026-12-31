@@ -9,29 +9,10 @@
   let docked = false;
   let dockCache = null;
   const OVERLAY_ID = 'spider-egg-overlay';
-  const SAVE_KEY = 'gachamon-save-v1';
-
-  const NORMAL_RATE = 1 / 512;
-  const NORMAL_BERRY_RATE = 1 / 256;
-  const SHINY_RATE = 1 / 16;
-  const SHINY_BERRY_RATE = 1 / 8;
-
-  const DITTO_ID = 132;
-  const ALWAYS_NO_EGG = new Set([137, 556, 707]);
-  const QUEST_EGG_IDS = new Set([442, 479, 47901, 47902, 47903, 47904, 47905]);
-  const LEGEND_IDS = new Set([
-    144, 145, 146, 150, 151, 243, 244, 245, 249, 250, 251,
-    377, 378, 379, 380, 381, 382, 383, 384, 385, 386,
-    480, 481, 482, 483, 484, 485, 486, 487, 488, 491, 492, 493, 494,
-    638, 639, 640, 641, 642, 643, 644, 645, 646, 647, 648, 649,
-    716, 717, 718, 719, 720, 721,
-  ]);
-
   let enabled = false;
   let colPrefs = { c1: true, c2: true, c3: true, c4: true };
   let lastStamp = '';
   let lastData = null;
-  let lastSave = null;
   let ownOverlay = null;
   let pollTimer = null;
   let sideObserver = null;
@@ -39,171 +20,13 @@
   let observedEggs = null;
   let applyingHighlights = false;
 
-  const nameById = new Map();
-  if (typeof pcShinySpecies !== 'undefined' && Array.isArray(pcShinySpecies)) {
-    for (const row of pcShinySpecies) {
-      if (Array.isArray(row) && row.length >= 2) {
-        nameById.set(Number(row[0]), String(row[1]));
-      }
-    }
-  }
-
-  function baseIdOf(id) {
-    const n = Number(id) || 0;
-    if (n >= 70000 && n < 80000) return Math.floor((n - 70000) / 10);
-    if (n >= 10000) return Math.floor(n / 100);
-    return n;
-  }
-
-  function monNameOf(mon, domNames) {
-    if (!mon) return '未知';
-    if (domNames && mon.uid && domNames.has(mon.uid)) return domNames.get(mon.uid);
-    const id = Number(mon.id) || 0;
-    return nameById.get(id) || nameById.get(baseIdOf(id)) || ('#' + id);
-  }
-
-  function readSave() {
-    try {
-      let raw = JSON.parse(localStorage.getItem(SAVE_KEY) || 'null');
-      if (typeof raw === 'string') raw = JSON.parse(raw);
-      return raw?.adv ? raw : raw?.data || null;
-    } catch {
-      return null;
-    }
-  }
-
-  function hashStr(text) {
-    let a = 1779033703 ^ (24348 << 16 | 41597);
-    let b = 3144134277 ^ (15337 << 16 | 49222);
-    for (let i = 0; i < text.length; i++) {
-      const c = text.charCodeAt(i);
-      a = Math.imul(a ^ c, 2654435761);
-      b = Math.imul(b ^ c, 1597334677);
-    }
-    a = Math.imul(a ^ a >>> 16, 2246822507) ^ Math.imul(b ^ b >>> 13, 3266489909);
-    b = Math.imul(b ^ b >>> 16, 2246822507) ^ Math.imul(a ^ a >>> 13, 3266489909);
-    return (4294967296 * (2097151 & b) + (a >>> 0)) / 9007199254740992;
-  }
-
-  function roll(save, k, channel) {
-    if (window.MegaModel && typeof window.MegaModel.roll === 'function') {
-      return window.MegaModel.roll(save, 'egg', k, channel);
-    }
-    const text = [String(save.trainer?.since ?? '') + ':' + String(save.trainer?.id ?? ''), 'egg', k, channel].join('|');
-    return hashStr(text);
-  }
-
-  function isIncubatorEggShiny(save, egg) {
-    if (!egg) return false;
-    if (Number.isInteger(egg.so)) return egg.so === 1;
-    if ('shiny' in egg) return !!egg.shiny;
-    const baseRate = egg.sp ? (+egg.sp === 2 ? SHINY_RATE : 0.1) : NORMAL_RATE;
-    const rate = baseRate * (egg.bx ? 2 : 1);
-    const r = Number.isInteger(egg.k) ? roll(save, egg.k, 0) : hashStr(String(egg.uid ?? egg.laidAt ?? ''));
-    return r < rate;
-  }
-
-  function readPenDomInfo() {
-    const offUids = new Set();
-    const domNames = new Map();
-    const screen = document.getElementById('screen-pension');
-    if (!screen) return { offUids, domNames };
-    const cards = screen.querySelectorAll('[data-uid], .pen-card, .pen-slot');
-    for (const card of cards) {
-      const uid = card.dataset?.uid || card.querySelector?.('[data-uid]')?.dataset?.uid;
-      if (!uid) continue;
-      if (card.querySelector('.pen-row.off')) offUids.add(uid);
-      const nameEl = card.querySelector('.pen-name, strong, .name');
-      const txt = nameEl?.textContent?.replace(/[✨★✦]/g, '').trim();
-      if (txt) domNames.set(uid, txt);
-    }
-    return { offUids, domNames };
-  }
-
-  function getLayers(save, offUids, domNames) {
-    const mons = Array.isArray(save?.pension?.mons) ? save.pension.mons : [];
-    const layers = [];
-    for (let i = 0; i < mons.length; i++) {
-      const mon = mons[i]?.mon;
-      if (!mon) continue;
-      const id = Number(mon.id) || 0;
-      const base = baseIdOf(id);
-      if (id === DITTO_ID || base === DITTO_ID) continue;
-      if (mon.noEgg) continue;
-      if (ALWAYS_NO_EGG.has(base)) continue;
-      if (LEGEND_IDS.has(base)) continue;
-      if (offUids.has(mon.uid)) continue;
-      if (QUEST_EGG_IDS.has(id) || QUEST_EGG_IDS.has(base)) {
-        // 若 DOM 未标 off 且未明确禁用，则按可产蛋处理
-      }
-      layers.push({
-        slot: i + 1,
-        mon,
-        shiny: !!mon.shiny,
-        name: monNameOf(mon, domNames),
-      });
-    }
-    return layers;
-  }
-
-  function getLaid(save) {
-    const pen = save?.pension || {};
-    if (Number.isFinite(pen.laid)) return Math.floor(pen.laid);
-    return Math.floor(Number(save?.stats?.hatched) || 0) + (Array.isArray(pen.eggs) ? pen.eggs.length : 0);
-  }
-
-  function predictAll(save) {
-    const { offUids, domNames } = readPenDomInfo();
-    const layers = getLayers(save, offUids, domNames);
-    const laid = getLaid(save);
-    const bx = Math.max(0, Math.floor(Number(save?.pension?.bx) || 0));
-
-    const normalHits = [];       // r < 1/512
-    const normalBerryHits = [];  // 1/512 <= r < 1/256
-    const shinyHits = [];        // r < 1/16
-    const shinyBerryHits = [];   // 1/16 <= r < 1/8
-    const list50 = [];
-
-    const maxScan = 3500;
-    const pickLayer = k => {
-      if (!layers.length) return null;
-      const idx = Math.floor(roll(save, k, 1) * layers.length);
-      return layers[Math.min(layers.length - 1, Math.max(0, idx))];
-    };
-
-    for (let offset = 0; offset < maxScan; offset++) {
-      const k = laid + offset;
-      const r = roll(save, k, 0);
-      const isN = r < NORMAL_RATE;
-      const isNB = !isN && r < NORMAL_BERRY_RATE;
-      const isS = r < SHINY_RATE;
-      const isSB = !isS && r < SHINY_BERRY_RATE;
-
-      const needRecord = offset < 50 ||
-        (isN && normalHits.length < 5) ||
-        (isNB && normalBerryHits.length < 5) ||
-        (isS && shinyHits.length < 10) ||
-        (isSB && shinyBerryHits.length < 10);
-
-      if (!needRecord) {
-        if (offset >= 50 && normalHits.length >= 5 && normalBerryHits.length >= 5 &&
-          shinyHits.length >= 10 && shinyBerryHits.length >= 10) {
-          break;
-        }
-        continue;
-      }
-
-      const layer = pickLayer(k);
-      const item = { offset, k, r, isN, isNB, isS, isSB, layer };
-
-      if (offset < 50) list50.push(item);
-      if (isN && normalHits.length < 5) normalHits.push(item);
-      if (isNB && normalBerryHits.length < 5) normalBerryHits.push(item);
-      if (isS && shinyHits.length < 10) shinyHits.push(item);
-      if (isSB && shinyBerryHits.length < 10) shinyBerryHits.push(item);
-    }
-
-    return { laid, bx, layers, normalHits, normalBerryHits, shinyHits, shinyBerryHits, list50 };
+  function readEggBridge(detail, reply = 'pcg-egg-forecast-result') {
+    let data = null;
+    const receive = (event) => { try { data = JSON.parse(event.detail); } catch {} };
+    document.addEventListener(reply, receive);
+    try { document.dispatchEvent(new CustomEvent('pcg-egg-forecast', { detail })); }
+    finally { document.removeEventListener(reply, receive); }
+    return data;
   }
 
   function el(tag, className, text) {
@@ -286,9 +109,12 @@
     const col3 = el('div', 'segg-col');
     col3.append(
       el('div', 'segg-pill segg-pill-list', '未来观测'),
-      el('div', 'segg-meta', '当前 k=' + data.laid + (data.bx > 0 ? ' · 已吃果剩 ' + data.bx + ' 颗' : ' · 未吃果'))
+      el('div', 'segg-meta', '当前 k=' + data.laid + (data.bx > 0 ? ' · 已吃果剩 ' + data.bx + ' 颗' : ' · 未吃果') +
+        (data.sd > 1 ? ' · 百变怪 ×' + data.sd : '') + (data.gifts ? ' · 赠送蛋排在前面' : '') +
+        (data.active ? '' : ' · 放入百变怪辅助后产蛋'))
     );
     const listWrap = el('div', 'segg-rows');
+    if (data.server) listWrap.append(el('div', 'segg-empty', '等待游戏服务端确定闪光'));
     for (const it of data.list50) {
       const cls = it.isN
         ? ' hit-normal'
@@ -306,6 +132,7 @@
         el('span', 'segg-k', 'k' + it.k)
       );
       const tags = el('div', 'segg-50-tags');
+      if (it.twin) tags.append(el('span', 'segg-tag-miss', '双蛋第 2 颗'));
       if (it.isN) tags.append(el('span', 'segg-tag segg-tag-n', '普亲闪'));
       else if (it.isNB) tags.append(el('span', 'segg-tag segg-tag-nb', '吃果普'));
       if (it.isS) tags.append(el('span', 'segg-tag segg-tag-s', '闪亲'));
@@ -383,7 +210,7 @@
         ));
       }
       col4.append(warnCard);
-    } else {
+    } else if (!data.server) {
       const okCard = el('div', 'segg-card segg-card-ok');
       okCard.append(el('div', 'segg-card-line', '✅ 未来 50 颗内无连闪'));
       col4.append(okCard);
@@ -414,9 +241,9 @@
     disconnectSideObserver();
     if (!resEl && !eggsEl) return;
     sideObserver = new MutationObserver(() => {
-      if (applyingHighlights || !enabled || !lastData || !lastSave) return;
+      if (applyingHighlights || !enabled || !lastData) return;
       // 游戏每 5 秒会通过 UI.morph 重写 #pen-res 和 #pen-eggs，在微任务阶段立即补回样式与角标，避免渲染出闪烁帧
-      updateSideHighlights(lastSave, lastData);
+      updateSideHighlights(lastData);
     });
     const opts = { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] };
     if (resEl) sideObserver.observe(resEl, opts);
@@ -428,11 +255,11 @@
   function clearSideHighlights() {
     applyingHighlights = true;
     try {
-      for (const card of document.querySelectorAll('#pen-res .pen-res')) {
+      for (const card of document.querySelectorAll('#pen-res [data-uid]')) {
         card.classList.remove('segg-next-parent', 'segg-next-parent-shiny', 'segg-next-parent-berry');
         card.querySelector('.segg-parent-badge')?.remove();
       }
-      for (const card of document.querySelectorAll('#pen-eggs .pen-egg')) {
+      for (const card of document.querySelectorAll('#pen-eggs [data-egg]')) {
         card.classList.remove('segg-egg-shiny');
         card.querySelector('.segg-egg-badge')?.remove();
       }
@@ -442,29 +269,25 @@
     }
   }
 
-  function updateSideHighlights(save, data) {
-    if (!save || !data) return;
+  function updateSideHighlights(data) {
     applyingHighlights = true;
     try {
       // 1. 左侧寄放中：高亮下一颗蛋亲代位置（若下一颗为闪/吃果闪则强高亮标注）
       const nextItem = data.list50[0] || null;
-      const nextUid = nextItem?.layer?.mon?.uid || '';
-      const nextLayerShiny = !!nextItem?.layer?.shiny;
+      const nextUid = nextItem?.layer?.uid || '';
       let nextState = 'normal';
       let badgeText = '下一颗蛋';
       if (nextItem) {
-        const hitBase = nextLayerShiny ? nextItem.isS : nextItem.isN;
-        const hitBerryOnly = nextLayerShiny ? nextItem.isSB : nextItem.isNB;
-        if (hitBase || (data.bx > 0 && hitBerryOnly)) {
+        if (nextItem.nextShiny) {
           nextState = 'shiny';
           badgeText = '✨ 下一颗蛋必闪';
-        } else if (hitBerryOnly) {
+        } else if (nextItem.berryOnly) {
           nextState = 'berry';
           badgeText = '🍇 吃果下颗必闪';
         }
       }
       const targetBadgeClass = 'segg-parent-badge ' + nextState;
-      for (const card of document.querySelectorAll('#pen-res .pen-res[data-uid]')) {
+      for (const card of document.querySelectorAll('#pen-res [data-uid]')) {
         const match = !!nextUid && card.dataset.uid === nextUid;
         const wantNormal = match && nextState === 'normal';
         const wantShiny = match && nextState === 'shiny';
@@ -493,24 +316,21 @@
       }
 
       // 2. 右侧孵化器：若已产出的蛋是闪蛋，高亮标注「✨ 闪蛋」
-      const eggs = Array.isArray(save?.pension?.eggs) ? save.pension.eggs : [];
-      const shinyEggUids = new Set();
-      for (const egg of eggs) {
-        if (egg?.uid && isIncubatorEggShiny(save, egg)) {
-          shinyEggUids.add(String(egg.uid));
-        }
-      }
-      for (const card of document.querySelectorAll('#pen-eggs .pen-egg[data-egg]')) {
-        const isShiny = shinyEggUids.has(card.dataset.egg || '');
+      const shinyEggs = new Map(data.shinyEggs);
+      for (const card of document.querySelectorAll('#pen-eggs [data-egg]')) {
+        const shinyCount = shinyEggs.get(card.dataset.egg) || 0;
+        const isShiny = shinyCount > 0;
         if (card.classList.contains('segg-egg-shiny') !== isShiny) {
           card.classList.toggle('segg-egg-shiny', isShiny);
         }
         let badge = card.querySelector('.segg-egg-badge');
         if (isShiny) {
           if (!badge) {
-            badge = el('span', 'segg-egg-badge', '✨ 闪蛋');
+            badge = el('span', 'segg-egg-badge');
             card.append(badge);
           }
+          const label = shinyCount > 1 ? '✨ 双闪蛋' : '✨ 闪蛋';
+          if (badge.textContent !== label) badge.textContent = label;
         } else if (badge) {
           badge.remove();
         }
@@ -530,7 +350,6 @@
     clearSideHighlights();
     lastStamp = '';
     lastData = null;
-    lastSave = null;
   }
 
   function sync() {
@@ -545,16 +364,6 @@
     }
     const scene = document.getElementById('pen-scene');
     if (!scene) return;
-    const save = readSave();
-    if (!save?.trainer) return;
-
-    const laid = getLaid(save);
-    const bx = Number(save?.pension?.bx) || 0;
-    const monsSig = (save?.pension?.mons || []).map(x => x?.mon ? (x.mon.uid + ':' + x.mon.id + ':' + (x.mon.shiny ? 1 : 0)) : '').join(',');
-    const eggsSig = (save?.pension?.eggs || []).map(e => e ? (e.uid + ':' + (e.k ?? '') + ':' + (e.sp ?? '') + ':' + (e.bx ?? '') + ':' + (e.so ?? '')) : '').join(',');
-    const colsSig = [colPrefs.c1 !== false, colPrefs.c2 !== false, colPrefs.c3 !== false, colPrefs.c4 !== false].map(Number).join('');
-    const stamp = [save.trainer.since, save.trainer.id, laid, bx, monsSig, eggsSig, colsSig].join('|');
-
     let overlay = ownOverlay && ownOverlay.isConnected ? ownOverlay : null;
     if (!overlay || overlay.parentElement !== scene) {
       if (overlay) overlay.remove();
@@ -566,15 +375,13 @@
       lastData = null;
     }
     ensureSideObserver();
-    lastSave = save;
-    if (stamp === lastStamp && lastData) {
-      updateSideHighlights(save, lastData);
-      return;
+    const result = readEggBridge(lastStamp);
+    if (result?.data) {
+      lastStamp = result.signature;
+      lastData = result.data;
+      renderOverlay(overlay, lastData);
     }
-    lastStamp = stamp;
-    lastData = predictAll(save);
-    renderOverlay(overlay, lastData);
-    updateSideHighlights(save, lastData);
+    if (lastData) updateSideHighlights(lastData);
   }
 
   function startLoop() {
@@ -605,18 +412,18 @@
       c3: map.c3 !== false,
       c4: map.c4 !== false,
     };
+    lastStamp = '';
+    dockCache = null;
     if (enabled) sync();
   }
 
   globalThis.SpiderEggDock = () => {
     if (!enabled || !docked) return {html:''};
-    const save = readSave();
-    if (!save?.trainer) return {html:'', waiting:true};
-    const stamp = JSON.stringify([save.trainer, getLaid(save), save.pension, colPrefs]);
-    if (dockCache?.stamp === stamp) return dockCache;
+    const result = readEggBridge(dockCache?.stamp ?? '');
+    if (!result?.data) return dockCache || { html: '', waiting: true };
     const container = document.createElement('div');
-    renderOverlay(container, predictAll(save));
-    dockCache = {stamp, html:container.innerHTML};
+    renderOverlay(container, result.data);
+    dockCache = { stamp: result.signature, html: container.innerHTML };
     return dockCache;
   };
 
@@ -644,19 +451,7 @@
   let penCtl = null, penFeeding = false, penCssDone = false, penAutoCooldownUntil = 0;
 
   function penRead() {
-    const save = readSave();
-    if (!save?.trainer) return null;
-    const pen = save.pension && typeof save.pension === 'object' ? save.pension : {};
-    const eggs = Array.isArray(pen.eggs) ? pen.eggs : [];
-    const openEggs = Math.max(1, Math.floor(Number(pen.open?.eggs) || 1));
-    const cap = Math.min(4, Math.max(openEggs, eggs.length, 1));
-    let goal = Math.max(0, Number(pen.eggGoal) || 0);
-    // 存档里暂时还没写入 eggGoal 时，按游戏默认 240 分钟兜底（有百变怪且还有别的寄放宝可梦）
-    if (!goal && Array.isArray(pen.mons) && pen.mons.length > 1 && pen.mons.some((x) => x?.mon?.id === 132)) goal = 240 * 60000;
-    const tick = Number(pen.tick) || Date.now();
-    const elapsed = Math.max(0, Date.now() - tick);
-    const progress = Math.min(goal, Math.max(0, Number(pen.egg) || 0) + elapsed);
-    return { save, pen, eggs: eggs.length, cap, full: eggs.length >= cap, goal, remaining: goal ? Math.max(0, goal - progress) : 0 };
+    return readEggBridge('timer', 'pcg-egg-timer-result');
   }
   function penFmt(ms) {
     const total = Math.max(0, Math.ceil((Number(ms) || 0) / 1000));
@@ -699,6 +494,28 @@
     return { ms: n * 60000 };
   }
   function penPlan(cur, targetMs, stock) {
+    if (cur.juice > 0 && cur.strength > 0) {
+      // A charge is consumed only when the unboosted berry would not finish the egg.
+      const keys = Object.keys(PEN_MIN).filter((key) => stock[key] > 0);
+      let frontier = [{ keys: [], remaining: cur.remaining, juice: cur.juice, used: {} }], best = null;
+      const better = (a, b) => !b || Math.abs(a.remaining - targetMs) < Math.abs(b.remaining - targetMs)
+        || (Math.abs(a.remaining - targetMs) === Math.abs(b.remaining - targetMs) && a.keys.length < b.keys.length);
+      for (let n = 0; n < 96 && frontier.length; n++) {
+        const next = new Map();
+        for (const state of frontier) for (const key of keys) {
+          if ((state.used[key] || 0) >= stock[key]) continue;
+          const base = PEN_MIN[key] * 60000, charged = state.juice > 0 && state.remaining > base;
+          const remaining = Math.max(0, state.remaining - base * (1 + (charged ? cur.strength : 0)));
+          if (targetMs > 0 && remaining === 0) continue;
+          const candidate = { keys: [...state.keys, key], remaining, juice: state.juice - +charged, used: { ...state.used, [key]: (state.used[key] || 0) + 1 } };
+          if (better(candidate, best)) best = candidate;
+          if (remaining > targetMs) next.set(JSON.stringify([remaining, candidate.juice, keys.map((k) => candidate.used[k] || 0)]), candidate);
+        }
+        if (targetMs === 0 && best?.remaining === 0) break;
+        frontier = [...next.values()].sort((a, b) => Math.abs(a.remaining - targetMs) - Math.abs(b.remaining - targetMs)).slice(0, 4096);
+      }
+      return best && (targetMs > 0 || best.remaining === 0) ? { keys: best.keys, remaining: best.remaining } : { none: true };
+    }
     const maxT = Math.min(96, Math.ceil((cur.remaining || 0) / PEN_UNIT) + 8);
     const ways = Array(maxT + 1);
     ways[0] = [];
@@ -842,7 +659,7 @@
     ctl.classList.add('is-busy');
     penSay(`准备喂 ${planText}，之后剩 ${penFmt(plan.remaining)}`);
     const before = cur.eggs;
-    let fed = 0, estimated = cur.remaining, stalled = false;
+    let fed = 0, stalled = false;
     try {
       for (const key of plan.keys) {
         if (document.documentElement.dataset.pcgAutoBreed === '1') return;
@@ -861,8 +678,8 @@
           if (stockNow < stockBefore || !nowBtn || nowBtn.disabled) { changed = true; break; }
         }
         if (!changed) { stalled = true; break; }
-        estimated = Math.max(0, estimated - (PEN_MIN[key] || 5) * 60000);
-        if (estimated <= parsed.ms + 1000) break;
+        const live = penRead();
+        if (!live || live.eggs > before || live.remaining <= parsed.ms + 1000) break;
         if (fed >= 96) break;
       }
     } catch (e) {

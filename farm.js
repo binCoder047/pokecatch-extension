@@ -71,6 +71,7 @@
   let teamStepTimer;
   let cooldown = 0;
   let lastStage = '';
+  let collectingNurseryEgg = false;
   let consecutive = 0;
   const blocked = new Map();
   const queueRetry = new Map();
@@ -109,6 +110,7 @@
   const gate = save => (save?.adv?.badges||[]).includes('Maître Kalos') || Number(save?.adv?.unlocked)>100;
   const pusher = () => visible('#screen-casino.active .cs-uauto');
   const weekly = () => visible('#screen-raid.active [data-mr-go], #screen-raid.active [data-mr-hb-go]');
+  let weeklyInfo = null, weeklyReadAt = 0, weeklyReading = false;
   const acknowledgedRewards=new WeakSet();
   const captureContinueLabels=new Set(['continuer','continue','continuar','fortfahren','weiter','继续','繼續','계속','続ける','続行']);
   let autoConfirmReward=false;
@@ -324,13 +326,25 @@
     }catch{return null;}
   }
   function environment(){
+    const account=accountOf(read()||{}),now=Date.now();
+    if(!weeklyReading&&now-weeklyReadAt>=3000){
+      weeklyReading=true;weeklyReadAt=now;
+      void pcgMainOp('weekly-state',{},1500).then(state=>{
+        if(state?.account===account&&accountOf(read()||{})===account)weeklyInfo={...state,at:Date.now()};
+      }).finally(()=>{weeklyReading=false;});
+    }
     const weeklyEntry=weekly();
     let weeklyId=Number(weeklyEntry?.dataset.mrGo)||0;
     if(!weeklyId&&weeklyEntry){
       const art=q('#screen-raid.active .rh-hb.mr img[src*="/pokemon/"]');
       weeklyId=Number(art?.src.match(/\/(\d+)\.png(?:$|\?)/)?.[1])||0;
     }
-    return {pusher:!!pusher(),weekly:weeklyId,tower:!!visible('[data-tw-go],[data-tw-follow]')};
+    const weeklyBosses = [...document.querySelectorAll('#screen-raid.active [data-mr-go], #screen-raid.active [data-mr-team]')]
+      .map((el) => Number(el.dataset.mrGo || el.dataset.mrTeam)).filter(Boolean);
+    if (weeklyId) weeklyBosses.push(weeklyId);
+    if(weeklyInfo?.account===account&&now-weeklyInfo.at<10000)weeklyBosses.push(...weeklyInfo.bosses);
+    if(job?.mode==='weekly')weeklyBosses.push(job.weeklyId);
+    return {pusher:!!pusher(),weekly:weeklyId,weeklyBosses:[...new Set(weeklyBosses)],tower:!!visible('[data-tw-go],[data-tw-follow]')};
   }
   function activeGroupBattle(){
     groupSeen=null;
@@ -391,6 +405,7 @@
     };
   }
   function clearJob(){
+    if(job?.mode==='weekly')void pcgMainOp('weekly-stop',{},1500);
     if(job)restorePcSearch(job);
     if(job?.startedPusher)visible('#screen-casino.active .cs-uauto[aria-pressed="true"]')?.click();
     if(job?.teamEditor)visible('#evt-pick.open [data-evt-close]')?.click();
@@ -929,11 +944,17 @@
         else wait('等待孵化结果关闭');
         return;
       }
-      const egg=[...document.querySelectorAll('.pen-egg.ready[data-egg]:not(.hatching)')]
+      const egg=[...document.querySelectorAll('#pen-eggs button.ready[data-egg]:not(.hatching):not(:disabled)')]
         .find(el=>el.dataset.egg===decision.egg);
-      if(egg){
-        if(click(egg,'孵化目标蛋',2200))turns++;
-        lastStage='';
+      if(egg&&!collectingNurseryEgg){
+        collectingNurseryEgg=true;
+        const current=job;
+        void pcgMainOp('auto-breed',{action:'collect',uid:egg.dataset.egg},12000).then(result=>{
+          if(job!==current)return;
+          if(result?.collected){turns++;lastStage='';}
+          else if(result?.protected)wait('闪蛋可能转经验，暂缓收取',12000);
+          else wait(result?.error||'等待游戏确认孵化',6000);
+        }).finally(()=>{collectingNurseryEgg=false;});
       }
       return;
     }
@@ -961,11 +982,21 @@
     }
     if(job.mode==='weekly'){
       if(save.adv.zone){
+        if(Number(save.adv.zone.id)!==job.weeklyId)return stop('已进入其他首领战，自动刷石停止');
         message='每周 Mega 战进行中';
         if(!save.adv.battle)clickAdvance();
         return;
       }
-      stop('每周精英 Mega 战没有一键优化，暂不挑战');
+      if(job.startingWeekly)return;
+      if(!decision.ready)return stop(decision.reason||'所选每周 Mega 挑战已关闭');
+      const current=job;
+      current.startingWeekly=true;
+      message='正在复核所选每周 Mega 队伍';
+      void pcgMainOp('weekly-start',{id:job.weeklyId,account:accountOf(save)},15000).then(result=>{
+        if(job!==current)return;
+        if(!result?.started)stop(result?.error||'每周 Mega 挑战未启动');
+        else {turns++;lastStage='';}
+      }).finally(()=>{current.startingWeekly=false;});
     }
   }
   function completeJob(save,summary){
@@ -1153,7 +1184,7 @@
       return;
     }
     job={key,variant,queued,groupReleased:releasedGroup,freshRoute,cycle,spotStart:cycle?spotAttempts(save,key):0,mode:result.mode,priority:M.queuePriority(key,result),target:result.target,normal:R.found(save,key,false),
-      shiny:R.found(save,key,true),weeklyId:environment().weekly,startAttempts:Number(save.mega?.r?.[key]||0)};
+      shiny:R.found(save,key,true),weeklyId:result.weeklyId||R.weeklyIds[key],startAttempts:Number(save.mega?.r?.[key]||0)};
     if(!queued)saveResume(MEGA_RESUME_KEY,{account:accountOf(save),normal:job.normal,shiny:job.shiny,request:{type:'mega-start',key,variant}});
     lastStage='';
     cooldown=turns=consecutive=0;
@@ -2810,6 +2841,7 @@
     sweepLease=null;
     void commitSweepRun(null);
     const stopRequests=[
+      {type:'mega-mine-battle-op',options:{op:'task-search-stop'}},
       {type:'mega-candy-stop'},
       {type:'mega-pokeblock',options:{op:'feed-stop'}},
       {type:'mega-mine-calc-stop'}

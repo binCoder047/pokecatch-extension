@@ -47,8 +47,24 @@
     if (z.elite && !star && !z.mcap) return null;
     // A Legendary Mega Raid is played up to the end of its day whenever one comes in (since v0.6.311), which the port looks
     // at; shut once another week is on, or when the week's boss is known to be another
-    if (zone.mega) return at({ id, shiny: star, star, shut: MR.weekKey() !== MR.weekKey(S.lastTick) || (!!MR.week() && !MR.isBoss(z.id)) });
-    return at({ id, shiny: star, star, ends: castEnds(z.elite ? 'elite' : zone.wb ? 'wbz' : 'zone', null, z.id, id) });
+    if (zone.mega) {
+      const edition = MR.weekKey(), week = MR.week();
+      return at({ id, zoneId: z.id, edition, shiny: star, star, ends: castEnds('mraid'), unverified: !week,
+        shut: edition !== MR.weekKey(S.lastTick) || MR.closed() || (!!week && !MR.isBoss(z.id)) });
+    }
+    if (zone.wb) {
+      const wb = NS.WorldBoss.state(), edition = S.wb?.fight?.n ?? wb.n;
+      const native = star && z.id === 493 && id === 493 && z.chroma === 2;
+      const types = native ? NS.WorldBoss.trio?.() : null, hp = native ? NS.WorldBoss.trioHp?.() : null;
+      const trio = native && S.wb?.fight?.n === edition && Number.isInteger(edition) && edition > 0 &&
+        Number.isSafeInteger(wb.captureEnd) && Array.isArray(types) && types.length === 3 &&
+        new Set(types).size === 3 && types.every(t => typeof t === 'string' && t) &&
+        Array.isArray(hp) && hp.length === 4 && hp.every(n => Number.isFinite(n) && n > 0)
+        ? { types: [...types], hp: [...hp], version: NS.CONFIG.VERSION } : null;
+      return at({ id, zoneId: z.id, edition, shiny: star, star, ends: wb.captureEnd ?? Infinity,
+        shut: wb.phase !== 'capture' || edition !== wb.n, trio, unverified: star && !trio });
+    }
+    return at({ id, shiny: star, star, ends: castEnds(z.elite ? 'elite' : 'zone', null, z.id, id) });
   }
   // When the game shuts a fight by itself, by the kind its card has (Infinity: never): a raid with its day, one of a day
   // gone by staying as it is; a Legendary Mega Raid with its own day; Arceus with its capture; a zone of forms (Deoxys's)
@@ -61,20 +77,75 @@
     return kind === 'mraid' ? MR.weekEnds() : wb?.phase === 'capture' ? wb.captureEnd : Infinity;
   }
   // The team, with what its fights turn on: one a friend lends changes as they raise it
-  const castTeam = () => NS.Game.teamMons().map((m) => [m.uid, m.id, m.level, m.rank, m.taste]);
+  const castTeam = () => NS.Game.teamMons().map((m) => [m.uid, m.id, m.level, m.rank, m.taste, m.ban]);
+  const castEndAt = (c, out = c.out) => c.from + (c.trio ? out.played ?? 0 : out.steps * c.every);
+  const castReadyAt = (c, out = c.out) => Math.max(castEndAt(c, out), c.last + CAST_LEAST) + CAST_SPARE;
+  const castNativeTeam = () => JSON.stringify(NS.Game.teamMons());
+  function castNativeReplay(c, at) {
+    const id = crypto.randomUUID();
+    return new Promise(resolve => {
+      function finish(result) {
+        clearTimeout(timer);
+        window.removeEventListener('message', receive);
+        resolve(result);
+      }
+      function receive(event) {
+        if (event.source === window && event.origin === location.origin &&
+            event.data?.type === 'pcg-arceus-replay-result' && event.data.id === id) {
+          finish(event.data.result || { end: 'failed' });
+        }
+      }
+      const timer = setTimeout(() => finish({ end: 'failed' }), 25000);
+      window.addEventListener('message', receive);
+      window.postMessage({ type: 'pcg-arceus-replay', id,
+        request: { saveJson: c.saveJson, at, ...c.trio, edition: c.edition, ends: c.ends, team: c.team },
+      }, location.origin);
+    }).catch(() => ({ end: 'failed' }));
+  }
+  function castNativeFresh(c) {
+    if (cast !== c || !rulesAccepted || !ownsGameLock() || NS.Cloud?.checking || !NS.Clock?.sure) return false;
+    const at = castAt();
+    return !!at?.trio && !at.shut && NS.Game.hasRoom() &&
+      JSON.stringify([at.edition, at.ends, at.trio, castNativeTeam()]) === c.nativeKey &&
+      JSON.stringify(NS.Game.S) === c.saveJson;
+  }
+  function castNativeUp(at, last) {
+    const { Game: G, CONFIG: C } = NS, room = G.hasRoom(), team = castNativeTeam(), saveJson = JSON.stringify(G.S);
+    const nativeKey = JSON.stringify([at.edition, at.ends, at.trio, team]);
+    const until = Math.min(last + C.OFFLINE_MAX_MS, at.ends) - CAST_SPARE;
+    const shut = at.shut || G.time() >= until;
+    if (cast?.nativeKey === nativeKey && cast.saveJson === saveJson && cast.shut === shut) return;
+    const end = shut ? 'shut' : !room ? 'full' : null;
+    const c = cast = { ...at, shut, last, from: last, until, late: 0, team, nativeKey, saveJson,
+      out: end ? { end, steps: 0 } : null };
+    if (end) return;
+    castNativeReplay(c, until - 1).then(out => {
+      if (cast !== c) return;
+      c.out = out.end === 'caught' && !Number.isFinite(out.played) ? { end: 'failed' } : out;
+      decorateTitle();
+    });
+  }
   function castUp() {
     const G = NS?.Game, C = NS?.CONFIG, S = G?.S, adv = S?.adv, last = Math.round(+S?.lastTick);
-    const at = rulesAccepted && ownsGameLock() && last > 0 && adv?.nodes?.length && !adv.pending && btEngine() ? castAt() : null;
+    const at = rulesAccepted && ownsGameLock() && last > 0 && adv?.nodes?.length && !adv.pending ? castAt() : null;
     if (!at || !(at.run || G.teamMons().length)) { cast = null; return; }
+    if (at.trio) {
+      if (NS.Cloud?.checking || !NS.Clock?.sure) { cast = null; return; }
+      castNativeUp(at, last);
+      return;
+    }
+    if (!btEngine()) { cast = null; return; }
     let autoCfg = null, autoRun = null;
     try {
       if (typeof castAutoCfg === 'function' && typeof castAutoRun === 'function') { autoCfg = castAutoCfg(); autoRun = castAutoRun(); }
     } catch {}
-    const autoCut = autoCfg && autoCfg.on && autoCfg.capOn && autoRun && ['away', 'waiting', 'rerolling'].includes(autoRun.phase) && (autoRun.roll || 0) < autoCfg.rolls ? autoCfg.cutMin : 0;
-    const key = JSON.stringify([last, at, adv.zone, adv.event, adv.battle?.turn, at.run ? S[at.run].run.floor : castTeam(), autoCut]), late = Math.max(0, G.time() - last - C.OFFLINE_MAX_MS), same = cast?.key === key;
+    const autoCut = !btFixedBossCatch() && autoCfg && autoCfg.on && autoCfg.capOn && autoRun && ['away', 'waiting', 'rerolling'].includes(autoRun.phase) && (autoRun.roll || 0) < autoCfg.rolls ? autoCfg.cutMin : 0;
+    const bossTries = at.zoneId && S.elite?.[at.zoneId]?.[at.star ? 'cx' : 'mc']?.tries;
+    const key = JSON.stringify([last, at, adv.zone, adv.event, adv.battle?.turn, at.run ? S[at.run].run.floor : castTeam(), autoCut, S.bossN, bossTries]), late = Math.max(0, G.time() - last - C.OFFLINE_MAX_MS), same = cast?.key === key;
     if (same && (!cast.out || (!late === !cast.late && Math.abs(late - cast.late) < 6e4))) return;
     const every = castEvery(), until = Math.min(late ? Infinity : last + C.OFFLINE_MAX_MS - CAST_SPARE, at.ends);
-    const save = JSON.parse(JSON.stringify(S)), end = at.shut ? 'shut' : castRoams(save) ? 'roam' : null;
+    const save = JSON.parse(JSON.stringify(S)), end = at.shut ? 'shut' : at.unverified ? 'unverified'
+      : at.kind === 'catch' && !G.hasRoom() ? 'full' : castRoams(save) ? 'roam' : null;
     // The Tower's week record put out of reach, as in btFloorRun: a floor past it is told to the news feed
     if (at.run === 'tower') save.tower.best = { week: save.tower.run.week, floor: Number.MAX_SAFE_INTEGER, ms: 0 };
     // 自动离线还要换种子时，只需推演到等待上限即可判定是否超限，不必每次把 8 小时全部算完
@@ -122,15 +193,19 @@
     // The game counts on its own clock; the hours said are the device's
     const t = T(), o = c.out || c.was, now = NS.Game.time(), clock = (at) => hourText(Date.now() + at - now);
     if (!o || (c.cut && !o.end) || NS.Cloud?.checking || !(NS.Clock.sure || NS.Clock.kept)) return ['', t.castRun(c.kind)];
-    if (o.end === 'failed') return null;
+    if (o.end === 'unverified') return ['', t.castAutoUnverified];
+    if (o.end === 'full') return ['', t.castAutoFull];
+    if (o.end === 'failed') return ['', t.castAutoNoPredict];
     // Its last step, and the moment Continue brings its end from, said as the first whole minute after it; by when to enter
     // stands on a line of its own, with why: the game shuts it then, or that is the longest time away. Past that, it is
     // good for the moment only, whenever the game shuts it
-    const end = c.from + o.steps * c.every, at = Math.max(end, c.last + CAST_LEAST) + CAST_SPARE, left = c.late ? 0 : at - now, hours = NS.CONFIG.OFFLINE_MAX_MS / 36e5;
+    const end = castEndAt(c, o), at = castReadyAt(c, o), left = c.late ? 0 : at - now, hours = NS.CONFIG.OFFLINE_MAX_MS / 36e5;
     const first = () => hourText(Math.ceil((Date.now() + left) / 6e4) * 6e4), togo = () => t.castLeft(t.castSpan(Math.ceil(left / 1000)));
     if (o.end === 'caught' && at < c.until) {
-      const by = c.late || c.until === Infinity ? t.castSoon : (c.until === c.ends ? t.castCloses : t.castBy)(clock(c.until));
-      return left > 0 ? ['wait', t.castFrom(first(), c.kind), togo(), by] : ['now', t.castNow(c.kind), by];
+      const by = c.late || c.until === Infinity ? t.castSoon : (c.until >= c.ends - (c.trio ? CAST_SPARE : 0) ? t.castCloses : t.castBy)(clock(c.until));
+      return left > 0
+        ? ['wait', c.trio ? t.castTrioFrom(first()) : t.castFrom(first(), c.kind), togo(), by]
+        : ['now', c.trio ? t.castTrioNow : t.castNow(c.kind), by];
     }
     if (o.end === 'over') return at >= c.until ? null : left > 0 ? ['wait', t.castEnds(first(), o.floor), togo()] : ['', t.castEnded(o.floor), t.castGo];
     const why = castWhy(o, c.kind);
@@ -191,9 +266,19 @@
   // A time away of span with a team as worked out (x): each win throws a Ball, a step goes to the next fight, and a raid's
   // Ball is sure once PITY have been thrown
   function castOdds(f, x, span) {
-    const C = NS.CONFIG, wins = span / castEvery() / (x.all + 1) * x.wins / x.n;
+    const C = NS.CONFIG, wins = Math.max(0, span / castEvery() / (x.all + 1) * x.wins / x.n);
     const ball = f.kind === 'raid' ? C.RAID.CATCH : f.kind === 'wbz' ? C.WORLDBOSS.CATCH : f.kind === 'zone' ? C.LEGENDARY_CAPTURE_RATE / 255 : C.ELITE.CHROMA.CATCH;
-    const p = f.kind === 'raid' && wins >= C.RAID.PITY - f.pity ? 100 : 100 * (1 - (1 - ball) ** wins);
+    let miss = (1 - ball) ** wins;
+    if (f.kind === 'mraid' && C.MEGA_RAID?.PITY) {
+      const { FROM, STEP } = C.MEGA_RAID.PITY;
+      const tries = NS.Game.S.elite?.[f.id]?.[f.tier === BT_CHROMA ? 'cx' : 'mc']?.tries || 0;
+      miss = 1;
+      for (let i = 0; i < wins && miss > 1e-6; i++) {
+        const chance = Math.min(1, ball + Math.max(0, tries + i - FROM + 1) * STEP);
+        miss *= (1 - chance) ** Math.min(1, wins - i);
+      }
+    }
+    const p = f.kind === 'raid' && wins >= C.RAID.PITY - f.pity ? 100 : 100 * (1 - miss);
     return `<i>${p > 0 && p < 0.5 ? '&lt;1' : Math.min(99, Math.round(p))}%</i>`;
   }
   // From when to when a card's fight can be left to the time away: now, or, shut now, as it next opens (btWhen), up to

@@ -148,11 +148,12 @@
   // not used to pick; the best is offered when it wins more of them, or as many in fewer turns. All are played at the
   // moment the search starts, as a best team's are.
   async function btRaidSearch(f, job) {
+    f._loanRead ||= btReadLoans(f);
     const G = NS.Game, C = NS.CONFIG.RAID, FL = NS.FriendLend, base = JSON.parse(JSON.stringify(G.S)), clock = G.now(), foes = btFoes(f), took = btHeld(f);
-    const mons = new Map(btOwn(base).map((m) => [m.uid, m])), lend = new Map(f.lend.map((m) => [m.uid, m]));
+    const mons = new Map(btOwn(base).map((m) => [m.uid, m])), lend = new Map((btBorrowFriend ? btLent(f) : []).map((m) => [m.uid, m]));
     const pool = await btPool(f, foes, job, [...mons.values()]);
     if (!pool.length) return { none: true, at: Date.now() };
-    const loans = await btPool(f, foes, job, G.sandbox(base, () => f.lend.map((m) => ({ ...m, statMult: NS.FriendGifts.bonus(FL.total(FL.friendOf(m.lent.from))) }))));
+    const loans = await btPool(f, foes, job, G.sandbox(base, () => [...lend.values()].map((m) => ({ ...m, statMult: NS.FriendGifts.bonus(FL.total(FL.friendOf(m.lent.from))) }))));
     const strong = loans.map((p) => p.mon.uid), lentTo = (us) => Object.fromEntries(us.map((u) => [u, lend.get(u)]));
     // The rules are asked of the save as the search read it, with all there is to borrow
     const all = { ...base, mons: [...mons.values()], fl: { ...base.fl, copies: lentTo([...lend.keys()]) } }, fits = (t) => G.sandbox(all, () => btFits(f, [...t.mine, ...t.lent]));
@@ -198,7 +199,7 @@
     for (const t of [cur, fill(own, [...held, ...strong]), fill([], [...held, ...strong]), fill([], strong), fill([], strong, true), fill([], [])]) {
       if (t?.mine.length && !starts.some((s) => keyOf(s) === keyOf(t))) starts.push(t);
     }
-    const cands = btCands(pool, BT_CANDS, btStats(pool, f)), loan = btCands(loans, BT_CANDS, btStats(loans, f)), t0 = btClock(), round = (k) => k * BT_SCREEN + Math.min(BT_KEEP, k) * BT_CONFIRM;
+    const cands = btCands(pool, BT_CANDS, btStats(pool, f)), loan = loans.map((p) => p.mon.uid), t0 = btClock(), round = (k) => k * BT_SCREEN + Math.min(BT_KEEP, k) * BT_CONFIRM;
     const finals = (t) => (cur && !(t && keyOf(t) === keyOf(cur)) ? 2 : 1) * BT_FINAL;
     // The runs this takes, about, for the progress shown, reckoned as the best team's search does
     job.total = job.runs + round(starts.length) + 2 * round(C.MINE * cands.length + C.LENT * loan.length) + finals(null);
@@ -225,7 +226,7 @@
     const now = cur ? await final(cur) : null;
     let top = await final(best.team);
     if (now && !(top.wins > now.wins || (top.wins && top.wins === now.wins && top.turns < now.turns * BT_FASTER) || (!top.wins && !now.wins && top.prog > now.prog))) top = now;
-    return { now, best: top, pool: pool.length, at: Date.now(), sky: f.sky || null };
+    return { now, best: top, pool: pool.length, loanPool: loans.map((p) => p.mon.uid), at: Date.now(), sky: f.sky || null };
   }
   // Arceus, the World Boss, as the game's World Boss module tells it (its state: the phase, the day of the shield and its
   // boost), with today's attacks left and the Pokémon that attacked today read from the save as it stands, as the
@@ -234,15 +235,20 @@
   // that zone's team (zone:493) as any legend zone is.
   function btWorldBoss() {
     const WB = NS.WorldBoss, C = NS.CONFIG.WORLDBOSS, S = NS.Game.S;
-    if (!WB?.state || !C || !WB.open()) return null;
-    const st = WB.state();
+    if (!WB?.state || !C || !WB.open()) return [];
+    const st = WB.state(), list = [];
     if (st.phase === 'capture') {
       const z = NS.LegendZones.get(493);
-      return z?.wb && WB.catchable(st) ? { kind: 'wbz', key: `wbz:${st.n}`, id: z.id, reg: z.region, foe: zoneFoe(z) ?? z.id, team: `zone:${z.id}`, st } : null;
+      if (z?.wb && WB.catchable(st)) list.push({ kind: 'wbz', key: `wbz:${st.n}`, id: z.id, reg: z.region, foe: zoneFoe(z) ?? z.id, team: `zone:${z.id}`, st });
     }
-    if (st.phase !== 'shield') return null;
-    const wb = S.wb || {}, today = wb.ed === st.n && wb.day === st.day;
-    return { kind: 'wb', key: `wb:${st.n}:${st.day}`, team: 'wb', st, left: Math.max(0, C.PER_DAY - (today ? +wb.n || 0 : 0)), used: today ? Object.keys(wb.used || {}) : [] };
+    for (const shield of [st, WB.second?.()].filter((s) => s?.phase === 'shield')) {
+      if (NS.Game.sandbox(JSON.parse(JSON.stringify(S)), () => WB.barred?.(shield))) continue;
+      // Native getters initialize each shield's independent daily counters; do that on a copy only.
+      const used = NS.Game.sandbox(JSON.parse(JSON.stringify(S)), () => (S.mons || []).filter((m) => WB.resting(m.uid, shield)).map((m) => m.uid));
+      const left = NS.Game.sandbox(JSON.parse(JSON.stringify(S)), () => WB.left(shield));
+      list.push({ kind: 'wb', key: `wb:${shield.two ? '2:' : ''}${shield.n}:${shield.day}:${shield.type || ''}`, team: 'wb', st: shield, left, used });
+    }
+    return list;
   }
   // Arceus's attacks: the game settles each from the team's power alone (WorldBoss.plan, which its attack plays: the
   // longer a team holds the more it deals, and how long it holds grows with its power, up to a cap), so they are worked
@@ -254,9 +260,9 @@
   // or with one that attacked today in it.
   async function btWbSearch(f) {
     const G = NS.Game, WB = NS.WorldBoss, C = NS.CONFIG.WORLDBOSS, S = G.S, boost = f.st.boost || 1, used = new Set(f.used);
-    const box = [...new Map([...(S.mons || []), ...(btIgnoreMining ? btAwayMons() : [])].filter((m) => m && !used.has(m.uid)).map((m) => [m.uid, m])).values()], pw = new Map(box.map((m) => [m.uid, +WB.power(m) || 0]));
+    const box = [...new Map((S.mons || []).filter((m) => m && !used.has(m.uid) && !G.isArceus?.(m.id)).map((m) => [m.uid, m])).values()], pw = new Map(box.map((m) => [m.uid, (+WB.power(m) || 0) * (WB.typeMul?.(m, f.st) || 1)]));
     const sorted = [...box].sort((a, b) => pw.get(b.uid) - pw.get(a.uid));
-    const dmg = (t) => (t.length ? WB.plan(t, boost, 0.5).dmg : 0), sum = (ts) => ts.reduce((s, t) => s + dmg(t), 0);
+    const dmg = (t) => (t.length ? WB.plan(t, boost, 0.5, f.st).dmg : 0), sum = (ts) => ts.reduce((s, t) => s + dmg(t), 0);
     const ok = (t) => t.every((m, i) => t.slice(0, i).every((x) => G.beingOf(x) !== G.beingOf(m) && !G.teamApart(m, x)));
     const gamePick = (skip) => {
       const beings = new Set(), team = [];
@@ -281,9 +287,9 @@
       if (!moved) break;
     }
     plan.sort((a, b) => dmg(b) - dmg(a));
-    const held = (S.eventTeams?.wb || []).map((u) => G.getMon(u)).filter(Boolean);
-    const keeps = S.wb?.pick === `${f.st.n}:${f.st.day}` && held.length > 0 && !held.some((m) => used.has(m.uid));
-    const row = (t) => ({ uids: t.map((m) => m.uid), dmg: dmg(t), lo: WB.plan(t, boost, 0).dmg, hi: WB.plan(t, boost, 1).dmg, s: Math.round(WB.duration(t)) });
+    const held = (S.eventTeams?.[f.team] || []).map((u) => G.getMon(u)).filter(Boolean);
+    const keeps = (f.st.two ? S.wb?.s2 : S.wb)?.pick === `${f.st.n}:${f.st.day}` && held.length > 0 && !held.some((m) => used.has(m.uid) || G.isArceus?.(m.id));
+    const row = (t) => ({ uids: t.map((m) => m.uid), dmg: dmg(t), lo: WB.plan(t, boost, 0, f.st).dmg, hi: WB.plan(t, boost, 1, f.st).dmg, s: Math.round(WB.duration(t)) });
     return { now: { ...row(keeps ? held : game[0]), game: !keeps }, best: row(plan[0]), later: plan.slice(1).map(row), total: sum(plan), gameTotal: sum(game), at: Date.now() };
   }
   // A fight under way keeps its team, as does a Candy Factory run and a raid being played
@@ -428,14 +434,19 @@
     const G = NS.Game, f = btFights().find((x) => x.key === key), r = btRes[key], pick = which === 'trained' ? r?.trainedNow : r?.best;
     if (which === 'back') return btMainBack(f);
     if (!f || !pick || btJob || btBusy(f)) return false;
-    const uids = pick.uids, cuts = bans ? pick.ban?.bans : null, lent = new Set(btLent(f).map((m) => m.uid));
+    f._loanRead = btReadLoans(f);
+    const uids = pick.uids, cuts = bans ? pick.ban?.bans : null, offers = new Map(btLent(f).map((m) => [m.uid, m])), lent = new Set(offers.keys());
     if (uids.some((u) => !G.getMon(u) && btAwaySlot(u))) return false;
-    if (!uids.every((u) => { const m = G.getMon(u); return m && btCan(f, m) && (!m.lent || lent.has(u)); }) || !btFits(f, uids)
-      || (f.kind === 'wb' && uids.some((u) => f.used.includes(u))) || (cuts && !banFits(cuts))) { r.stale = true; return false; }
+    if (!uids.every((u) => { const m = offers.get(u) || G.getMon(u); return m && btCan(f, m) && (!m.lent || lent.has(u)); }) || !btFits(f, uids)
+      || (f.kind === 'wb' && uids.some((u) => f.used.includes(u) || G.isArceus?.(G.getMon(u)?.id))) || (cuts && !banFits(cuts))) { r.stale = true; return false; }
+    for (const u of uids) if (offers.has(u)) { G.S.fl ||= {}; G.S.fl.copies ||= {}; G.S.fl.copies[u] = offers.get(u); }
     const list = btOnRun(f) ? btMainTeam(f.reg) : G.eventTeam(f.team);
     if (btOnRun(f)) mainNote(f.reg, uids, key);
     list.splice(0, list.length, ...uids);
-    if (f.kind === 'wb') (G.S.wb ||= {}).pick = `${f.st.n}:${f.st.day}`;
+    if (f.kind === 'wb') {
+      const record = G.S.wb ||= {};
+      (f.st.two ? record.s2 ||= {} : record).pick = `${f.st.n}:${f.st.day}`;
+    }
     const set = cuts ? banApply(cuts) : [];
     G.save();
     banTold(set);
@@ -465,7 +476,10 @@
   const btSearchOf = (f) => btSearches[f.kind] || btSearch;
   // What sets how a Pokémon fights: its species, level and rank, its stats at both as the game works them out (whatever
   // zone you are in: a zone caps them) and, apart, the moves set aside
-  const btMonKey = (m) => ({ k: [m.id, m.level, m.rank || 0, ...Object.values(NS.Game.statsOf(m, true))].join('/'), ban: strList(m.ban) });
+  const btMonKey = (m) => {
+    const G = NS.Game, stats = m.lent ? G.sandbox(JSON.parse(JSON.stringify(G.S)), () => G.statsOf(m, true)) : G.statsOf(m, true);
+    return { k: [m.id, m.level, m.rank || 0, ...Object.values(stats)].join('/'), ban: strList(m.ban) };
+  };
   // Whether a Pokémon of a result's teams, those its card shows, is no longer as it was worked out with (r.keys, by
   // uid). Its moves set aside may also be those the result offers: it shows the chance with them and without
   const btChanged = (r, teams) => [...new Set(teams.flatMap((x) => x?.uids || []))].some((u) => {
@@ -515,9 +529,11 @@
       // The fight as it is once its search can start: gone or shut in that wait, it has no result
       const f = find();
       if (!f) return job;
+      f._loanRead = btReadLoans(f);
       // Read before the search, which plays them as they are now
       const keys = update || f.kind === 'tower' ? null : new Map([...NS.Game.allMons(), ...btAwayMons(), ...btLent(f)].map((m) => [m.uid, btMonKey(m)]));
       const r = update ? { update: true } : await btSearchOf(f)(f, job, use);
+      if (!update && f.kind !== 'tower' && f.kind !== 'gym') { r.loanNote = btLoanNote(f, r); r.loanMons = btLent(f); }
       if (keys && r.best) { const uids = new Set([r.now, r.best, r.trained].flatMap((x) => x?.uids || [])); r.keys = new Map([...keys].filter(([u]) => uids.has(u))); }
       btRes[key] = r;
     } catch (e) { if (!job.stop) { fault(`fight ${key}`, e); btRes[key] = { failed: true }; } }
@@ -596,4 +612,3 @@
       return pick(f);
     } catch { return null; }
   };
-

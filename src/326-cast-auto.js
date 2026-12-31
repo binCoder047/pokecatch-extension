@@ -1,6 +1,5 @@
   // ---------- 自动离线预测 ----------
-  // 复用 325-title.js 的离线重放（castAt/castPlay/btEngine.away），加上自动离开、等待继续、换种子重抽与捕获核实。
-  // 配置与运行状态存 localStorage（store 的 cc- 前缀），刷新页面后仍可继续；只读取/操作本地存档，不联网。
+  // 复用标题页预测，加上自动离开、等待继续与捕获核实。配置和运行状态保存在本地。
   let castAutoMissingTicks = 0;
   let castAutoLeftTitleAt = 0;
   let castAutoOrigLast = null;
@@ -87,7 +86,11 @@
     return `${h > 0 ? `${h}:` : ''}${String(m).padStart(2, '0')}:${String(s).padStart(2, '0')}`;
   }
   function castAutoSig(at) {
-    return at ? [at.kind || '', at.id == null ? '' : at.id, at.star ? 1 : 0, at.shiny ? 1 : 0, at.run || ''].join('|') : '';
+    if (!at) return '';
+    const sig = [at.kind || '', at.id ?? '', at.star ? 1 : 0, at.shiny ? 1 : 0, at.run || ''];
+    if (at.zoneId) sig.push(at.zoneId, at.edition);
+    if (at.trio) sig.push(JSON.stringify(at.trio));
+    return sig.join('|');
   }
   function castAutoGoButton() {
     const b = document.querySelector('.title-fx .ti-menu .ti-go') || document.querySelector('.title-fx .ti-go');
@@ -98,9 +101,9 @@
   function castAutoTarget() {
     try {
       if (castAutoSweepBlocked()) return null;
-      if (!NS?.Game?.S?.adv || !rulesAccepted || !ownsGameLock()) return null;
+      if (!NS?.Game?.S?.adv || !rulesAccepted || !ownsGameLock() || !NS.Game.hasRoom()) return null;
       const at = castAt();
-      if (!at || at.kind !== 'catch' || at.shut || !at.id) return null;
+      if (!at || at.kind !== 'catch' || at.shut || at.unverified || !at.id) return null;
       const S = NS.Game.S, adv = S.adv, z = adv.zone, v = adv.event, LZ = NS.LegendZones;
       const t = {
         id: +at.id, star: !!at.star, shiny: !!at.shiny, sig: castAutoSig(at),
@@ -119,17 +122,18 @@
       const chroma = +z.chroma || 0;
       if (z.elite && chroma < 2 && !z.mcap) return null;
       if (zone.wb) {
-        const wb = NS.WorldBoss?.state?.();
-        if (!wb || wb.phase !== 'capture' || S.wb?.caught === wb.n) return null;
+        if (t.star ? !at.trio || LZ.chromaStage(z.id) !== 2 : S.wb?.caught === at.edition) return null;
         t.kind = 'world'; t.zoneId = +z.id; t.foe = +(z.foe ?? z.id);
-        t.edition = +(S.wb?.fight?.n ?? wb.n ?? 0);
-        t.key = `world:${t.zoneId}:${t.edition}`;
+        t.edition = at.edition;
+        if (at.trio) t.types = at.trio.types;
+        t.key = `world:${t.zoneId}:${t.edition}${t.star ? ':shiny' : ''}`;
         return t;
       }
       if (zone.mega || z.mega) {
-        try { if (NS.MegaRaid?.capDone?.(+z.id)) return null; } catch {}
         t.kind = 'mega'; t.zoneId = +z.id; t.foe = +(z.foe ?? at.id);
-        t.key = `mega:${t.zoneId}:${t.foe}`;
+        t.edition = at.edition;
+        if (t.star ? LZ.chromaStage(t.zoneId) !== 2 : !z.mcap || NS.MegaRaid.capDone(t.zoneId)) return null;
+        t.key = `mega:${t.zoneId}:${t.star ? 'shiny' : 'normal'}:${t.edition}`;
         return t;
       }
       t.zoneId = +z.id; t.foe = +(z.foe ?? at.id); t.id = +(z.foe ?? at.id);
@@ -143,17 +147,20 @@
       const S = NS?.Game?.S || {}, LZ = NS?.LegendZones, RD = NS?.Raids, MR = NS?.MegaRaid, dex = S.dex || {};
       if (!t) return false;
       if (t.kind === 'raid') return !!(t.reg && t.date && RD?.done?.(t.reg, t.date, t.rid));
-      if (t.kind === 'world') return S.wb?.caught === t.edition || (() => { try { const z = LZ?.get?.(t.zoneId); return !!(z && LZ.state?.(z) === 'done'); } catch { return false; } })();
+      if (t.kind === 'world') {
+        if (!t.star) return !!t.edition && S.wb?.caught === t.edition;
+        const rec = S.elite?.[t.zoneId]?.cx, mon = NS.Game.getMon(rec?.uid);
+        return !!(rec?.caught && rec.ed === t.edition && mon?.id === t.id && mon.shiny &&
+          Array.isArray(t.types) && JSON.stringify(mon.wbt) === JSON.stringify(t.types));
+      }
       if (t.kind === 'mega') {
-        try { if (MR?.capDone?.(t.zoneId)) return true; } catch {}
-        try { const e = S.elite?.[String(t.zoneId)] || S.elite?.[+t.zoneId]; if (e?.mc?.caught) return true; } catch {}
-        return false;
+        return t.star ? !!S.elite?.[t.zoneId]?.cx?.caught : !!MR?.capDone?.(t.zoneId);
       }
       if (t.kind === 'chroma') {
         try { const st = LZ?.chromaStage?.(t.zoneId); if (st != null) return st === 3; } catch {}
         const z = S.adv?.zone;
         if (z && (+z.id === t.zoneId) && z.won) return true;
-        return !!(dex[t.foe] || dex[String(t.foe)] || dex[t.id] || dex[String(t.id)]);
+      return !!(S.seenShiny?.[t.foe] && NS.Game.ownedMons?.().some((m) => m.id === t.foe && m.shiny));
       }
       if (dex[t.foe] || dex[String(t.foe)] || dex[t.id] || dex[String(t.id)]) return true;
       try { const z = LZ?.get?.(t.zoneId); if (z && LZ.state?.(z) === 'done') return true; } catch {}
@@ -165,8 +172,13 @@
     if (!cfg.on) return t.castAutoOff;
     if (castAutoSweepBlocked()) return t.castAutoSweepBlocked;
     if (!run) return t.castAutoIdle;
-    if (run.phase === 'away') return t.castAutoAway(run.roll || 0, cfg.rolls);
-    if (run.phase === 'waiting') return t.castAutoWaiting(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
+    const fixed = !!run.target?.types || btFixedBossCatch();
+    if (run.phase === 'away') return fixed ? t.castAutoFixedForecast : t.castAutoAway(run.roll || 0, cfg.rolls);
+    if (run.phase === 'waiting') {
+      if (cast?.verifying) return t.castAutoReplayChecking;
+      const left = castAutoClock((run.dueAt || 0) - Date.now());
+      return fixed ? t.castAutoFixedWaiting(left) : t.castAutoWaiting(left, run.roll || 0, cfg.rolls);
+    }
     if (run.phase === 'rerolling') {
       const text = t.castAutoRerolling(castAutoClock((run.dueAt || 0) - Date.now()), run.roll || 0, cfg.rolls);
       return run.why ? `${text} · ${run.why}` : text;
@@ -189,20 +201,29 @@
     const active = !!run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase);
     const status = castAutoStatusText();
     const rule = !rulesAccepted ? `<p class="cc-castauto-note">${esc(t.castAutoNeedRules)}</p>` : '';
+    const at = rulesAccepted && ADV()?.zone?.id === 493 ? castAt() : null;
+    const trio = at?.trio && !at.shut ? `<div class="cc-castauto-row"><b>${esc(castName(at))}</b>` +
+      `<button type="button" class="cc-radd" data-cast-see${btJob ? ' disabled' : ''}>${esc(t.castSee('catch'))}</button>` +
+      castAutoCardHTML(null, true, 'catch') + '</div>' : '';
     return `<div class="cc-castauto-panel"><div class="cc-castauto-head"><span class="cc-castauto-title"><b>${esc(t.castAutoTitle)}</b>${helpBtn('castAuto', t.castAutoNote, 'info')}</span>` +
       `<button type="button" class="cc-radd" data-cast-auto-toggle>${esc(cfg.on ? t.castAutoOffBtn : t.castAutoOnBtn)}</button>` +
       `${active ? `<button type="button" class="cc-radd" data-cast-auto-stop>${esc(t.castAutoStop)}</button>` : ''}</div>` +
-      `<div class="cc-castauto-row"><label title="${esc(t.castAutoCapTip)}"><input type="checkbox" data-cast-cap${cfg.capOn ? ' checked' : ''}><span>${esc(t.castAutoCap)}</span></label>` +
+      `<div class="cc-castauto-row">${btFixedBossCatch() ? `<span>${esc(t.castAutoFixed)}</span>` :
+      `<label title="${esc(t.castAutoCapTip)}"><input type="checkbox" data-cast-cap${cfg.capOn ? ' checked' : ''}><span>${esc(t.castAutoCap)}</span></label>` +
       `<label>${esc(t.castAutoCut)}<input class="cc-num" type="number" min="1" max="480" step="1" data-cast-cut value="${cfg.cutMin}"><span>${esc(t.castAutoMin)}</span></label>` +
-      `<label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>` +
+      `<label>${esc(t.castAutoRolls)}<input class="cc-num" type="number" min="0" max="1000" step="1" data-cast-rolls value="${cfg.rolls}"></label>`}` +
       `<span class="cc-castauto-state">${esc(status)}</span></div>` +
-      `${castAutoHistoryHTML()}${rule}</div>`;
+      `${trio}${castAutoHistoryHTML()}${rule}</div>`;
   }
   function castAutoCardHTML(f, here, kind) {
     if (!here || kind !== 'catch') return '';
-    const t = T(), cfg = castAutoCfg(), run = castAutoRun(), target = castAutoTarget();
+    const t = T(), cfg = castAutoCfg(), run = castAutoRun(), at = castAt(), target = castAutoTarget();
+    if (at?.unverified || !NS.Game.hasRoom()) {
+      const reason = at?.unverified ? t.castAutoUnverified : t.castAutoFull;
+      return `<span class="cc-castauto-tag">${esc(reason)}</span>`;
+    }
     if (run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase) && target && run.key === target.key) {
-      return `<span class="cc-castauto-tag">${esc(t.castAutoRunning(run.roll || 0, cfg.rolls))}</span>` +
+      return `<span class="cc-castauto-tag">${esc((at?.trio || btFixedBossCatch()) ? castAutoStatusText() : t.castAutoRunning(run.roll || 0, cfg.rolls))}</span>` +
         `<button type="button" class="cc-radd" data-cast-auto-stop>${esc(t.castAutoStop)}</button>`;
     }
     return `<button type="button" class="cc-radd" data-cast-auto-start>${esc(t.castAutoStart)}</button>`;
@@ -270,7 +291,7 @@
     castAutoMissingTicks = 0;
     if (castAutoTarget()) return castAutoStartCurrent();
     if (NS?.Game?.S?.adv?.battle) {
-      try { if (typeof showToast === 'function') showToast(T().castAutoNoFight); } catch {}
+      try { if (typeof showToast === 'function') showToast(!NS.Game.hasRoom() ? T().castAutoFull : T().castAutoNoFight); } catch {}
     }
     return true;
   }
@@ -299,8 +320,41 @@
       limit: cfg.rolls, cutMs: cfg.cutMin * 60000, startedAt: Date.now(), name: target.name,
     });
     location.reload();
-    return true;
+return true;
   }
+
+  function castAutoContinue(run) {
+    const btn = castAutoGoButton();
+    if (!btn) return;
+    castAutoOrigLast = null;
+    setCastAutoRun({ ...run, phase: 'entering', enteredAt: Date.now(), updatedAt: Date.now() });
+    btn.click();
+    return 'clicked';
+  }
+
+  async function castAutoVerifyNative(c, run) {
+    if (c.verifying) return;
+    const at = Math.round(NS.Game.time()), started = performance.now(), ready = castReadyAt(c);
+    if (at < ready) return;
+    if (at >= c.until) { castAutoFail(T().castAutoShut); return; }
+    if (!castNativeFresh(c)) return;
+    c.verifying = true;
+    try {
+      const out = await castNativeReplay(c, at), cur = castAutoRun();
+      if (!castAutoCfg().on || cur?.phase !== 'waiting' || cur.startedAt !== run.startedAt ||
+          cur.key !== run.key || cur.sig !== run.sig || castAutoSweepBlocked() || !castAutoGoButton()) return;
+      const now = NS.Game.time(), elapsed = performance.now() - started;
+      if (now >= c.until) { castAutoFail(T().castAutoShut); return; }
+      if (!castNativeFresh(c) || castAutoTarget()?.key !== run.key) { castAutoFail(T().castAutoTargetChanged); return; }
+      if (elapsed > CAST_SPARE || now < ready || Math.abs(now - at - elapsed) > 250 ||
+          out.end !== 'caught' || out.played !== c.out.played || out.steps !== c.out.steps || out.tries !== c.out.tries) {
+        castAutoFail(T().castAutoReplayMismatch);
+        return;
+      }
+      castAutoContinue(cur);
+    } finally { c.verifying = false; }
+  }
+
   function castAutoTitleTick() {
     const cfg = castAutoCfg(), run = castAutoRun();
     if (!cfg.on || !run) { castAutoMissingTicks = 0; return; }
@@ -309,17 +363,27 @@
     const go = castAutoGoButton();
     if (!go) return;
     const t = T();
+    if (run.phase === 'away' || run.phase === 'waiting') {
+      if (!cast) {
+        if (run.target?.types && (NS.Cloud?.checking || !NS.Clock?.sure)) return;
+        if (++castAutoMissingTicks > 8) castAutoFail(t.castAutoNoFight);
+        return;
+      }
+      castAutoMissingTicks = 0;
+      if (run.sig && castAutoSig(cast) !== run.sig) { castAutoFail(t.castAutoTargetChanged); return; }
+      if (cast.trio && cast.shut) { castAutoFail(t.castAutoShut); return; }
+      const reason = { failed: t.castAutoNoPredict, full: t.castAutoFull, unverified: t.castAutoUnverified }[cast.out?.end];
+      if (reason) { castAutoFail(reason); return; }
+    }
     if (run.phase === 'waiting') {
       // 以当前预测为准刷新等待时间，避免扩展重载/刷新后沿用旧的 dueAt 提前点继续
       if (!cast || !cast.out) return;
-      if (run.sig && castAutoSig(cast) !== run.sig) { castAutoFail(t.castAutoTargetChanged); return; }
       if (NS.Cloud?.checking || !(NS.Clock?.sure || NS.Clock?.kept)) return;
       const o = cast.out, now = NS.Game.time();
       if (o.end === 'caught') {
-        const end = cast.from + o.steps * cast.every;
-        const at = Math.max(end, cast.last + CAST_LEAST) + CAST_SPARE;
+        const at = castReadyAt(cast);
         const left = cast.late ? 0 : at - now;
-        if (cfg.capOn && left > cfg.cutMin * 60000 && (run.roll || 0) < cfg.rolls) {
+        if (!cast.trio && !btFixedBossCatch() && cfg.capOn && left > cfg.cutMin * 60000 && (run.roll || 0) < cfg.rolls) {
           castAutoReroll(run, t.castAutoCutWhy(cfg.cutMin));
           return;
         }
@@ -327,24 +391,22 @@
           setCastAutoRun({ ...run, phase: 'away', dueAt: null, updatedAt: Date.now() });
           return;
         }
-        const dueAt = Date.now() + Math.max(0, left);
+        // Keep the scheduled instant stable even when a background tab wakes after it.
+        const dueAt = cast.late ? run.dueAt || Date.now() : Date.now() + left;
         if (!run.dueAt || (run.at || 0) !== at || Math.abs(run.dueAt - dueAt) > 250) {
           setCastAutoRun({ ...run, dueAt, at, left, updatedAt: Date.now() });
           return;
         }
         if (Date.now() + 50 < dueAt) return;
+        if (cast.trio) { void castAutoVerifyNative(cast, run); return; }
       } else {
         setCastAutoRun({ ...run, phase: 'away', dueAt: null, updatedAt: Date.now() });
         return;
       }
-      const btn = castAutoGoButton();
-      if (!btn) return;
-      castAutoOrigLast = null;
-      setCastAutoRun({ ...run, phase: 'entering', enteredAt: Date.now(), updatedAt: Date.now() });
-      btn.click();
-      return 'clicked';
+      return castAutoContinue(run);
     }
     if (run.phase === 'rerolling') {
+      if (run.target?.types || btFixedBossCatch()) { castAutoFail(t.castAutoNoPredict); return; }
       if (Date.now() + 50 < (run.dueAt || 0)) return;
       const btn = castAutoGoButton();
       if (!btn) return;
@@ -354,23 +416,14 @@
       return 'clicked';
     }
     if (run.phase !== 'away') return;
-    if (!cast) {
-      castAutoMissingTicks++;
-      if (castAutoMissingTicks > 8) castAutoFail(t.castAutoNoFight);
-      return;
-    }
-    castAutoMissingTicks = 0;
-    if (run.sig && castAutoSig(cast) !== run.sig) { castAutoFail(t.castAutoTargetChanged); return; }
     const o = cast.out;
     if (!o) return;
-    if (o.end === 'failed') { castAutoFail(t.castAutoNoPredict); return; }
     if (NS.Cloud?.checking || !(NS.Clock?.sure || NS.Clock?.kept)) return;
     const now = NS.Game.time();
-    const end = cast.from + o.steps * cast.every;
-    const at = Math.max(end, cast.last + CAST_LEAST) + CAST_SPARE;
+    const at = castReadyAt(cast);
     const left = cast.late ? 0 : at - now;
     const roll = run.roll || 0;
-    const canReroll = roll < cfg.rolls;
+    const canReroll = !cast.trio && !btFixedBossCatch() && roll < cfg.rolls;
     const deadlineLeft = Number.isFinite(cast.until) ? cast.until - now : Infinity;
     const rerollOrFail = (why) => { if (canReroll) castAutoReroll(run, why); else castAutoFail(why); };
     if (o.end === 'caught' && at < cast.until) {
@@ -379,7 +432,7 @@
         castAutoReroll(run, t.castAutoCutWhy(cfg.cutMin));
         return;
       }
-      setCastAutoRun({ ...run, phase: 'waiting', dueAt: Date.now() + Math.max(0, left), limit: cfg.rolls, at, left, why: '', updatedAt: Date.now() });
+      setCastAutoRun({ ...run, phase: 'waiting', dueAt: Date.now() + left, limit: cfg.rolls, at, left, why: '', updatedAt: Date.now() });
       return;
     }
     if (cast.late) { castAutoFail(t.castAutoLate); return; }
@@ -392,7 +445,7 @@
     }
     if (!o.end && cast.cut) { rerollOrFail(t.castAutoCutWhy(cast.cut)); return; }
     if (deadlineLeft <= 15000) { castAutoFail(t.castAutoShut); return; }
-    rerollOrFail(t.castAutoNoCatch);
+    rerollOrFail(o.won === 0 && o.lost > 0 && !cast.cut ? t.castAutoNoWin : t.castAutoNoCatch);
   }
   function castAutoLoopChapter(loops) {
     const chs = NS?.STORY?.CHAPTERS || [];
@@ -498,6 +551,7 @@
       }
       const target = castAutoTarget();
       if (!target || target.key !== cur.key) { castAutoFail(t.castAutoTargetChanged); return; }
+      if (cur.target?.types || btFixedBossCatch()) { castAutoFail(t.castAutoNoCatch); return; }
       if ((cur.roll || 0) >= cfg.rolls) { castAutoFail(t.castAutoRollsExhausted(cur.roll || 0)); return; }
       setCastAutoRun({
         ...cur, phase: 'away', roll: (cur.roll || 0) + 1, target, key: target.key, sig: target.sig,

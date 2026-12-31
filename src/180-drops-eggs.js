@@ -172,6 +172,12 @@
     try { return mons.length ? NS.Game.sandbox({ ...s, mega: s.mega && JSON.parse(JSON.stringify(s.mega)) }, () => mons.filter((m) => NS.Game.canLay(m))) : []; } catch { return []; }
   }
 
+  // Both twins use the same parent and hatch time; the second has its own roll and berry charge.
+  function eggParts(egg) {
+    const { two, so, sg, sig, bx, ...base } = egg;
+    return two ? [egg, { ...base, ...two }] : [egg];
+  }
+
   function eggRead() {
     let s;
     try { s = NS?.Game?.S; } catch { return null; }
@@ -182,20 +188,27 @@
     const regions = NS.STORY?.REGIONS || [];
     const ranges = ['kanto', ...eggArr(s.travel?.to), s.link?.to].filter((k) => typeof k === 'string')
       .map((k) => regions.find((r) => r.key === k)?.dex).filter((d) => Array.isArray(d) && d.length === 2);
-    const mons = eggArr(p.mons).map((x) => x && x.mon).filter((m) => m && typeof m === 'object' && eggIsId(m.id));
+    const G = NS.Game, guests = eggArr(p.mons).filter((entry) => !entry?.sup);
+    const mons = guests.map((entry) => entry?.mon).filter((m) => m && eggIsId(m.id));
     // Gift eggs waiting for room in the incubator take the next numbers: the game places them before the daycare lays
     const gifts = eggArr(p.wait).length, R = eggRates();
+    const sd = G.pensionDitto?.()?.shiny ? G.support?.('eggs') || 1 : 1;
+    const hatchSupport = G.penSupports?.().find(({ mon }) => G.supportKey(mon.id) === 'hatch');
+    const twinRate = hatchSupport ? (G.twinRate(G.supportRank(hatchSupport.mon)) || 0) / 100 : 0;
     return {
       save: s,
       server: serverRolls(),
       eggs,
-      roll: (k, slot = 0) => NS.Game.fixedRoll('egg', k, slot),
+      roll: (k, slot = 0) => G.fixedRoll('egg', k, slot),
+      double: (id, k) => twinRate > 0 && !eggPension().ONE_ONLY?.includes(id) && G.fixedRoll('two', k) < twinRate,
+      active: typeof G.penSupports !== 'function' || !!G.pensionHasDitto(),
+      sd, twinRate,
       gifts,
-      next: (eggCount(p.laid) ?? eggCount((+s.stats?.hatched || 0) + laid.length) ?? 0) + gifts,
+      next: (eggCount(p.laid) ?? eggCount((+s.stats?.hatched || 0) + laid.reduce((count, egg) => count + (egg?.two ? 2 : 1), 0)) ?? 0) + gifts,
       parents: eggLayers(s, mons),
       charges: +p.bx || 0,
       rates: R,
-      tiers: [R.base, R.base * R.berry, R.parent, R.parent * R.berry],
+      tiers: [R.base, R.base * R.berry, R.parent, R.parent * R.berry].map((rate) => rate * sd),
       // A species counts by its national number, as the game's own check does
       isOpen: (id) => { const b = eggBase(id), n = NS.Game.DEX?.[b]?.num ?? b; return ranges.some(([a, z]) => n >= a && n <= z); },
     };
@@ -216,10 +229,19 @@
     if (k !== null && spiky && sp === spiky.egg && eggArr(spiky.parents).includes(pid) && st.roll(k, 2) < spiky.rate) sp = spiky.form;
     return sp;
   }
-  function eggWillBeShiny(st, k) {
-    const p = eggParentAt(st, k), R = st.rates;
-    if (!p) return false;
-    return st.roll(k) < (p.shiny ? Math.max(R.parent, R.base) : R.base) * (k - st.next < st.charges ? R.berry : 1);
+  function eggBatch(st, parent, k, charges) {
+    const id = eggSpeciesOf(st, parent.id, k);
+    const egg = { id, k, reg: NS.Game.regOf?.(parent) ?? parent.reg, sp: parent.shiny ? 2 : 0, sd: st.sd, bx: charges > 0 };
+    return st.double(id, k) ? [egg, { ...egg, k: k + 1, bx: charges > 1 }] : [egg];
+  }
+
+  function* eggForecast(st, limit) {
+    for (let k = st.next; k < st.next + limit;) {
+      const parent = eggParentAt(st, k);
+      const batch = parent ? eggBatch(st, parent, k, st.charges - (k - st.next)) : [{ k }];
+      for (const egg of batch) if (egg.k < st.next + limit) yield { egg, parent, twin: egg.k !== k };
+      k += batch.length;
+    }
   }
   // What egg k takes to be shiny from its own roll, whoever lays it (Egg Stargazing's tiers, st.tiers): 0 nothing, 1 a
   // Belue Berry, 2 a shiny parent, 3 both; -1 more than these
@@ -227,12 +249,14 @@
   const eggRateOf = (sp, bx, R = eggRates()) => Math.max(sp ? (+sp === 2 ? R.parent : R.old) : 0, R.base) * (bx ? R.berry : 1);
   // The local formula for an egg already laid (the game's own fallback when it does not ask the server).
   // An egg without a number (laid before numbered eggs) rolls on a hash the game does not expose: unknown.
-  const eggFormulaShiny = (st, e) => (Number.isInteger(e.k) ? st.roll(e.k) < eggRateOf(e.sp, e.bx, st.rates) : null);
+  const eggFormulaShiny = (st, e) => (Number.isInteger(e.k) ? st.roll(e.k) < (NS.Game.eggRate?.(e) ?? eggRateOf(e.sp, e.bx, st.rates) * (e.sd || 1)) : null);
   // Settled result: the server's answer (so), a fixed result, or the formula when the game rolls locally.
   // null while the server has yet to settle it (serverRolls).
   function eggResult(st, e) {
-    if (Number.isInteger(e.so)) return e.so === 1;
+    const locked = eggPension().SHINY_LOCK?.includes(e.id);
+    if (!locked && Number.isInteger(e.so)) return e.so === 1;
     if ('shiny' in e) return !!e.shiny;
+    if (locked) return false;
     if (st.server && Number.isInteger(e.k)) return null;
     return eggFormulaShiny(st, e);
   }
@@ -248,8 +272,8 @@
     const now = gameNow();
     const view = {
       server: st.server, next: st.next, gifts: st.gifts, charges: eggCount(st.charges) ?? 0,
-      hatched: eggCount(+st.save.stats?.hatched), noParent: !st.parents.length,
-      incubator: st.eggs.map((e) => {
+      hatched: eggCount(+st.save.stats?.hatched), noParent: !st.active || !st.parents.length,
+      incubator: st.eggs.flatMap(eggParts).map((e) => {
         const hatchAt = +e.hatchAt || 0, span = hatchAt - (+e.laidAt || 0), left = Math.max(0, hatchAt - now);
         return {
           k: Number.isInteger(e.k) ? e.k : null, id: e.id, left, ready: left <= 0,
@@ -259,13 +283,11 @@
       }),
       nextEgg: null, later: [], tiers: st.server ? [] : st.tiers.map(() => null),
     };
-    const p0 = eggParentAt(st, st.next);
-    if (!p0) return view;
-    view.nextEgg = { k: st.next, parent: p0.id, parentShiny: !!p0.shiny, species: eggSpeciesOf(st, p0.id, st.next), shiny: st.server ? null : eggWillBeShiny(st, st.next) };
-    // The EGG_LATER eggs after the next one, counting steps, so even a huge egg number ends
-    for (let i = 1; i <= EGG_LATER; i++) {
-      const k = st.next + i, p = eggParentAt(st, k), e = { k, parent: p.id, species: eggSpeciesOf(st, p.id, k) };
-      view.later.push(st.server ? e : { ...e, tier: eggTier(st, k), shiny: eggWillBeShiny(st, k) });
+    if (!st.active || !st.parents.length) return view;
+    for (const { egg, parent } of eggForecast(st, EGG_LATER + 1)) {
+      const row = { k: egg.k, parent: parent.id, parentShiny: !!parent.shiny, species: egg.id, shiny: eggResult(st, egg) };
+      if (!view.nextEgg) view.nextEgg = row;
+      else if (view.later.length < EGG_LATER) view.later.push(st.server ? row : { ...row, tier: eggTier(st, egg.k) });
     }
     if (st.server) return view;
     // The first of each tier, in one pass ahead; counting steps, so even a huge egg number ends
@@ -275,6 +297,50 @@
     }
     return view;
   }
+
+  let eggOverlayCache;
+  document.addEventListener('pcg-egg-forecast', (event) => {
+    const st = eggRead(), game = NS?.Game;
+    if (!st?.save.trainer || !game) return;
+    if (event.detail === 'timer') {
+      const pen = st.save.pension || {};
+      const cap = game.penOpen?.('eggs') || 1;
+      const goal = st.active ? game.pensionEggGoal?.() || 0 : 0;
+      const remaining = Math.max(0, goal - (+pen.egg || 0) - Math.max(0, gameNow() - (+pen.tick || gameNow())));
+      const juice = Math.floor(pen.prep?.juice || 0), strength = pen.prep?.jv || game.support?.('juice') || 0;
+      document.dispatchEvent(new CustomEvent('pcg-egg-timer-result', { detail: JSON.stringify({ eggs: st.eggs.length, cap, full: st.eggs.length >= cap, goal, remaining, juice, strength }) }));
+      return;
+    }
+    const guests = (st.save.pension?.mons || []).filter(({ sup }) => !sup).map(({ mon }) => mon.uid);
+    const shinyEggs = st.eggs.map((egg) => [egg.uid, eggParts(egg).filter((part) => eggResult(st, part) === true).length]).filter(([, shiny]) => shiny);
+    const signature = JSON.stringify([trainerKey(), st.next, st.gifts, st.charges, st.server, st.active, st.sd, st.twinRate, guests,
+      st.parents.map((m) => [m.uid, m.id, m.shiny, m.reg]), shinyEggs]);
+    if (event.detail === signature) return;
+    if (eggOverlayCache?.signature !== signature) {
+      const data = { laid: st.next, bx: st.charges, sd: st.sd, gifts: st.gifts, server: st.server, active: st.active, shinyEggs,
+        normalHits: [], normalBerryHits: [], shinyHits: [], shinyBerryHits: [], list50: [] };
+      const visible = st.active ? st : { ...st, parents: [] };
+      if (!st.server) for (const { egg, parent, twin } of eggForecast(visible, 3500)) {
+        const offset = egg.k - st.next, roll = st.roll(egg.k), [normal, normalBerry, shiny, shinyBerry] = st.tiers;
+        const layer = parent ? { slot: guests.indexOf(parent.uid) + 1, uid: parent.uid, name: rawName(parent.id) } : null;
+        const locked = eggPension().SHINY_LOCK?.includes(egg.id);
+        const row = { offset, k: egg.k, twin, layer, isN: !locked && roll < normal, isNB: !locked && roll >= normal && roll < normalBerry,
+          isS: !locked && roll < shiny, isSB: !locked && roll >= shiny && roll < shinyBerry };
+        if (offset < 50) {
+          const noBerry = parent && eggResult(st, { ...egg, bx: false });
+          const withBerry = parent && eggResult(st, { ...egg, bx: true });
+          data.list50.push({ ...row, nextShiny: !!parent && (egg.bx ? withBerry : noBerry), berryOnly: !!parent && !noBerry && withBerry });
+        }
+        if (row.isN && data.normalHits.length < 5) data.normalHits.push(row);
+        if (row.isNB && data.normalBerryHits.length < 5) data.normalBerryHits.push(row);
+        if (row.isS && data.shinyHits.length < 10) data.shinyHits.push(row);
+        if (row.isSB && data.shinyBerryHits.length < 10) data.shinyBerryHits.push(row);
+        if (offset >= 49 && data.normalHits.length >= 5 && data.normalBerryHits.length >= 5 && data.shinyHits.length >= 10 && data.shinyBerryHits.length >= 10) break;
+      }
+      eggOverlayCache = { signature, data };
+    }
+    document.dispatchEvent(new CustomEvent('pcg-egg-forecast-result', { detail: JSON.stringify(eggOverlayCache) }));
+  });
 
   // ---- Battle Tower eggs ----
   // A Battle Tower egg (S.tower.eggs: { w: its week, f: its floor }) hatches a shiny the game picks as it is opened, the
@@ -335,4 +401,3 @@
     towerCache = { stamp, list: out };
     return out;
   }
-

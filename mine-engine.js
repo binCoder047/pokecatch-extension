@@ -395,6 +395,29 @@
   const UGC = () => NS.CONFIG?.UNDERGROUND;
   const UG_GEODES = ['common', 'uncommon', 'rare', 'legendary', 'mega'];
   const ugOpen = () => { try { return (ADV()?.badges || []).includes(UGC().OPEN_BADGE); } catch { return false; } };
+  // 守卫使用独立权重；旧版本没有 g 时沿用普通表。
+  const ugLootWeight = (item, band, guard) => (guard && item.g ? item.g : item.w)[band];
+  const ugIsArceus = (mon) => !!mon && !!NS.Game.isArceus?.(mon.id);
+  const ugMonUseKey = (mon) => ugIsArceus(mon) && !mon.lent ? `arceus:${!!mon.shiny}` : mon.uid;
+  const ugTakenHas = (taken, mon) => taken.has(mon.uid) || taken.has(ugMonUseKey(mon));
+  const ugArceusFormsKey = (mon) => !ugIsArceus(mon) ? '' : JSON.stringify((NS.Game.S.mons || [])
+    .filter((m) => ugIsArceus(m) && !!m.shiny === !!mon.shiny)
+    .map((m) => [m.uid, m.id, m.level, m.rank, m.xp, m.taste, m.sb, m.ban]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+  function ugUnavailable(st, mon) {
+    if (!mon || st.used[mon.uid]) return true;
+    const G = NS.Game;
+    try {
+      if (G.can(mon, 'region', 'sinnoh')) return true;
+      if (mon.lent) return !!(NS.FriendLend?.lock?.(mon) || NS.FriendLend?.hereLock?.('sinnoh'));
+    } catch { return true; }
+    if (!ugIsArceus(mon)) return false;
+    const active = (st.slots || []).flatMap((slot) => slot.mons || []);
+    const same = (other) => ugIsArceus(other) && !!other.shiny === !!mon.shiny;
+    return active.some(same) || Object.keys(st.used).some((uid) => {
+      let other; try { other = G.getMon(uid); } catch {}
+      return same(other || active.find((m) => m.uid === uid));
+    });
+  }
   const ugBand = (floor) => { let band = 0; UGC().LOOT.BANDS.forEach((from, i) => { if (floor >= from) band = i; }); return band; };
   // The Supreme Geode (the Mega Geode before v0.6.2) drops only while Mega Evolution is open in the game (Mega.open, a pure getter)
   const ugMegaOpen = () => { try { return !!NS.Mega?.open?.(); } catch { return false; } };
@@ -524,12 +547,13 @@
     const sum = [0, 0, 0, 0, 0], tiers = [], geodes = [], legend = [];
     let worth = 0, best = 0;
     const roll = (band, guard, count) => {
-      const pool = items.filter((x) => x.w[band] > 0 && (!guard || x.guard)), all = pool.reduce((s, x) => s + x.w[band], 0);
+      const weight = (x) => ugLootWeight(x, band, guard);
+      const pool = items.filter((x) => weight(x) > 0 && (!guard || x.guard)), all = pool.reduce((s, x) => s + weight(x), 0);
       if (!all) return;
-      const geo = pool.filter((x) => x.kind === 'geode'), geoAll = geo.reduce((s, x) => s + x.w[band], 0);
-      const plate = plates.length ? pool.filter((x) => x.kind === 'plate').reduce((s, x) => s + x.w[band], 0) / all : 0;
+      const geo = pool.filter((x) => x.kind === 'geode'), geoAll = geo.reduce((s, x) => s + weight(x), 0);
+      const plate = plates.length ? pool.filter((x) => x.kind === 'plate').reduce((s, x) => s + weight(x), 0) / all : 0;
       for (const x of geo) {
-        const p = count * passes * (x.w[band] / all + (geoAll ? (plate * x.w[band]) / geoAll : 0));
+        const p = count * passes * (weight(x) / all + (geoAll ? (plate * weight(x)) / geoAll : 0));
         sum[x.tier] += p; worth += p * (W[x.tier] || 0); if (x.tier >= 3) best += p;
       }
     };
@@ -782,10 +806,9 @@
     const G = NS.Game, out = [], themes = st.C.THEMES.map((x) => x.key), candy = ugCandy(), seen = new Set();
     // v4.3：把所有可派的宝可梦放进候选池——电脑里的，以及好友借出的（S.fl.copies / 带 lent 标记，Game.getMon 按 uid 能找到）
     const add = (mon, fromCopies) => {
-      if (!mon?.uid || seen.has(String(mon.uid)) || st.used[mon.uid] || candy.has(mon.uid)) return;
+      if (!mon?.uid || seen.has(String(mon.uid)) || ugUnavailable(st, mon) || candy.has(mon.uid)) return;
       const lent = !!(fromCopies || mon.lent);
-      // 地区限制只查自己的宝可梦；好友借出的按游戏允许的用途（挖矿）直接放行
-      if (!lent) { try { if (G.can(mon, 'region', 'sinnoh')) return; } catch { return; } }
+
       seen.add(String(mon.uid));
       let stats = {};
       try { stats = G.statsOf(mon) || {}; } catch {}
@@ -1016,7 +1039,8 @@
   // Kyurem or Black Kyurem)
   // v4.3：队伍里最多带一只好友借出的宝可梦（一个矿坑一只），其余仍按游戏选队限制
   const ugCanGo = (ps) => ps.every((p, i) => !NS.Game.holdsOne(ps.slice(0, i).map((q) => q.mon.uid), p.mon))
-    && ps.filter((p) => p?.mon?.lent).length <= 1;
+    && ps.filter((p) => p?.mon?.lent).length <= 1
+    && ps.filter((p) => ugIsArceus(p?.mon)).length <= 1;
   async function ugTunnel(th, pool, starts, nums, job) {
     const P = job.preset;
     const firstStart = starts[0];
@@ -1040,10 +1064,10 @@
     };
     const look = nums.slice(0, P.nums);
     const pick = async (taken, ns = look) => {
-      const free = pool.filter((p) => !taken.has(p.mon.uid)), top = (list, f) => [...list].sort((a, b) => f(b) - f(a)).slice(0, P.cands);
+      const free = pool.filter((p) => !ugTakenHas(taken, p.mon)), top = (list, f) => [...list].sort((a, b) => f(b) - f(a)).slice(0, P.cands);
       const floor = UG_FLOOR * Math.max(0, ...free.map(power)), sum = (f) => (ps) => ps.reduce((s, p) => s + f(p), 0);
       const cands = ugField([...new Set([...top(free, power), ...top(free.filter((p) => p.power >= floor), score)])]);
-      const seeds = [...new Set([...found, ...played.values()])].filter((x) => x.ps.every((p) => !taken.has(p.mon.uid)) && (found.includes(x) || x.by.has(ns[0])));
+      const seeds = [...new Set([...found, ...played.values()])].filter((x) => x.ps.every((p) => !ugTakenHas(taken, p.mon)) && (found.includes(x) || x.by.has(ns[0])));
       const swapByFit = [...cands].sort((a, b) => score(b) - score(a));
       const swapByPower = [...cands].sort((a, b) => power(b) - power(a));
       const swapOrder = [...new Set(swapByFit.flatMap((p, i) => [p, swapByPower[i]]))];
@@ -1072,7 +1096,7 @@
         if (!won || mean(won, ns) <= mean(cur, ns) * (1 + UG_STEP)) break;
         cur = won;
       }
-      const close = [...played.values()].filter((x) => x.ps.every((p) => !taken.has(p.mon.uid)) && ns.every((n) => x.by.has(n)))
+      const close = [...played.values()].filter((x) => x.ps.every((p) => !ugTakenHas(taken, p.mon)) && ns.every((n) => x.by.has(n)))
         .sort((a, b) => mean(b, ns) - mean(a, ns)).slice(0, P.final);
       const more = nums.slice(0, Math.min(nums.length, 2 * P.nums)), most = nums.slice(0, Math.min(nums.length, 3 * P.nums));
       const moreTasks = [];
@@ -1129,7 +1153,7 @@
       const startOptions = [...startMap.values()].sort((a, b) => a.start - b.start);
       return { mons, start: best.start, nums, at, floors: Math.round(ugMean(at)), value: ugValue(gain(best.start, at), legendPri), startOptions };
     };
-    const first = await pick(new Set()), second = first && await pick(new Set(first.ps.map((p) => p.mon.uid)));
+    const first = await pick(new Set()), second = first && await pick(new Set(first.ps.map((p) => ugMonUseKey(p.mon))));
     const teams = [];
     for (const x of [first, second].filter(Boolean)) teams.push(await team(x));
     teams.sort((a, b) => b.value - a.value);
@@ -1142,7 +1166,7 @@
       NS.CONFIG?.VERSION || '', C.RECORD_FROM || 0, (C.THEMES || []).map((x) => x.key).join(','),
       C.WALL_MS ?? '', JSON.stringify(C.WALL_FROM || {}), JSON.stringify(C.WALL_DEEP || {}), JSON.stringify(C.WALL_SLOW || []),
       C.FLOOR_EXTRA ?? '', C.STEP_MS ?? '', C.LOOT_MULT ?? '', C.GUARD_EVERY ?? '',
-      JSON.stringify(C.EXTRA_FIGHTS || {}), JSON.stringify(C.FOE_RANKS || {}),
+      JSON.stringify(C.EXTRA_FIGHTS || {}), JSON.stringify(C.FOE_RANKS || {}), JSON.stringify(C.LOOT || {}), 'arceus-forms-v1',
       C.DEEP_FROM ?? '', C.DEEP_OVER ?? '', C.DEEP2_FROM ?? '', C.DEEP2_OVER ?? '',
     ].join('|');
   };
@@ -1186,9 +1210,10 @@
       const doRolls = (isGuard, count) => {
         for (let i = 0; i < count; i++) {
           for (let rep = 0; rep < (rng() < bonus - 1 ? 2 : 1); rep++) {
-            const avail = items.filter((x) => x.w[band] > 0 && (!isGuard || x.guard) && (x.tier !== 4 || megaOpen));
+            const weight = (x) => ugLootWeight(x, band, isGuard);
+            const avail = items.filter((x) => weight(x) > 0 && (!isGuard || x.guard) && (x.tier !== 4 || megaOpen));
             if (!avail.length) continue;
-            const picked = pickW(avail, (x) => x.w[band]);
+            const picked = pickW(avail, weight);
             const guardMul = isGuard ? (Number(L.GUARD_MULT) || 1) : 1;
             if (picked.kind === 'money') {
               const raw = (Number(L.MONEY?.[band]) || 0) * guardMul;
@@ -1215,7 +1240,7 @@
               const pType = pickW(plates, () => 1);
               plates.splice(plates.indexOf(pType), 1);
               const geoAvail = avail.filter((x) => x.kind === 'geode');
-              if (geoAvail.length) pickW(geoAvail, (x) => x.w[band]);
+              if (geoAvail.length) pickW(geoAvail, weight);
             }
           }
         }
@@ -1320,7 +1345,7 @@
   }
   async function ugSimExact(team, themeKey, start, runN, job, idle = null) {
     const idleKey = idle ? '|禁:' + Object.keys(idle).sort().map((u) => u + ':' + [...(idle[u] || [])].sort().join(',')).join(';') : '';
-    const key = `${team.map((m) => `${m.uid}:${m.id}:${m.level}:${m.rank || 0}`).sort().join(',')}|${themeKey}|${start}|${runN}${idleKey}`;
+    const key = `${team.map((m) => `${m.uid}:${m.id}:${m.level}:${m.rank || 0}:${ugArceusFormsKey(m)}`).sort().join(',')}|${themeKey}|${start}|${runN}${idleKey}`;
     const memo = (job.exactMemo ||= new Map());
     if (memo.has(key)) return memo.get(key);
     const inflight = (job.exactInflight ||= new Map());
@@ -1623,7 +1648,7 @@
 
     for (const trip of allocOrder) {
       if (job.stop) throw new Error('stopped');
-      const free = pool.filter((p) => !taken.has(p.mon.uid));
+      const free = pool.filter((p) => !ugTakenHas(taken, p.mon));
       if (free.length < 3) continue;
       const cfg = trip.future ? LFut : LVis;
       const baseSearchStarts = searchStartsOf(trip.stepIdx);
@@ -1717,7 +1742,7 @@
         jointCandidates.set(trip.runN, [cur, byPower[0], different, ...byReward.slice(0,3)].filter(Boolean));
       }
       if (cur && cur.bestOpt) {
-        for (const m of cur.mons) taken.add(m.uid);
+        for (const m of cur.mons) taken.add(ugMonUseKey(m));
         assigned.set(trip, { ...cur, searchStarts: [...evaluatedStartSet] });
       }
     }
@@ -1961,7 +1986,7 @@
       if (full) return;
       if (b.free) { picks.push({ i, k: null, value: 0 }); walk(i + 1, score, sum); picks.pop(); }
       for (const [k, team] of b.teams.entries()) {
-        const uids = team.mons.map((m) => m.uid);
+        const uids = team.mons.map(ugMonUseKey);
         if (uids.some((u) => taken.has(u))) continue;
         uids.forEach((u) => taken.add(u)); picks.push({ i, k, value: team.value, start: team.start, floors: team.floors, at: team.at, startOptions: team.startOptions || [] });
         walk(i + 1, score + team.value - usual, sum + team.value);
@@ -1985,7 +2010,7 @@
     let sent = null;
     for (const [n, turn] of turns.entries()) {
       const alt = new Map(chosen.map((x) => [x, { ...x }]));
-      const uidsOf = (x) => { const y = alt.get(x); return (y.k == null ? y.rest || [] : bays[y.i].teams[y.k].mons).map((m) => m.uid); };
+      const uidsOf = (x) => { const y = alt.get(x); return (y.k == null ? y.rest || [] : bays[y.i].teams[y.k].mons).map(ugMonUseKey); };
       for (const [j, x] of turn.entries()) {
         job.total = job.done + ((turns.length - n) * turn.length - j) * one;
         const y = alt.get(x), b = bays[x.i], top = await find(b.th, new Set(chosen.filter((z) => z !== x).flatMap(uidsOf)));
@@ -2080,8 +2105,7 @@
     if (!x.mons) return true;
     const G = NS.Game, candy = ugCandy(), lp = ugLentPool();
     const mons = x.mons.map((m) => { let r = null; try { r = G.getMon(m.uid); } catch {} return r || lp.find((z) => String(z.uid) === String(m.uid)) || null; });
-    const allowed = (m) => { if (m?.lent) return true; try { return G.can(m, 'region', 'sinnoh') == null; } catch { return false; } };
-    return !mons.some((m) => !m || st.used[m.uid] || candy.has(m.uid) || !allowed(m)) && ugCanGo(mons.map((mon) => ({ mon })));
+    return !mons.some((m) => ugUnavailable(st, m) || candy.has(m.uid)) && ugCanGo(mons.map((mon) => ({ mon })));
   }
   // The plan's bays that send now: each free now (or back) whose three can still go, whatever the others do
   const ugGoNow = (st, bays, live) => live.steps.filter((x) => {
@@ -2533,8 +2557,9 @@
       const themes=[...new Set([step.th,...visibleThemes,...themeRank])].filter(th=>allowed.includes(th));
       for(const team of teams){
         const mask=team.mons.reduce((bits,mon)=>{
-          if(!uidBits.has(mon.uid))uidBits.set(mon.uid,1n<<BigInt(uidBits.size));
-          return bits|uidBits.get(mon.uid);
+          const key=ugMonUseKey(mon);
+          if(!uidBits.has(key))uidBits.set(key,1n<<BigInt(uidBits.size));
+          return bits|uidBits.get(key);
         },0n);
         candidateTeams.set(team.key,team.mons);
         for(const th of themes)anchorTasks.push({step,th,start:anchor,team,mask});
@@ -2944,9 +2969,10 @@
       const weigh=(list,w)=>{let v=r()*list.reduce((s,x)=>s+w(x),0); for(const x of list) if((v-=w(x))<0)return x; return list[list.length-1];};
       const count=(x)=>{const v=x*mult; return Math.floor(v)+(r()<v%1?1:0);};
       const draw=(guard)=>{
-        const can=table.filter((x)=>x.w[band]>0&&(!guard||x.guard)&&(x.tier!==4||mega));
+        const weight=(x)=>ugLootWeight(x,band,guard);
+        const can=table.filter((x)=>weight(x)>0&&(!guard||x.guard)&&(x.tier!==4||mega));
         if(!can.length)return null;
-        const got=weigh(can,(x)=>x.w[band]), m=guard?(+L.GUARD_MULT||1):1, one=(list)=>list[Math.floor(r()*list.length)];
+        const got=weigh(can,weight), m=guard?(+L.GUARD_MULT||1):1, one=(list)=>list[Math.floor(r()*list.length)];
         if(got.kind==='money')return {k:'money',n:L.MONEY[band]*m};
         if(got.kind==='shards')return {k:'shards',n:L.SHARDS[band]*m};
         if(got.kind==='item')return {k:'item',id:one(got.of)};
@@ -2955,7 +2981,7 @@
         if(got.kind==='plate'){
           if(!plates.length)return null;
           const p=weigh(plates,(t)=>(theme?.types?.includes(t)?L.PLATE_THEME:1)); plates.splice(plates.indexOf(p),1);
-          return {k:'plate',type:p,t:weigh(can.filter((x)=>x.kind==='geode'),(x)=>x.w[band])?.tier??0};
+          return {k:'plate',type:p,t:weigh(can.filter((x)=>x.kind==='geode'),weight)?.tier??0};
         }
         return null;
       };
@@ -3738,7 +3764,7 @@
     }
     const roster=pool.map(({mon,mining})=>({mon,id:mon.id,mining}));
     const mons=roster.map(({mon,id,mining})=>({
-      id,level:mon.level,rank:Number(game.rankOf?.(mon)??mon.rank)||0,shiny:!!mon.shiny,mining,
+      uid:mon.uid,id,level:mon.level,rank:Number(game.rankOf?.(mon)??mon.rank)||0,shiny:!!mon.shiny,mining,
       taste:mon.taste?{h:mon.taste.h,up:mon.taste.up,n:mon.taste.n}:null
     }));
     const rosterId=crypto.randomUUID();
@@ -3814,6 +3840,16 @@
     }catch{}
     return {mons,bonus,rosterId,choices,daily:{candy,bloc},cleared:{elite:clearedElite,league:clearedLeague,shinyCaught,shinyFoes,openElite,openChroma,chromaStage,normalState,isRoam,openLeague}};
   }
+  function eliteBanPlan(game,mon,keys){
+    const desired=Array.isArray(keys)?[...new Set(keys.map(String).filter(Boolean))]:[];
+    const dex=game.DEX||NS.DEX||{};
+    const sp=dex[mon.id]||dex[NS.FORMS?.baseOf?.(mon.id)];
+    const all=game.learnAllOf?.(mon);
+    const learn=Array.isArray(all)&&all.length?all:(Array.isArray(sp?.learnAll)?sp.learnAll:(Array.isArray(sp?.learn)?sp.learn:[]));
+    const learned=learn.filter(e=>Array.isArray(e)&&Number(e[0])<=(Number(mon.level)||1)&&e[1]);
+    const valid=learned.length?desired.filter(k=>learned.some(e=>e[1]===k)):desired;
+    return valid.length&&learned.length&&!learned.some(e=>!valid.includes(e[1]))?null:valid;
+  }
   async function applyEliteTeam(options){
     const game=NS.Game, save=game.S;
     if(NS.TabLock?.mine?.()===false)return {error:'请在负责存档的游戏标签页应用队伍。'};
@@ -3823,14 +3859,16 @@
       const zid=mode==='world_boss'?493:zoneId;
       zone=Number.isSafeInteger(zid)&&zid>0?NS.LegendZones?.get?.(zid):null;
       if(!zone)return {error:'游戏进度中找不到所选首领。'};
-      target=game.zoneTeam(zid);
+      if(!options.verify)target=game.zoneTeam(zid);
       checkZone=zid;
       label=mode==='world_boss'?'世界首领（阿尔宙斯）队伍':mode==='mega_raid'?'传说团体战专属队伍':'首领专属队伍';
     }else if(mode==='league_elite'){
       if(typeof region!=='string'||!region)return {error:'缺少精英联盟地区信息，请重新模拟。'};
-      target=game.eventTeam('league:'+region);
+      if(!options.verify)target=game.eventTeam('league:'+region);
       checkElite=true;
       label='精英联盟专属队伍';
+    }else if(options?.verify){
+      return {error:'当前模式暂不支持胜率复核。'};
     }else if(mode==='candy'){
       const teamKey=NS.CandyRun?.TEAM_KEY;
       if(!teamKey)return {error:'当前游戏版本无法读取糖果工厂队伍。'};
@@ -3855,7 +3893,7 @@
     }else{
       return {error:'当前模式暂不支持一键应用。'};
     }
-    if(!Array.isArray(target))return {error:'未能定位游戏内对应队伍槽位。'};
+    if(!options?.verify&&!Array.isArray(target))return {error:'未能定位游戏内对应队伍槽位。'};
     if(!eliteRoster||rosterId!==eliteRoster.rosterId||eliteRoster.trainer!==trainerKey()||
       !Array.isArray(slots)||!slots.length||slots.length>maxSize){
       return {error:'仓库快照已失效，请重新模拟。'};
@@ -3896,6 +3934,21 @@
     if(checkElite&&typeof game.eliteTeam==='function'&&game.eliteTeam(team).length!==team.length){
       return {error:'推荐阵容不符合精英联盟上阵规则，请重新模拟。'};
     }
+    if(options?.verify){
+      const oldBans=readEliteTempBans();
+      const members=team.map((uid,i)=>{
+        const mon=game.getMon(uid);
+        if(!autoBan)return mon;
+        const original=oldBans?.entries?.find(e=>e.uid===uid);
+        const planned=eliteBanPlan(game,mon,slots[i].banKeys);
+        return {...mon,ban:planned??(original?original.prevBan:mon.ban)};
+      });
+      const result=await window.__pcgBattleBridge?.handle({
+        op:'verify-sweep',mode,zoneId:checkZone,region,team:members,tier:options.verify.tier,threshold:options.verify.threshold
+      });
+      if(result?.waiting)return result;
+      return result&&Number.isFinite(result.winRate)?{verified:true,...result}:{error:'无法用当前游戏规则复核胜率。'};
+    }
     const previous=[...target];
     target.splice(0,target.length,...team);
     if(mode==='roam_team'){
@@ -3908,23 +3961,13 @@
     if(autoBan&&(mode==='legend_elite'||mode==='league_elite'||mode==='roam_team')){
       restoreEliteTempBans();
       const entries=[];
-      const dex=game.DEX||NS.DEX||{};
       for(let i=0;i<slots.length;i++){
         const uid=team[i];
         const mon=save.mons.find(item=>item.uid===uid);
         if(!mon)continue;
-        const desired=Array.isArray(slots[i]?.banKeys)?[...new Set(slots[i].banKeys.map(String).filter(Boolean))]:[];
         const curBan=Array.isArray(mon.ban)?mon.ban.map(String):[];
-        const same=desired.length===curBan.length&&desired.every((k,idx)=>k===curBan[idx]);
-        if(same)continue;
-        const baseId=NS.FORMS?.baseOf?.(mon.id);
-        const sp=dex[mon.id]||(baseId?dex[baseId]:null);
-        const rawLearn=typeof game.learnAllOf==='function'?game.learnAllOf(mon):null;
-        const learn=Array.isArray(rawLearn)&&rawLearn.length?rawLearn:(Array.isArray(sp?.learnAll)?sp.learnAll:(Array.isArray(sp?.learn)?sp.learn:[]));
-        const lv=Number(mon.level)||1;
-        const learned=learn.filter(e=>Array.isArray(e)&&Number(e[0])<=lv&&e[1]);
-        const validBan=learned.length?desired.filter(k=>learned.some(e=>e[1]===k)):desired;
-        if(learned.length&&validBan.length&&!learned.some(e=>!validBan.includes(e[1])))continue;
+        const validBan=eliteBanPlan(game,mon,slots[i]?.banKeys);
+        if(!validBan||(validBan.length===curBan.length&&validBan.every((k,idx)=>k===curBan[idx])))continue;
         entries.push({uid:mon.uid,prevBan:curBan.length?[...curBan]:null});
         if(validBan.length)mon.ban=validBan;
         else delete mon.ban;
@@ -5933,5 +5976,3 @@
   window.addEventListener('spider-pen-eta-toggle',updatePenXpEta);
   setInterval(updatePenXpEta,1000);
 })();
-
-

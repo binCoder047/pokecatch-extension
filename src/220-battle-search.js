@@ -1,12 +1,32 @@
   // Pokémon out on an expedition are the box's too: the search may pick them, the game fields them once collected
   const btAwayMons = () => { try { return NS.Game.underMons() || []; } catch { return []; } };
   const btAwaySlot = (uid) => (NS.Game.S.under?.slots || []).find((s) => Array.isArray(s?.mons) && s.mons.some((m) => m?.uid === uid)) || null;
-  const btMon = (uid) => NS.Game.getMon(uid) || btAwayMons().find((m) => m?.uid === uid) || null;
-  // A friend's Pokémon borrowed for a fight (game v0.6.30), lent on it: in that fight's own team, one at most, until it
-  // has won there. The box does not hold it: the game keeps it in S.fl.copies and finds it there by its uid (Game.getMon).
-  // The search takes it as one of yours while the team holds it, and never offers another; a raid takes several, and its
-  // search weighs all your friends can lend it now (f.lend, btRaidDays)
-  const btLent = (f) => f.lend || btHeld(f).map((u) => NS.Game.getMon(u)).filter((m) => m?.lent);
+  const btMon = (uid) => NS.Game.getMon(uid) || btAwayMons().find((m) => m?.uid === uid) || Object.values(btRes).flatMap((r) => r.loanMons || []).find((m) => m.uid === uid) || null;
+  // Native loan getters update their records. Read only on an isolated save, without taking a loan.
+  function btReadLoans(f) {
+    const G = NS.Game, FL = NS.FriendLend, result = { read: 0, locked: 0, rule: 0, mons: [], error: false };
+    if (!FL?.offers || !FL?.lock) { result.error = true; return result; }
+    try {
+      G.sandbox(JSON.parse(JSON.stringify(G.S)), () => {
+        const seen = new Set();
+        for (const m of FL.offers() || []) {
+          if (!m?.lent || seen.has(m.uid)) continue;
+          seen.add(m.uid); result.read++;
+          if (FL.lock(m)) { result.locked++; continue; }
+          if (!btCan(f, m)) { result.rule++; continue; }
+          result.mons.push(JSON.parse(JSON.stringify(m)));
+        }
+      });
+    } catch { result.mons = []; result.error = true; }
+    return result;
+  }
+  const btLent = (f) => (f._loanRead || btReadLoans(f)).mons;
+  function btLoanNote(f, r) {
+    const read = f._loanRead || btReadLoans(f), pool = new Set(r.loanPool || []);
+    const selected = (r.best?.uids || []).filter((u) => read.mons.some((m) => m.uid === u)).length;
+    return { on: btBorrowFriend, read: read.read, locked: read.locked, rule: read.rule,
+      eligible: read.mons.length, candidates: pool.size, selected, error: read.error };
+  }
   // The box on a copy of the save (base), those out on an expedition included, a friend's borrowed for one not
   const btOwn = (base) => [...(base.mons || []), ...(base.under?.slots || []).flatMap((s) => (Array.isArray(s?.mons) ? s.mons : []))].filter((m) => m && !m.lent);
   // The game's matchup reckoning of a Pokémon against a fight's foes (the one its Optimiser sorts by; on average for gyms
@@ -31,7 +51,7 @@
       if (job.stop) throw new Error('stopped');
       if (!m || uids.has(m.uid) || !btCan(f, m) || (!btIgnoreMining && away.has(m.uid))) continue;
       uids.add(m.uid);
-      const p = btParts(btAtTier(f, m), foes);
+      const p = m.lent ? G.sandbox(JSON.parse(JSON.stringify(G.S)), () => btParts(btAtTier(f, m), foes)) : btParts(btAtTier(f, m), foes);
       out.push({ mon: m, out: away.has(m.uid), value: +p.value || 0, dot: +p.dot || 0, para: +p.para || 0, legend: !!G.isLegend(m.id) });
       if (Date.now() - slice > 30) { await btYield(); slice = Date.now(); }
     }
@@ -42,7 +62,7 @@
   // strong, the one needing least.
   async function btPool(f, foes, job, box = null, cost = null) {
     const G = NS.Game, kind = btElite(f) || f.kind === 'league' ? G.speciesOf : G.beingOf, out = await btRated(f, foes, job, box);
-    const keyOf = (p) => { const k = kind(p.mon); return k && k + (p.out ? '|out' : ''); }, keep = new Map();
+    const keyOf = (p) => { const k = kind(p.mon); return k && k + (p.out ? '|out' : '') + (p.mon.lent ? '|loan:' + p.mon.uid : ''); }, keep = new Map();
     for (const p of out) {
       const key = keyOf(p), top = key && keep.get(key);
       if (key && (!top || (cost && p.value === top.value && (cost.get(p.mon.uid) || 0) < (cost.get(top.mon.uid) || 0)))) keep.set(key, p);
@@ -62,7 +82,7 @@
     else if (f.kind === 'raid') adv.event = { raid: true, reg: f.reg, level: C.RAID?.LEVEL };
     const stat = new Map();
     try {
-      G.sandbox({ ...S, adv }, () => {
+      G.sandbox({ ...S, adv, fl: JSON.parse(JSON.stringify(S.fl || {})) }, () => {
         for (const p of pool) { let v = 0; try { const s = G.statsOf(p.mon); v = s.hp + s.atk + s.def + s.spa + s.spd + s.spe; } catch {} stat.set(p.mon.uid, v || 0); }
       });
     } catch {}
@@ -118,6 +138,7 @@
   // which falls behind past this gym), then the one needing less training; swaps go on while a team winning every run
   // needs any, and its own starts and candidates (yours at their levels) are tried too.
   async function btSearch(f, job, use = {}) {
+    f._loanRead ||= btReadLoans(f);
     const G = NS.Game, A = NS.Adventure, base = use.play ? null : JSON.parse(JSON.stringify(G.S)), box = use.box || null;
     const when = btWhen(f);
     if (Number.isNaN(when)) return { shut: true, at: Date.now() };
@@ -127,7 +148,8 @@
     const cost = use.cost || null, costOf = (team) => (cost ? team.reduce((s, u) => s + (cost.get(u) || 0), 0) : 0);
     // With home, only those in the box now: a team to put in at once (the queue's for a legend zone, zoneTeamTick)
     const pool = (await btPool(f, btFoes(f), job, box, cost)).filter((p) => !(use.home && p.out)), size = Math.min(btSize(f), pool.length);
-    const now = btTeamNow(f).filter((u) => mons.has(u)), held = btHeld(f).filter((u) => mons.has(u));
+    const allowed = box && new Set(pool.map((p) => p.mon.uid));
+    const now = btTeamNow(f).filter((u) => mons.has(u) && (!allowed || allowed.has(u))), held = btHeld(f).filter((u) => mons.has(u) && (!allowed || allowed.has(u)));
     if (!size) return { none: true, at: Date.now() };
     // Filled up to a full team with the strongest that fit the rules, the given ones first while they fit; with home,
     // none out on an expedition
@@ -142,10 +164,10 @@
     // A team in place short of a full one is searched from filled up with the strongest that fit; as it is, it is only
     // weighed at the end
     const full = fill(now), starts = [];
-    for (const t of [...(use.starts || []).map((s) => fill(s.filter((u) => mons.has(u)))), ...(full.length > now.length ? [] : [now]), full, fill(opt), fill([]), fill(now, true)]) if (t.length && !starts.some((s) => s.join() === t.join())) starts.push(t);
+    for (const t of [...(use.starts || []).map((s) => fill(s.filter((u) => mons.has(u)))), ...(full.length > now.length ? [] : [now]), full, fill(opt), fill([]), fill(now, true)]) if (t.length && btFits(f, t, box) && !starts.some((s) => s.join() === t.join())) starts.push(t);
     const candy = f.kind === 'candy', screen = candy ? BT_CANDY_SCREEN : BT_SCREEN, confirm = candy ? BT_CANDY_CONFIRM : BT_CONFIRM, inPool = new Set(pool.map((p) => p.mon.uid));
     const stat = btStats(pool, f), statOf = (team) => team.reduce((s, u) => s + (stat.get(u) || 0), 0);
-    const cands = [...new Set([...btCands(pool, candy ? BT_CANDY_CANDS : BT_CANDS, stat), ...(use.cands || []).filter((u) => inPool.has(u))])];
+    const cands = [...new Set([...btCands(pool, candy ? BT_CANDY_CANDS : BT_CANDS, stat), ...pool.filter((p) => p.mon.lent).map((p) => p.mon.uid), ...(use.cands || []).filter((u) => inPool.has(u))])];
     const tie = (x, y) => (cost ? statOf(x.team) - statOf(y.team) || costOf(y.team) - costOf(x.team) : 0);
     const before = (x, y) => x.s > y.s || (x.s === y.s && (outN(x.team) < outN(y.team) || (outN(x.team) === outN(y.team) && (tie(x, y) > 0 || (!tie(x, y) && x.steps < y.steps * BT_FASTER)))));
     // The runs this takes, about, for the progress shown: the starts, two rounds of swaps (one taking over, one finding
@@ -230,7 +252,7 @@
     const beats = (a, b) => (f.kind === 'candy' ? a.floor > b.floor : a.wins > b.wins || (a.wins > 0 && a.wins === b.wins && a.steps < b.steps * BT_FASTER) || (!a.wins && !b.wins && a.prog > b.prog));
     let bar = cur;
     if (cur && full.length > now.length) { const filled = await final(full); if (!beats(cur, filled)) bar = filled; }
-    if (bar && !beats(top, bar)) top = bar;
+    if (bar && btFits(f, bar.uids, box) && !beats(top, bar)) top = bar;
     // A plain one's shiny copy in its place, each place in turn, taken when the team does as well with it on these
     // runs: of two teams doing as well, the one with the shiny Pokémon. Its copy: the same Pokémon shiny, one that can
     // fight here, the strongest as this fight reckons it (btParts), in the box unless the plain one is out (with home,
@@ -258,14 +280,14 @@
     // Moves set aside for the best (btBanTry): a fight with one foe, played with your box as it is; not for the queue,
     // which puts teams in without them. Offered, the team shows its chance without them on the same fresh runs as the
     // one with them, and so does the team in place; the runs shown to begin with stay to compare by (won)
-    if (btAutoBan && base && !box && !cost && !use.home && btBanFight(f) && top.wins < nf) {
+    if ((use.nativeBans ?? btAutoBan) && base && (!box || use.nativeBans) && !cost && (!use.home || use.nativeBans) && btBanFight(f) && top.wins < nf) {
       const x = await btBanTry(f, job, base, mons, top.uids, nf, clock, top.wins);
       if (x) {
         if (cur) cur = { ...(cur.uids.join() === top.uids.join() ? x.plain : await play.final(cur.uids, x.plain.n, BT_BAN_FRESH)), won: cur.won, held };
         top = { ...x.plain, won: top.won, ban: x.ban };
       }
     }
-    return { now: cur, best: top, pool: pool.length, at: Date.now(), when, clock, sky: f.sky || null };
+    return { now: cur, best: top, pool: pool.length, loanPool: pool.filter((p) => p.mon.lent).map((p) => p.mon.uid), at: Date.now(), when, clock, sky: f.sky || null };
   }
   // The Pokémon of a copy of the save (base) holding only a team: the team's (mons: uids to Pokémon), fresh, and your
   // Megas besides. On each save it is handed the game counts the Mega Stones used against the Megas it finds there
@@ -275,7 +297,7 @@
   function btTeamMons(base, mons, team) {
     const megas = NS.Mega?.byMega || {};
     return [...team.map((u) => { const m = { ...mons.get(u) }; delete m.hp; delete m.status; return m; }),
-      ...(base.mons || []).filter((m) => m && megas[m.id] && !team.includes(m.uid))];
+      ...(base.mons || []).filter((m) => m && (megas[m.id] || NS.Game.isArceus?.(m.id)) && !team.includes(m.uid)).map((m) => ({ ...m }))];
   }
   // A fight played on runs: each team's runs at their seeds, kept, so a team played again on the same runs is not played
   // again. Each team plays on a copy of the save (base) holding only it (btTeamMons), its Pokémon as the box given holds
@@ -296,7 +318,7 @@
         if (!state) {
           const held = btTeamMons(base, mons, team);
           state = JSON.stringify({ ...base, mons: held, fl: { ...base.fl, copies: Object.fromEntries(held.filter((m) => m.lent).map((m) => [m.uid, m])) }, team, road: null, muted: true,
-            ...(f.kind === 'candy' ? { eventTeams: { [f.team]: team }, candy: { ...base.candy, run: null, played: null } } : { eventTeams: {} }) });
+            ...(f.kind === 'candy' ? { eventTeams: { [f.team]: team }, candy: { ...base.candy, total: { ...base.candy?.total }, run: null, played: null } } : { eventTeams: {} }) });
         }
         rs[i] = f.kind === 'candy' ? await btFloorTrial(f, job, state, i)
           : btTrial(f.kind, (s, use) => btTrialRun(f, s, i, when, use), () => JSON.parse(state));

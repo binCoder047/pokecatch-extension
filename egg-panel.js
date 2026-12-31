@@ -10,69 +10,104 @@
     const card = document.getElementById('auto-breed');
     const form = card.querySelector('form');
     const fields = [...card.querySelectorAll('[data-breed-slot]')].sort((a, b) => +a.dataset.breedSlot - +b.dataset.breedSlot);
-    const search = card.querySelector('[data-breed-search]');
-    const previews = [...card.querySelectorAll('[data-breed-preview]')];
-    const parentSlots = new Set(previews.map((preview) => +preview.dataset.breedPreview));
+    const parentFields = [...card.querySelectorAll('[data-breed-kind="parent"]')];
+    const dialog = card.querySelector('dialog');
+    const search = dialog.querySelector('[data-breed-search]');
+    const shinyOnly = dialog.querySelector('[data-breed-shiny]');
+    const choices = dialog.querySelector('[data-breed-choices]');
+    const pick = dialog.querySelector('[data-breed-pick]');
+    const clear = dialog.querySelector('[data-breed-clear]');
+    const pickerNote = dialog.querySelector('[data-breed-picker-note]');
+    const pickerError = dialog.querySelector('[data-breed-picker-error]');
     const status = card.querySelector('[data-breed-status]');
+    const count = card.querySelector('[data-breed-count]');
+    const parentOrder = card.querySelector('[data-breed-parent-order]');
+    const otherSupport = card.querySelector('[data-breed-other-support]');
+    const supportName = card.querySelector('[data-breed-support-name]');
+    const supportHint = card.querySelector('[data-breed-support-hint]');
     const buttons = Object.fromEntries([...card.querySelectorAll('[data-breed-action]')].map((el) => [el.dataset.breedAction, el]));
-    let state = null, mons = [], draft = fields.map(() => ''), rolling = false, sending = false, generation = 0, error = '';
+    let state = null, mons = [], byUid = new Map(), draft = fields.map(() => ''), active = null, candidate = '';
+    let rolling = false, sending = false, generation = 0, error = '';
+    const indexOf = (field) => Number(field.dataset.breedSlot);
+    const nameOf = (mon) => `${mon.shiny ? '✦ ' : ''}${mon.name}`;
+    const locked = (field) => field.dataset.breedKind === 'parent' && parentFields.indexOf(field) >= (state?.parentLimit ?? 4);
 
     function paintStatus() {
-      const parents = [...parentSlots].map((index) => draft[index]).filter(Boolean);
+      const parents = parentFields.map((field) => draft[indexOf(field)]).filter(Boolean);
       const training = draft.slice(2, 6);
+      const incompatible = parentFields.some((field) => locked(field) && draft[indexOf(field)]);
+      buttons.start.hidden = !!state?.running;
+      buttons.stop.hidden = !state?.running;
       buttons.start.disabled = sending || !state || state.running || state.busy || state.cap < 4 || state.slots < 4 ||
-        !draft[0] || !parents.length || training.some((uid) => !uid);
+        !draft[0] || !parents.length || training.some((uid) => !uid) || incompatible;
       buttons.stop.disabled = sending || !state?.running;
       buttons.save.disabled = sending || !state;
       buttons.options.disabled = sending;
-      const text = error || state?.message || '等待游戏存档载入';
+      const text = error || (incompatible ? '旧版培育屋最多支持 3 只亲代，请清空亲代 4' : state?.message) || '等待游戏存档载入';
       if (status.textContent !== text) status.textContent = text;
+      count.hidden = !state;
+      if (state) count.textContent = `蛋位 ${state.eggs ?? 0} / ${state.cap}`;
+      pickerError.hidden = !error;
+      pickerError.textContent = error;
     }
 
-    function paintPreview() {
-      for (const preview of previews) {
-        const parent = mons.find((m) => m.uid === draft[+preview.dataset.breedPreview]);
-        preview.hidden = !parent?.egg;
-        preview.textContent = parent?.egg ? `通常产出：${parent.egg}` : '';
+    function paintRoster() {
+      for (const field of fields) {
+        const uid = draft[indexOf(field)], mon = byUid.get(uid), legacyLocked = locked(field);
+        const label = mon ? nameOf(mon) : uid ? '已选精灵不可用' : legacyLocked ? '旧版不支持' : indexOf(field) === 0 ? '＋ 添加百变怪' : '＋ 添加';
+        field.querySelector('[data-breed-name]').textContent = label;
+        field.setAttribute('aria-label', `${field.dataset.breedLabel}：${label}`);
+        field.dataset.empty = String(!uid);
+        field.disabled = !state || sending || (legacyLocked && !uid);
       }
+      const supports = state?.supports || [], ditto = supports.find((mon) => mon.ditto);
+      const others = supports.filter((mon) => !mon.ditto);
+      supportHint.textContent = state?.parentLimit === 3 ? '旧版随亲代寄放' : ditto ? `驻场：${nameOf(ditto)}` : '专用辅助位';
+      otherSupport.hidden = !others.length && !(state?.supportLimit > 1);
+      supportName.textContent = others.length ? others.map(nameOf).join('、') : '辅助位空置';
+      parentOrder.textContent = state?.parentLimit === 3 ? '1 → 2 → 3' : '1 → 2 → 3 → 4';
+      paintStatus();
+    }
+
+    function paintChoice() {
+      const confirmed = !!choices.selectedOptions[0] && !choices.selectedOptions[0].disabled;
+      const mon = confirmed ? byUid.get(choices.value) : null;
+      pick.disabled = sending || !active || !mon;
+      clear.disabled = sending || !active || !draft[indexOf(active)];
+      pickerNote.textContent = mon?.egg && active?.dataset.breedKind === 'parent' ? `通常产出：${mon.egg}` :
+        choices.options.length ? '' : '没有符合条件的精灵';
     }
 
     function paintOptions() {
+      if (!active || !dialog.open) return;
+      const kind = active.dataset.breedKind, uid = draft[indexOf(active)];
       const query = search.value.trim().toLocaleLowerCase();
-      const monLabel = (mon) => `${mon.shiny ? '✦ ' : ''}${mon.name} · Lv.${mon.level ?? '–'} · ${mon.reg || '未知地区'}${mon.daycare ? ' · 已寄放' : ''}${mon.team ? ' · 出战中' : ''}`;
+      const monLabel = (mon) => `${mon.fav ? '★ ' : ''}${nameOf(mon)} · Lv.${mon.level ?? '–'} · ${mon.reg || '未知地区'}${mon.support ? ' · 辅助位' : mon.daycare ? ' · 已寄放' : ''}${mon.team ? ' · 出战中' : ''}`;
       const counts = new Map();
-      for (const mon of mons) {
-        const label = monLabel(mon);
-        counts.set(label, (counts.get(label) || 0) + 1);
-      }
-      fields.forEach((field, index) => {
-        const choices = mons.filter((m) => index === 0 ? m.ditto : !m.ditto && (!parentSlots.has(index) || m.egg));
-        const options = [new Option('请选择', '')];
-        for (const mon of choices) {
-          if (mon.uid !== draft[index] && query && !`${mon.name} ${mon.reg}`.toLocaleLowerCase().includes(query)) continue;
-          const label = monLabel(mon);
-          const option = new Option(counts.get(label) > 1 ? `${label} · ${mon.uid}` : label, mon.uid);
-          option.disabled = !!mon.team;
-          options.push(option);
-        }
-        if (draft[index] && !options.some((option) => option.value === draft[index])) {
-          options.push(new Option('已选精灵当前不可用', draft[index]));
-        }
-        field.replaceChildren(...options);
-        field.value = draft[index];
-      });
-      paintPreview();
-      paintStatus();
+      const eligible = locked(active) ? [] : mons.filter((mon) => kind === 'ditto' ? mon.ditto : !mon.ditto && (kind !== 'parent' || mon.egg));
+      for (const mon of eligible) { const label = monLabel(mon); counts.set(label, (counts.get(label) || 0) + 1); }
+      const visible = eligible.filter((mon) => (!shinyOnly.checked || mon.shiny || mon.uid === uid) &&
+        (!query || `${mon.name} ${mon.reg}`.toLocaleLowerCase().includes(query)));
+      choices.replaceChildren(...visible.map((mon) => {
+        const label = monLabel(mon), option = new Option(counts.get(label) > 1 ? `${label} · ${mon.uid}` : label, mon.uid);
+        option.disabled = !!mon.team;
+        return option;
+      }));
+      choices.value = candidate;
+      paintChoice();
     }
 
     function accept(result) {
       const switched = state?.who !== result.who;
+      if (state && switched && dialog.open) dialog.close();
       state = result;
       if (switched) draft = fields.map((_, index) => result.ids[index] || '');
       if (result.mons) {
-        mons = result.mons.slice().sort((a, b) => a.name.localeCompare(b.name, 'zh-CN') || Number(b.shiny) - Number(a.shiny) || b.level - a.level);
+        mons = result.mons.slice().sort((a, b) => Number(!!b.fav) - Number(!!a.fav) || a.name.localeCompare(b.name, 'zh-CN') || Number(b.shiny) - Number(a.shiny) || b.level - a.level);
+        byUid = new Map(mons.map((mon) => [mon.uid, mon]));
         paintOptions();
-      } else paintStatus();
+      }
+      paintRoster();
     }
 
     async function refresh() {
@@ -93,21 +128,39 @@
       generation++;
       sending = true;
       error = '';
-      paintStatus();
+      paintRoster();
+      paintChoice();
       try {
         const result = await send('mega-auto-breed', { action, ids: draft, profile: state?.who });
         if (result?.who) accept(result);
         else error = result?.error || '游戏页未响应，请重试';
-      } finally { sending = false; paintStatus(); }
+      } finally { sending = false; paintRoster(); paintChoice(); }
     }
 
-    fields.forEach((field, index) => field.addEventListener('change', () => {
-      draft[index] = field.value;
+    fields.forEach((field) => field.addEventListener('click', () => {
+      active = field;
+      candidate = draft[indexOf(field)];
+      search.value = '';
+      dialog.querySelector('[data-breed-picker-title]').textContent = `选择${field.dataset.breedLabel}`;
       error = '';
-      paintPreview();
-      paintStatus();
+      dialog.showModal();
+      paintOptions();
+      void command('options');
     }));
+    function setPick(uid) {
+      draft[indexOf(active)] = uid;
+      error = '';
+      dialog.close();
+      paintRoster();
+    }
+    dialog.addEventListener('close', () => { if (!dialog.open) active = null; });
+    dialog.querySelector('[data-breed-cancel]').addEventListener('click', () => dialog.close());
+    choices.addEventListener('change', () => { candidate = choices.value; paintChoice(); });
+    choices.addEventListener('keydown', (event) => { if (event.key === 'Enter' && !pick.disabled) { event.preventDefault(); setPick(choices.value); } });
+    pick.addEventListener('click', () => { if (!pick.disabled) setPick(choices.value); });
+    clear.addEventListener('click', () => { if (!clear.disabled) setPick(''); });
     search.addEventListener('input', paintOptions);
+    shinyOnly.addEventListener('change', paintOptions);
     search.addEventListener('keydown', (event) => { if (event.key === 'Enter') event.preventDefault(); });
     card.addEventListener('toggle', () => void refresh());
     form.addEventListener('submit', (event) => { event.preventDefault(); if (!buttons.start.disabled) void command('start'); });

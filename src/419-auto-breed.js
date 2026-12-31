@@ -2,16 +2,19 @@
   const BREED_CONFIG = 'autoBreed:';
   const BREED_RUN = 'pcgAutoBreedRun';
   const BREED_SLOTS = 4;
-  const BREED_PARENT_SLOTS = [1, 6, 7];
+  const BREED_PARENT_SLOTS = [1, 6, 7, 8];
   let breedRun = null, breedTrainer = '', breedBusy = false, breedMessage = '', breedRetryAt = 0;
   let breedRestorePending = true;
+  let breedStopEpoch = 0;
 
   function breedIds(config) {
-    return Array.from({ length: 8 }, (_, i) => typeof config?.[i] === 'string' ? config[i] : '');
+    return Array.from({ length: 9 }, (_, i) => typeof config?.[i] === 'string' ? config[i] : '');
   }
 
   // The extra parent slots follow the original six fields so existing saved rosters retain their training slots.
   const breedRoster = (ids) => ({ ditto: ids[0], parents: BREED_PARENT_SLOTS.map((slot) => ids[slot]).filter(Boolean), training: ids.slice(2, 6) });
+  const breedSupports = (game) => typeof game.penSupports === 'function';
+  const breedGuests = (game) => game.penGuests?.() ?? game.S.pension?.mons ?? [];
 
   function breedSaveRun() {
     document.documentElement.dataset.pcgAutoBreed = breedRun ? '1' : '0';
@@ -22,6 +25,7 @@
   }
 
   function breedStop(message) {
+    breedStopEpoch++;
     breedRun = null;
     breedRetryAt = 0;
     breedMessage = message;
@@ -59,6 +63,7 @@
 
   function breedValidate(game, ids, owned = heldMons()) {
     const { ditto: dittoId, parents: parentIds, training } = breedRoster(ids);
+    if (!breedSupports(game) && ids[BREED_PARENT_SLOTS.at(-1)]) return '旧版培育屋最多支持 3 只亲代，请清空亲代 4';
     if (!dittoId || !parentIds.length || training.some((uid) => !uid)) return '请选择百变怪、至少 1 只产蛋亲代和 4 只练级精灵';
     if (new Set(parentIds).size !== parentIds.length) return '请为每个亲代位选择不同的精灵';
     if (new Set(training).size !== BREED_SLOTS) return '请选择 4 只不同的练级精灵';
@@ -73,7 +78,8 @@
     if (ditto.id !== game.DITTO || [...parentIds, ...training].some((uid) => byUid.get(uid).m.id === game.DITTO)) {
       return '百变怪只能选在百变怪栏';
     }
-    const test = { ...game.S, pension: { ...game.S.pension, mons: [ditto, ...parents].map((mon) => ({ mon })) } };
+    const test = { ...game.S, pension: { ...game.S.pension, mons: [...parents.map((mon) => ({ mon })), { mon: ditto, sup: breedSupports(game) }] } };
+    if (game.penSupports?.().some(({ mon }) => parentIds.includes(mon.uid) || training.includes(mon.uid))) return '亲代和练级精灵需从普通寄放位或 BOX 选择';
     const layers = new Set(eggLayers(test, parents));
     const invalid = parents.find((mon) => !layers.has(mon));
     if (invalid) return `${rawName(invalid.id)}当前无法产蛋，请更换亲代`;
@@ -89,13 +95,13 @@
   }
 
   function breedHasRoster(game, wanted) {
-    const current = (game.S.pension?.mons || []).map(({ mon }) => mon.uid);
+    const current = breedGuests(game).map(({ mon }) => mon.uid);
     return current.length === wanted.length && current.every((uid) => wanted.includes(uid));
   }
 
   // The game advances daycare before each move. Remove Ditto first and place it last so a different parent cannot lay mid-swap.
   function breedPlace(game, wanted) {
-    const current = () => game.S.pension?.mons || [];
+    const current = () => breedGuests(game);
     for (const { mon } of [...current()].sort((a, b) => Number(b.mon.id === game.DITTO) - Number(a.mon.id === game.DITTO))) {
       if (mon.id !== game.DITTO && wanted.includes(mon.uid)) continue;
       const result = game.fromPension(mon.uid);
@@ -117,6 +123,29 @@
     else NS.App?.refreshHeader?.();
   }
 
+  function breedPrepareDitto(game, uid) {
+    if (!breedSupports(game)) return;
+    const active = game.pensionDitto();
+    if (active?.uid === uid) return;
+    if (active) {
+      if (game.supportHeld?.(active.uid)) throw new Error('辅助位的百变怪仍在驻场锁定期，请选用它或等待解锁');
+      const result = game.swapPension?.(uid, active.uid);
+      if (!result?.mon || game.pensionDitto()?.uid !== uid) throw new Error(result?.error || '请在游戏内更换百变怪辅助');
+      breedRefresh();
+      return;
+    }
+    if (game.penSupports().length >= game.penOpen('support')) throw new Error('辅助位已满，请在游戏里空出一个辅助位');
+    if (breedGuests(game).some(({ mon }) => mon.uid === uid)) {
+      // The game migrates a legacy Ditto on its next pension tick.
+      if (!game.S.pension.supIn) { game.pensionTick(); if (game.pensionDitto()?.uid === uid) { breedRefresh(); return; } }
+      const result = game.fromPension(uid);
+      if (!result?.mon) throw new Error(result?.error || '无法从普通寄放位领回百变怪');
+    }
+    const result = game.toPension(uid, Infinity, true);
+    if (!result?.mon || game.pensionDitto()?.uid !== uid) throw new Error(result?.error || '无法将百变怪放入辅助位');
+    breedRefresh();
+  }
+
   function breedHatchForms(egg, future) {
     const forms = NS.FORMS;
     const formNow = forms?.hatchForm?.(egg.id) ?? egg.id;
@@ -133,32 +162,25 @@
     return { id, reg, shiny: true };
   }
 
-  function breedEggShiny(game, state, egg, id) {
-    const locked = eggPension().SHINY_LOCK?.includes(id);
-    if (!locked && Number.isInteger(egg.so)) return egg.so === 1;
-    if ('shiny' in egg) return !!egg.shiny;
-    if (locked) return false;
-    if (state.server || !Number.isInteger(egg.k)) return null;
-    return state.roll(egg.k) < game.eggRate({ ...egg, id });
-  }
-
   function breedHatchRisk(game, state, egg, afterOpen = false) {
     const [id] = breedHatchForms(egg, false);
-    const shiny = breedEggShiny(game, state, egg, id);
+    const shiny = eggResult(state, { ...egg, id });
     // For server-rolled eggs, opening can resolve whether it is shiny without collecting it.
     if (!afterOpen && shiny === null && state.server && Number.isInteger(egg.k)) return false;
     return shiny !== false && game.isDup(breedHatchMon(game, egg, id));
   }
 
-  function breedCanKeep(game, state, target, pending) {
+  function breedCanKeep(game, state, pending, targets) {
+    if (!targets.some((forms) => forms.some(Boolean))) return true;
     const save = { ...state.save, mons: [...state.save.mons] };
     return game.sandbox(save, () => {
-      // Try the possible hatch forms of earlier eggs against the native rule on a temporary collection.
+      const sequence = [...pending, ...targets];
+      // Earlier eggs reserve their places; every shiny in the candidate batch must fit.
       function check(index) {
-        if (game.isDup(target)) return false;
-        if (index === pending.length) return true;
-        return pending[index].every((mon) => {
-          if (!mon || game.isDup(mon)) return check(index + 1);
+        if (index === sequence.length) return true;
+        return sequence[index].every((mon) => {
+          if (!mon) return check(index + 1);
+          if (game.isDup(mon)) return index < pending.length && check(index + 1);
           save.mons.push(mon);
           try { return check(index + 1); } finally { save.mons.pop(); }
         });
@@ -168,23 +190,23 @@
   }
 
   function breedChoose(game, state, parents) {
-    const pending = [...state.eggs].sort((a, b) => a.hatchAt - b.hatchAt).map((egg) => breedHatchForms(egg, true).flatMap((id) => {
-      const shiny = breedEggShiny(game, state, egg, id), mon = breedHatchMon(game, egg, id);
+    const projected = (egg) => breedHatchForms(egg, true).flatMap((id) => {
+      const shiny = eggResult(state, { ...egg, id }), mon = breedHatchMon(game, egg, id);
       return shiny === null ? [mon, null] : shiny ? [mon] : [null];
-    })).filter((forms) => forms.some(Boolean));
-    const canKeep = (egg, forms) => forms.every((id) => breedCanKeep(game, state, breedHatchMon(game, egg, id), pending));
+    });
+    const pending = [...state.eggs].sort((a, b) => a.hatchAt - b.hatchAt).flatMap(eggParts).map(projected).filter((forms) => forms.some(Boolean));
+    const shinyCount = (batch) => batch.filter((forms) => forms.some(Boolean)).length;
     // Keep the configured priority even after the game moves a parent to another daycare position.
     for (const parent of parents) {
-      const id = eggSpeciesOf(state, parent.id, state.next);
-      const egg = { id, reg: game.regOf?.(parent) ?? parent.reg, sp: parent.shiny ? 2 : 0, k: state.next, bx: state.charges > 0 };
-      const forms = breedHatchForms(egg, true);
-      const shiny = forms.filter((form) => breedEggShiny(game, state, egg, form) !== false);
-      const boostedEgg = { ...egg, bx: 1 };
-      const boosted = !state.server && !egg.bx && !shiny.length
-        ? forms.filter((form) => breedEggShiny(game, state, boostedEgg, form) === true) : [];
-      if (shiny.length && !canKeep(egg, shiny)) continue;
-      const berry = boosted.length > 0 && canKeep(boostedEgg, boosted);
-      return { parent, berry, shiny: state.server ? null : shiny.length > 0 || berry };
+      const predict = (charges) => eggBatch(state, parent, state.next, charges).map(projected);
+      const base = predict(state.charges);
+      if (!breedCanKeep(game, state, pending, base)) continue;
+      let best = base, berries = 0;
+      for (let extra = 1; !state.server && state.charges + extra <= base.length; extra++) {
+        const boosted = predict(state.charges + extra);
+        if (shinyCount(boosted) > shinyCount(best) && breedCanKeep(game, state, pending, boosted)) { best = boosted; berries = extra; }
+      }
+      return { parent, berries, count: base.length, shiny: state.server ? null : shinyCount(best) };
     }
     return null;
   }
@@ -193,7 +215,7 @@
     const picked = eggParentAt(state, state.next);
     if (!picked) throw new Error('游戏未能识别下一颗蛋的亲代');
     if (picked.uid === parent.uid) return false;
-    const index = game.S.pension.mons.findIndex(({ mon }) => mon.uid === picked.uid);
+    const index = breedGuests(game).findIndex(({ mon }) => mon.uid === picked.uid);
     if (index < 0) throw new Error('未找到目标亲代位置');
     game.reorderPension(parent.uid, index);
     const after = eggRead();
@@ -214,7 +236,12 @@
         const remaining = goal - (+pen.egg || 0) - Math.max(0, gameNow() - (+pen.tick || gameNow()));
         if (remaining <= 100) break;
         const stocked = berries.filter(([key]) => game.itemCount(key) > 0);
-        const choice = stocked.find(([, berry]) => berry.minutes * 60000 >= remaining) || stocked.at(-1);
+        const juice = Math.floor(pen.prep?.juice || 0) > 0 ? pen.prep.jv || game.support?.('juice') || 0 : 0;
+        const gain = (berry) => {
+          const base = berry.minutes * 60000;
+          return base * (1 + (remaining > base ? juice : 0));
+        };
+        const choice = stocked.find(([, berry]) => gain(berry) >= remaining) || stocked.at(-1);
         if (!choice) break;
         const [key] = choice, before = game.itemCount(key);
         const result = game.usePensionBerry(key);
@@ -228,6 +255,30 @@
     }
   }
 
+  async function breedCollect(game, uid, canAct, clearGuests = false) {
+    const state = eggRead(), egg = state?.eggs.find((item) => item.uid === uid);
+    if (!egg || !game.eggReady(egg) || !canAct()) return {};
+    if (breedHatchRisk(game, state, egg)) return { protected: egg };
+    const opened = await game.openEgg(uid);
+    if (!canAct()) return {};
+    if (!opened?.ok) return { wait: opened?.wait || 'retry' };
+    const after = eggRead(), live = after?.eggs.find((item) => item.uid === uid);
+    if (!live || !game.eggReady(live)) return {};
+    if (breedHatchRisk(game, after, live, true)) return { protected: live };
+    // A locked Ditto still breeds with training guests as soon as there is room. Clear them before freeing a full slot.
+    if (clearGuests && breedSupports(game) && after.eggs.length >= BREED_SLOTS) {
+      breedPlace(game, []);
+      const settled = eggRead(), current = settled?.eggs.find((item) => item.uid === uid);
+      if (!current) return {};
+      if (breedHatchRisk(game, settled, current, true)) return { protected: current };
+    }
+    const result = game.hatchEgg(uid);
+    if (!result || result.error) throw new Error(`收蛋失败：${result?.error || '游戏未确认孵化'}`);
+    game.save();
+    breedRefresh();
+    return { result };
+  }
+
   async function breedTick() {
     const who = breedProfile(), run = breedRun, game = NS?.Game;
     if (!who || !run || breedBusy || !breedCanAct(run, game)) return;
@@ -235,7 +286,7 @@
     try {
       if (!breedSupported(game) || !breedCapacity(game)) throw new Error('需要解锁 4 个蛋位和 4 个寄放位');
       // Let a manual hatch finish before attempting to collect its egg.
-      if (document.querySelector('#pen-eggs .pen-egg.hatching')) return;
+      if (document.querySelector('#pen-eggs .pen-egg.hatching, #pen-eggs [data-egg][disabled]')) return;
       const pen = game.S.pension;
       const state = eggRead();
       if (!state) return;
@@ -245,25 +296,19 @@
       const protection = protectedEggs.length ? ` · ${protectedEggs.length} 颗成熟蛋暂缓收取（闪光可能转经验）` : '';
       if (ready) {
         if (Date.now() < breedRetryAt) return;
-        const opened = await game.openEgg(ready.uid);
-        if (!breedCanAct(run, game)) return;
-        if (!opened?.ok) {
-          if (opened?.wait === 'off' || opened?.wait === 'auth') throw new Error('收蛋需要登录游戏账号');
+        const collected = await breedCollect(game, ready.uid, () => breedCanAct(run, game), true);
+        if (collected.wait) {
+          if (['off', 'auth'].includes(collected.wait)) throw new Error('收蛋需要登录游戏账号');
           breedRetryAt = Date.now() + 30_000;
           breedMessage = '暂时无法收蛋，30 秒后重试';
           return;
         }
-        const after = eggRead(), stillReady = after?.eggs.find((egg) => egg.uid === ready.uid);
-        if (!stillReady || !game.eggReady(stillReady)) return;
-        if (breedHatchRisk(game, after, stillReady, true)) {
-          breedMessage = `${rawName(stillReady.id)}的蛋暂缓收取：闪光可能转成经验`;
-          return;
+        if (collected.protected) {
+          breedMessage = `${rawName(collected.protected.id)}的蛋暂缓收取：闪光可能转成经验`;
+        } else if (collected.result) {
+          const { result } = collected;
+          breedMessage = `已收取${rawName(result.mon?.id ?? result.id ?? ready.id)}${result.mon?.shiny ? '（闪光）' : ''}的蛋${protection}`;
         }
-        const result = game.hatchEgg(stillReady.uid);
-        if (!result || result.error) throw new Error(`收蛋失败：${result?.error || '游戏未确认孵化'}`);
-        game.save();
-        breedRefresh();
-        breedMessage = `已收取${rawName(result.mon?.id ?? result.id ?? ready.id)}${result.mon?.shiny ? '（闪光）' : ''}的蛋${protection}`;
         return;
       }
 
@@ -272,7 +317,8 @@
       const phase = full ? 'train' : 'breed';
       const ids = phase === run.phase ? run.ids : breedIds(store.get(BREED_CONFIG + who, null));
       const { ditto, parents, training } = breedRoster(ids);
-      const wanted = full ? training : [...parents, ditto];
+      const supportMode = breedSupports(game);
+      const wanted = full ? training : supportMode ? parents : [...parents, ditto];
       const changing = !breedHasRoster(game, wanted);
       const validate = () => {
         const error = breedValidate(game, ids);
@@ -294,24 +340,59 @@
         return;
       }
 
+      if (supportMode) {
+        if (game.pensionDitto()?.uid !== ditto) {
+          validate();
+          breedPrepareDitto(game, ditto);
+        }
+      }
       const berryKey = eggPension().SHINY_BERRY;
       const fallback = (choice, next) => {
-        const outOfBerry = choice?.berry && (!berryKey || !game.itemCount(berryKey));
+        const outOfBerry = choice?.berries > 0 && (!berryKey || game.itemCount(berryKey) < choice.berries);
         if (choice && !outOfBerry) return false;
-        if (!breedHasRoster(game, training)) { validate(); breedPlace(game, training); breedRefresh(); }
-        if (outOfBerry) breedStop(`蛋 #${next} 需要靛莓果。已切到练级，补货后可重新启动${protection}`);
+        // With an active Ditto, training guests could lay an unplanned egg in an open slot.
+        const fallbackRoster = supportMode ? [] : training;
+        if (!breedHasRoster(game, fallbackRoster)) { validate(); breedPlace(game, fallbackRoster); breedRefresh(); }
+        const stage = supportMode ? '已清空普通寄放位' : '已切到练级';
+        if (outOfBerry) breedStop(`蛋 #${next} 需要靛莓果（${choice.berries} 颗） · ${stage}，补货后可重新启动${protection}`);
         else {
           remember('train');
-          breedMessage = `蛋 #${next} 的已选亲代都可能让闪光转经验 · 已暂停补蛋，练级中${protection}`;
+          breedMessage = `蛋 #${next} 的已选亲代都可能让闪光转经验 · 已暂停补蛋，${stage}${protection}`;
         }
         return true;
       };
-      if (changing) {
-        const owned = [...(pen?.mons || []).map(({ mon }) => mon), ...game.S.mons];
-        if (fallback(breedChoose(game, state, parents.map((uid) => owned.find((mon) => mon.uid === uid))), state.next)) return;
-        breedPlace(game, wanted);
+      const feed = (count) => {
+        if (!count) return;
+        const before = +game.S.pension.bx || 0;
+        for (let i = 0; i < count; i++) {
+          if (!game.feedDittoBerry()) throw new Error('靛莓果未生效，已暂停喂果');
+        }
+        if ((+game.S.pension.bx || 0) !== before + count) throw new Error('靛莓果未生效，已暂停喂果');
+      };
+      if (!breedHasRoster(game, wanted)) {
+        const owned = [...breedGuests(game).map(({ mon }) => mon), ...game.S.mons];
+        const setup = eggRead();
+        const choice = breedChoose(game, setup, parents.map((uid) => owned.find((mon) => mon.uid === uid)));
+        if (fallback(choice, setup.next)) return;
+        if (supportMode) {
+          breedPlace(game, []);
+          const empty = eggRead();
+          const fresh = breedChoose(game, empty, parents.map((uid) => game.S.mons.find((mon) => mon.uid === uid)));
+          if (fallback(fresh, empty.next)) return;
+          feed(fresh.berries);
+          const roll = empty.roll(empty.next, 1);
+          let size = 0;
+          for (const uid of [fresh.parent.uid, ...parents.filter((uid) => uid !== fresh.parent.uid)]) {
+            // Keep the chosen parent in the rolled slot at every intermediate roster size.
+            const before = Math.floor(roll * size), target = Math.floor(roll * (size + 1));
+            const result = game.toPension(uid, target > before ? before : size);
+            if (!result?.mon) throw new Error(result?.error || '寄放亲代失败');
+            size++;
+            if (eggRead()?.next !== empty.next) { breedRefresh(); return; }
+          }
+        } else breedPlace(game, wanted);
       }
-      const after = changing ? eggRead() : state;
+      const after = eggRead();
       const candidates = parents.map((uid) => after?.parents.find((mon) => mon.uid === uid));
       if (!after || after.parents.length !== parents.length || candidates.some((mon) => !mon)) {
         throw new Error('当前亲代无法产蛋，请检查培育屋');
@@ -321,15 +402,13 @@
       if (fallback(choice, after.next)) return;
       const reordered = breedSetLayer(game, after, choice.parent);
       remember('breed');
-      if (choice.berry && (!game.feedDittoBerry() || eggRead()?.charges !== after.charges + 1)) {
-        throw new Error('靛莓果未生效，已暂停喂果');
-      }
+      feed(choice.berries);
       const laid = game.S.pension.eggs.length, goal = game.pensionEggGoal();
       if (!goal) throw new Error('游戏未开始计算产蛋时间');
       const used = breedAccel(game, goal, laid);
-      if (changing || reordered || choice.berry || used) breedRefresh();
+      if (changing || reordered || choice.berries || used) breedRefresh();
       const count = game.S.pension.eggs.length;
-      const prediction = choice.shiny === null ? '闪光未知' : choice.shiny ? '预测闪光' : '预测普通';
+      const prediction = choice.shiny === null ? '闪光未知' : choice.shiny ? `预测闪光${choice.count > 1 ? ` ${choice.shiny}/${choice.count}` : ''}` : '预测普通';
       const priority = BREED_PARENT_SLOTS.findIndex((slot) => ids[slot] === choice.parent.uid) + 1;
       breedMessage = `${count}/4 个蛋位 · #${after.next} 亲代 ${priority}：${rawName(choice.parent.id)} · ${prediction}${count > laid ? '，已产出' : '，等待产出'}${protection}`;
     } catch (error) {
@@ -339,25 +418,39 @@
     }
   }
 
-  window.__pcgBreedBridge = ({ action, ids, profile } = {}) => {
+  window.__pcgBreedBridge = ({ action, ids, profile, uid } = {}) => {
     if (action === 'stop') breedStop('已停止自动培育');
     const who = breedProfile(), game = NS?.Game;
     if (!who || !breedSupported(game)) return { error: '等待游戏存档载入或当前版本不支持自动培育' };
     const key = BREED_CONFIG + who;
-    const cap = game.pensionUnlocked() ? game.penOpen('eggs') : 0;
-    const slots = game.pensionUnlocked() ? game.penOpen('slots') : 0;
+    const unlocked = game.pensionUnlocked(), supportMode = breedSupports(game);
+    const cap = unlocked ? game.penOpen('eggs') : 0, slots = unlocked ? game.penOpen('slots') : 0;
+    const supports = game.penSupports?.() || [];
     const state = () => ({ who, ids: breedIds(store.get(key, null)), running: !!breedRun, busy: breedBusy,
-      cap, slots, message: breedMessage || `已解锁 ${cap}/4 个蛋位、${slots}/4 个寄放位` });
+      eggs: game.S.pension?.eggs?.length || 0, cap, slots, parentLimit: supportMode ? 4 : 3,
+      supportLimit: supportMode && unlocked ? game.penOpen('support') : 0,
+      supports: supports.map(({ mon }) => ({ uid: mon.uid, name: rawName(mon.id), shiny: !!mon.shiny, ditto: mon.id === game.DITTO })),
+      message: breedMessage || `已解锁 ${cap}/4 个蛋位、${slots}/4 个寄放位` });
     if (action === 'stop' || action === 'state') return state();
+    if (action === 'collect') {
+      const stopEpoch = breedStopEpoch;
+      const canAct = () => stopEpoch === breedStopEpoch && !breedRun && game.S?.trainer && trainerKey() === who && ownsGameLock() &&
+        !document.hidden && !NS.Cloud?.checking && !catchUpOwed() && document.querySelector('#screen-pension.active');
+      if (breedBusy || !canAct() || typeof uid !== 'string') return {};
+      breedBusy = true;
+      return breedCollect(game, uid, canAct).then(({ result, protected: blocked, wait }) => ({ collected: !!result, protected: !!blocked, wait }))
+        .finally(() => { breedBusy = false; });
+    }
     if (action === 'options') {
-      const available = heldMons().filter(({ m, at }) => m.uid && (!at || at === 'daycare'));
+      const supportIds = new Set(supports.map(({ mon }) => mon.uid));
+      const available = heldMons().filter(({ m, at }) => m.uid && (!at || at === 'daycare') && (m.id === game.DITTO || !supportIds.has(m.uid)));
       const candidates = available.map(({ m }) => m).filter(({ id }) => id !== game.DITTO);
       const fertile = new Set(eggLayers(game.S, candidates));
       const forecast = eggRead();
       return { ...state(), mons: available.map(({ m, at }) => ({ uid: m.uid, ditto: m.id === game.DITTO,
         egg: forecast && fertile.has(m) ? rawName(eggSpeciesOf(forecast, m.id)) : '',
-        name: rawName(m.id), reg: regionName(m.reg), shiny: !!m.shiny, level: m.level,
-        daycare: at === 'daycare', team: game.S.team?.includes(m.uid) })) };
+        name: rawName(m.id), reg: regionName(m.reg), shiny: !!m.shiny, fav: !!m.fav, level: m.level,
+        daycare: at === 'daycare', support: supportIds.has(m.uid), team: game.S.team?.includes(m.uid) })) };
     }
     if (action !== 'save' && action !== 'start') return { error: '未知自动培育操作' };
     if (profile !== who) return { error: '游戏存档已切换，请刷新名单后重试' };

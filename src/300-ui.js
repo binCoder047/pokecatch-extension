@@ -534,6 +534,21 @@
       stoneKind = oneOf(b.dataset.stonekind, ['normal', 'shiny'], 'normal'); store.set('stoneKind', stoneKind); stonePage = 0; stoneOpen = null; body.scrollTop = 0; render(true);
     }));
     body.addEventListener('input', (e) => { const ask = e.target.dataset?.tryAsk; if (ask) tryAsk(ask, e.target.value); });
+    const searchShinyOptions = (e) => {
+      if (!e.target.matches('[data-shopt-q]')) return;
+      shinyOptQuery = e.target.value;
+      shinyOptPage = 0;
+      if (!e.isComposing) render(true);
+    };
+    body.addEventListener('input', searchShinyOptions);
+    body.addEventListener('compositionend', searchShinyOptions);
+    body.addEventListener('change', (e) => {
+      if (!e.target.matches('[data-shopt-sort]')) return;
+      shinyOptView = e.target.value === 'all' ? 'all' : 'heat';
+      store.set('shinyOptView', shinyOptView);
+      shinyOptPage = 0;
+      render(true);
+    });
     // The Mega Raids' least share of wins; an emptied box keeps what it had
     body.addEventListener('change', (e) => {
       const min = e.target.closest?.('[data-raid-min]');
@@ -693,8 +708,6 @@
       if (choose) { chooseShiny(+choose.dataset.shchoose, +choose.dataset.shn, (choose.dataset.shdraw || '').split(',').filter(Boolean)); return; }
       const optPage = e.target.closest('[data-shopt-page]');
       if (optPage) { shinyOptPage = Math.max(0, shinyOptPage + +optPage.dataset.shoptPage); render(true); return; }
-      const optView = e.target.closest('[data-shopt-view]');
-      if (optView) { shinyOptView = optView.dataset.shoptView === 'all' ? 'all' : 'heat'; store.set('shinyOptView', shinyOptView); shinyOptPage = 0; render(true); return; }
       const optN = e.target.closest('[data-shopt-n]');
       if (optN) { shinyOptN = +optN.dataset.shoptN; shinyOptPage = 0; render(true); return; }
       // Where a held shiny passes battles (Stay put, or a region and then its chapter) and the League it waits in
@@ -1039,4 +1052,3 @@
   function syncControls() {
     if (btn) btn.classList.toggle('cc-on', rulesAccepted && !!(autoMode() || shinyAuto || extrasOn().length));
   }
-

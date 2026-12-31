@@ -89,7 +89,7 @@
       if (!searches.has(id)) searches.set(id, ugTunnel(r.odds, pool, starts, [r.n], job, false));
       return searches.get(id);
     };
-    const taken = (r) => new Set(runs.flatMap((x) => (x !== r && x.team ? x.team.mons.map((m) => m.uid) : [])));
+    const taken = (r) => new Set(runs.flatMap((x) => (x !== r && x.team ? x.team.mons.map(ugMonUseKey) : [])));
     const find = async (r) => { const s = await search(r), got = await s.pick(taken(r)); return got && s.team(got); };
     const settle = async (r, mons) => (await search(r)).team({ ps: mons.map((m) => byUid.get(m.uid)) });
     const on = async (r, odds, t) => (await ugOn(t.mons, odds, t.start, r.n, job)).value;
@@ -214,8 +214,7 @@
     if (!x.mons) return true;
     const G = NS.Game, candy = wait ? new Set() : ugCandy(), lp = ugLentPool();
     const mons = x.mons.map((m) => { let r = null; try { r = G.getMon(m.uid); } catch {} return r || lp.find((z) => String(z.uid) === String(m.uid)) || null; });
-    const allowed = (m) => { if (m?.lent) return true; try { return G.can(m, 'region', 'sinnoh') == null; } catch { return false; } };
-    return !mons.some((m) => !m || st.used[m.uid] || candy.has(m.uid) || !allowed(m)) && ugCanGo(mons.map((mon) => ({ mon })));
+    return !mons.some((m) => ugUnavailable(st, m) || candy.has(m.uid)) && ugCanGo(mons.map((mon) => ({ mon })));
   }
   // The plan's bays that send now: each free now (or back) whose three can still go, whatever the others do; on known
   // seeds, as each leaves on its number, only those first in the order to send them
@@ -470,4 +469,3 @@
     ugLog = { teams: ugLog.teams.slice(0, UG_LOG_TEAMS), seen: ugLog.seen.slice(-UG_LOG_SEEN), runs: ugLog.runs.slice(-UG_LOG_RUNS) };
     store.set('ugLog', ugLog);
   }
-

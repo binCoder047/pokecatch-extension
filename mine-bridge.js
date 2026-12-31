@@ -5,7 +5,8 @@
 
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
   const LANG_RE=/\/bundle\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
-  let sbFrame=null,sbPort=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0;
+  let sbFrame=null,sbPort=null,sbOpening=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0;
+  let replayBundle=null;
   const sbPending=new Map();
 
   // v4.4：地下「显示归来时间」——默认开启（工具箱 localStorage 的 cc-ugEta 或本扩展存储里为 false 时关闭；
@@ -70,7 +71,8 @@
 
   function openSandbox(){
     if(sbPort)return Promise.resolve(sbPort);
-    return new Promise((resolve,reject)=>{
+    if(sbOpening)return sbOpening;
+    sbOpening=new Promise((resolve,reject)=>{
       const url=chrome?.runtime?.getURL?.('ug-sandbox.html');
       if(!url)return reject(new Error('no sandbox url'));
       if(sbFrame){try{sbFrame.remove();}catch{}sbFrame=null;}
@@ -109,7 +111,8 @@
       iframe.addEventListener('error',()=>{clearTimeout(timer);try{iframe.remove();}catch{}sbFrame=null;reject(new Error('sandbox load error'));},{once:true});
       (document.documentElement||document.body).appendChild(iframe);
       sbFrame=iframe;
-    });
+    }).finally(()=>{sbOpening=null;});
+    return sbOpening;
   }
 
   function sbCall(payload,timeoutMs=25000){
@@ -147,9 +150,35 @@
     return sbBooting;
   }
 
+  async function replayArceus(request){
+    const url=activeBundleUrl();
+    if(!url||new URL(url).origin!==location.origin)throw new Error('game bundle not found');
+    if(replayBundle?.url!==url){
+      const bundle={url};
+      bundle.source=fetch(url,{credentials:'same-origin',mode:'same-origin'}).then(async res=>{
+        if(!res.ok)throw new Error('fetch bundle failed');
+        return res.text();
+      }).catch(err=>{
+        if(replayBundle===bundle)replayBundle=null;
+        throw err;
+      });
+      replayBundle=bundle;
+    }
+    const src=await replayBundle.source;
+    await openSandbox();
+    return sbCall({type:'arceus-replay',src,request},8000);
+  }
+
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin||!event.data)return;
     const msg=event.data;
+    if(msg.type==='pcg-arceus-replay'){
+      replayArceus(msg.request).then(
+        result=>window.postMessage({type:'pcg-arceus-replay-result',id:msg.id,result},location.origin),
+        ()=>window.postMessage({type:'pcg-arceus-replay-result',id:msg.id,result:{end:'failed'}},location.origin)
+      );
+      return;
+    }
     if(msg.type==='pc-ch:d'){
       pending.get(msg.id)?.(msg.data);
       return;
@@ -202,7 +231,8 @@
     return new Promise(resolve=>{
       const id=crypto.randomUUID();
       function settle(data){clearTimeout(timeout);pending.delete(id);resolve(data);}
-      const timeout=setTimeout(()=>settle({error:op==='trade-scan'?'读取交换热度超时，请刷新游戏页后重试。':op==='trade-prepare'?'打开交换页面超时，请刷新游戏页后重试。':op==='raid-auto-start'?'异色团体战配队计算超时，请保持游戏页面在前台后重试。':localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),calculation?(op==='search-run'?185000:8000):(op==='train-op'||op==='battle-op'||op==='ui-op')?20000:op==='candy-feed'||op==='raid-auto-start'||(op==='pokeblock'&&request.options?.op==='feed')?90000:op==='trade-scan'?15000:op==='trade-prepare'?30000:1400);
+      const verifySweep=op==='elite-apply'&&request.options?.verify;
+      const timeout=setTimeout(()=>settle({error:verifySweep?'胜率复核超时。':op==='trade-scan'?'读取交换热度超时，请刷新游戏页后重试。':op==='trade-prepare'?'打开交换页面超时，请刷新游戏页后重试。':op==='raid-auto-start'?'异色团体战配队计算超时，请保持游戏页面在前台后重试。':localRead?'暂未读到游戏数据。':'未能连接地下通道，请刷新游戏页。'}),verifySweep?8000:calculation?(op==='search-run'?185000:8000):(op==='train-op'||op==='battle-op'||op==='ui-op')?20000:op==='candy-feed'||op==='raid-auto-start'||(op==='pokeblock'&&request.options?.op==='feed')?90000:op==='trade-scan'?15000:op==='trade-prepare'?30000:1400);
       pending.set(id,settle);
       const details = calculation ? {
         day:request.day,start:request.start,runN:request.runN,ten:request.ten,deepMode:request.deepMode,

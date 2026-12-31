@@ -115,12 +115,23 @@
       return fn(...names.map((k) => env.g[k]), slot);
     }
 
-    function bootGame(src) {
+    function bootGame(src, replay) {
       const env = makeEnv(globalThis, 'zh-Hans');
+      if (replay) {
+        env.g.Date = new Proxy(Date, {
+          get: (target, key) => key === 'now' ? () => replay.at : Reflect.get(target, key),
+          construct: (target, args) => new target(...(args.length ? args : [replay.at])),
+          apply: () => new Date(replay.at).toString(),
+        });
+        env.g.Math.random = () => {
+          if (replay.running) replay.unseeded = true;
+          return Math.random();
+        };
+      }
       const slot = { ns: null };
       let code = String(src || '');
       // 快速推演（ug-swift.js）：先让游戏脚本把内部推演函数露出来，认不出就原样退回游戏自己的算法
-      if (swiftKit && typeof swiftKit.expose === 'function') {
+      if (!replay && swiftKit && typeof swiftKit.expose === 'function') {
         try { code = swiftKit.expose(code, '__ugSlot'); } catch {}
       }
       let hooked = 0;
@@ -168,6 +179,55 @@
         if (slot.inner && swiftKit && typeof swiftKit.create === 'function') swift = swiftKit.create(ns, slot.inner);
       } catch {}
       return { ns, env, swift, swiftChecked: false, swiftOk: false };
+    }
+
+    function replayArceus(src, { saveJson, at, version, edition, ends, types, hp, team }) {
+      const save = JSON.parse(saveJson), last = Math.round(save.lastTick);
+      const z = save.adv?.zone, prior = save.elite?.[493]?.cx;
+      const same = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+      const unverified = { end: 'unverified' };
+      if (!Number.isSafeInteger(at) || !Number.isSafeInteger(last) || !Number.isSafeInteger(ends) ||
+          at <= last || at >= ends || !Number.isInteger(edition) || edition < 1 || save.wb?.fight?.n !== edition ||
+          z?.id !== 493 || (z.foe ?? z.id) !== 493 || z.chroma !== 2 || z.won || z.riddle ||
+          save.adv?.pending || save.adv?.event || save.adv?.tower || save.adv?.league ||
+          (prior?.caught && prior.ed === edition) || !Array.isArray(types) || types.length !== 3 ||
+          new Set(types).size !== 3 || !types.every(t => typeof t === 'string' && t) ||
+          !Array.isArray(hp) || hp.length !== 4 || !hp.every(n => Number.isFinite(n) && n > 0)) return unverified;
+
+      // Adventure.offline remembers its previous call even within Game.sandbox.
+      // Give each replay a fresh game, separate from the title and the mining engine.
+      const clock = { at, running: false, unseeded: false };
+      const { ns } = bootGame(src, clock);
+      const { Game: G, Adventure: A, CONFIG: C, WorldBoss: WB, LegendZones: LZ } = ns;
+      if (C.VERSION !== version || at - last > C.OFFLINE_MAX_MS) return unverified;
+      return G.sandbox(save, () => {
+        const state = WB.state(), mons = G.teamMons();
+        if (Math.round(G.time()) !== at || state.phase !== 'capture' || state.n !== edition || state.captureEnd !== ends ||
+            !same(WB.trio(), types) || !same(WB.trioHp(), hp) || JSON.stringify(mons) !== team ||
+            !mons.length || LZ.chromaStage(493) !== 2) return unverified;
+        if (!G.hasRoom()) return { end: 'full' };
+        clock.running = true;
+        const run = A.offline(at - last), stop = {};
+        let caught = null;
+        run.onPrize = () => {
+          if (!run.sum.captures.some(c => c.id === 493 && c.shiny)) return;
+          const rec = save.elite?.[493]?.cx, mon = G.getMon(rec?.uid);
+          const played = run.mark().played;
+          if (rec?.ed === edition && rec.caught && mon?.id === 493 && mon.shiny && same(mon.wbt, types) &&
+              Number.isFinite(played) && played > 0 && played <= at - last) {
+            caught = { end: 'caught', played, steps: run.sum.steps, tries: rec.tries };
+          }
+          throw stop;
+        };
+        try {
+          // The native deadline uses performance.now(), independently of the replay clock.
+          if (!run.run(performance.now() + 2000)) return { end: 'failed' };
+        } catch (err) {
+          if (err !== stop) throw err;
+          return !clock.unseeded && caught ? caught : unverified;
+        } finally { clock.running = false; }
+        return clock.unseeded ? unverified : { end: null, steps: run.sum.steps, won: run.sum.battles, lost: run.sum.defeats };
+      });
     }
 
     let booted = null;
@@ -308,6 +368,8 @@
         if (JSON.stringify(keys(a.items)) !== JSON.stringify(keys(b.items))) return false;
         return keys(a.items).every((k) => a.items[k] === b.items[k]);
       };
+      // 阿尔宙斯由原生引擎按对手切换已有属性形态，快速引擎只支持固定形态。
+      if (freshMons().some((m) => G.isArceus?.(m.id))) return project(await runOne(false, detail));
       // 首次使用直接推演时，用同一场和游戏原本的算法逐项核对；有一项不同就停用直接推演
       if (booted.swift && !booted.swiftChecked) {
         booted.swiftChecked = true;
@@ -337,7 +399,7 @@
       return { bundle: bootedBundle };
     }
 
-    return { bootGame, boot, loadSave, runSim };
+    return { bootGame, boot, loadSave, runSim, replayArceus };
   }
 
   function workerEntry(factorySource, swiftSource) {
@@ -503,6 +565,11 @@
   async function handleMessage(port, msg) {
     const { id, type } = msg || {};
     const reply = (ok, data, error) => port.postMessage({ id, ok, data, error });
+    if (type === 'arceus-replay') {
+      try { reply(true, localRuntime.replayArceus(msg.src, msg.request)); }
+      catch (e) { reply(false, null, String(e?.message || e)); }
+      return;
+    }
     if (type === 'boot') {
       try {
         const wantCount = targetWorkerCount(msg.corePct);
@@ -591,6 +658,6 @@
     });
   }
   if (typeof module === 'object' && module.exports) {
-    module.exports = { bootGame: localRuntime.bootGame, loadSave: localRuntime.loadSave, runSim: localRuntime.runSim };
+    module.exports = { bootGame: localRuntime.bootGame, loadSave: localRuntime.loadSave, runSim: localRuntime.runSim, replayArceus: localRuntime.replayArceus };
   }
 })();

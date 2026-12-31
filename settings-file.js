@@ -18,9 +18,9 @@
       p:spiderTradeFirstStageEnabled p:spiderTradeVerdictEnabled p:spiderTradeMarketEnabled p:spiderTradeKeepEnabled p:spiderTradeRegion
       #p:spiderTradeHeatMode #p:spiderTradeHeatView #p:spiderTradeHeatScope #o:spiderTradeHeatFilters`],
     ['Mega 石刷取', 'a:megaBatchTargets o:megaQueueSort p:megaAutoConfirmReward p:megaAutoOptimizeRaid p:megaAutoEatBerry p:megaCompactView'],
-    ['战斗与扫荡', `a:spiderEliteExclusions p:spiderEliteIgnoreMining p:spiderEliteHideCleared p:spiderEliteHideTiers p:spiderEliteSweepCatchNormal
-      p:spiderEliteSweepCatchShiny a:spiderEliteSweepLegends a:spiderEliteSweepLeagues p:spiderEliteActiveMode p:spiderEliteSweepRate p:spiderEliteRuns
-      p:spiderEliteAutoBan p:spiderEliteSkipGem a:spiderDailyTasks a:spiderDailyOrder o:spiderSimBoxV1`],
+    ['战斗与扫荡', `a:spiderEliteExclusions p:spiderEliteSweepCatchNormal
+      p:spiderEliteSweepCatchShiny a:spiderEliteSweepLegends a:spiderEliteSweepLeagues p:spiderEliteActiveMode p:spiderEliteSweepRate
+      p:spiderEliteAutoBan p:spiderEliteSkipGem a:spiderDailyTasks a:spiderDailyOrder`],
     ['异色与孵蛋', `p:spiderEggPredictEnabled o:spiderEggPredictCols p:spiderEggPredictDocked p:spiderRoadPredictEnabled o:spiderRoadCustomSort
       @p:pcgFriendSortMode`],
     ['地下通道', 'p:spiderMineReturnEta #o:pcgMinePanelStateV2 @o:cc-mineScoreCfg'],

@@ -530,8 +530,8 @@
     if(key==='alakazite') return dom.pusher
       ? {ready:true,mode:'pusher',reason:'推币机可用，使用游戏原生自动投币'}
       : {reason:'等待推币机入口和自动投币按钮可用'};
-    if(weekly[key]) return dom.weekly===weekly[key]
-      ? {mode:'weekly',reason:'本周精英 Mega 开放 · 游戏没有一键优化，暂不自动挑战'}
+    if(weekly[key]) return (dom.weeklyBosses || [dom.weekly]).includes(weekly[key])
+      ? {ready:true,mode:'weekly',weeklyId:weekly[key],reason:'每周 Mega 开放 · 按所选首领独立推进，开战前复核队伍'}
       : {reason:'等待对应的每周 Mega 挑战入口开放'};
     if(rankSpecies[key]){
       const rank=bestRank(save,key,variant)??0;

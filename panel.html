@@ -15,7 +15,7 @@
     <button id="toggle-casino" class="module-shortcut" type="button" aria-expanded="false" aria-controls="casino-module" aria-label="游戏城预测" title="游戏城预测"><span aria-hidden="true">7</span></button>
     <button id="toggle-mine" class="module-shortcut" type="button" aria-expanded="false" aria-controls="mine-module" aria-label="地下通道" title="地下通道"><span aria-hidden="true">⛏</span></button>
     <button id="toggle-pokeblock" class="module-shortcut" type="button" aria-expanded="false" aria-controls="pokeblock-module" aria-label="宝可方块预测" title="宝可方块预测"><span aria-hidden="true">▧</span></button>
-    <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="传说精英联盟模拟" title="传说精英联盟模拟"><span aria-hidden="true">模</span></button>
+    <button id="toggle-elite" class="module-shortcut" type="button" aria-expanded="false" aria-controls="elite-module" aria-label="扫荡与日常" title="扫荡与日常"><span aria-hidden="true">扫</span></button>
     <button id="toggle-train" class="module-shortcut" type="button" aria-expanded="false" aria-controls="train-module" aria-label="自定义模拟 / 培养方案" title="自定义模拟 / 培养方案"><span aria-hidden="true">练</span></button>
     <button id="toggle-battle" class="module-shortcut" type="button" aria-expanded="false" aria-controls="battle-module" aria-label="对战预测" title="对战预测"><span aria-hidden="true">战</span></button>
     <button id="toggle-craft" class="module-shortcut" type="button" aria-expanded="false" aria-controls="craft-module" aria-label="宝石自动合成" title="宝石自动合成"><svg class="craft-gem-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9.2" stroke="currentColor" stroke-width="2"/><path d="M5.2 9.2A7.5 7.5 0 0 1 14.5 5.2" stroke="currentColor" stroke-width="1.3" stroke-linecap="round" opacity=".5"/><path d="M8.5 16.5v-8.8h1.8l1.2 1.8h4.8v2.2h-3.6v1.2h3.1v1.7h-4.3v1.9H8.5Z" fill="currentColor"/><circle cx="10.4" cy="10.8" r=".85" fill="#fff"/></svg></button>
@@ -173,75 +173,21 @@
   </div>
 </section>
 <section id="elite-module" class="module-content" hidden aria-labelledby="elite-title">
-  <header class="module-header"><h2 id="elite-title">传说精英联盟模拟</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
+  <header class="module-header"><h2 id="elite-title">扫荡与日常</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll elite-scroll">
-    <div class="elite-intro">
-      <p class="elite-explanation">本地内置配队模拟引擎（<a href="https://ranni0225.github.io/some-random-bugs/" target="_blank" rel="noopener noreferrer">原站链接</a> · 原作者 <strong class="elite-author-credit">Shiao Quranni0225</strong> · 免梯子离线运行）</p>
-    </div>
     <div id="elite-launch" class="elite-card" hidden>
-      <button id="elite-load" class="primary" type="button">重新初始化引擎</button>
+      <button id="elite-load" class="primary" type="button">重新读取游戏数据</button>
     </div>
     <p id="elite-status" role="status"></p>
     <form id="elite-form" class="elite-form" hidden>
-      <div class="elite-mode-tabs" role="tablist" aria-label="模拟模式">
-        <button type="button" class="elite-mode-tab" data-mode="legend_elite" aria-pressed="true">传说精英</button>
-        <button type="button" class="elite-mode-tab" data-mode="league_elite" aria-pressed="false">精英联盟</button>
-        <span class="elite-mode-divider" aria-hidden="true"></span>
-        <button type="button" class="elite-mode-tab" data-mode="world_boss" aria-pressed="false">世界首领</button>
-        <button type="button" class="elite-mode-tab" data-mode="mega_raid" aria-pressed="false">传说团体战</button>
-        <button type="button" class="elite-mode-tab" data-mode="candy" aria-pressed="false">糖果工厂</button>
-        <button type="button" class="elite-mode-tab" data-mode="bloc" aria-pressed="false">宝可方块首领</button>
-        <button type="button" class="elite-mode-tab" data-mode="tower" aria-pressed="false">对战塔</button>
-        <button type="button" class="elite-mode-tab elite-mode-simbox" data-mode="simbox" aria-pressed="false">模拟BOX</button>
-        <span class="elite-mode-divider elite-mode-divider-extra" aria-hidden="true"></span>
-        <button type="button" class="elite-mode-tab elite-mode-sweep" data-mode="sweep" aria-pressed="false">一键扫荡</button>
+      <div class="elite-mode-tabs" role="tablist" aria-label="自动任务">
+        <button type="button" class="elite-mode-tab elite-mode-sweep" data-mode="sweep" aria-pressed="true">一键扫荡</button>
         <button type="button" class="elite-mode-tab elite-mode-daily" data-mode="daily" aria-pressed="false">一键日常</button>
       </div>
       <div class="elite-main">
-        <div class="elite-card elite-config-card">
-          <div id="elite-daily-info" class="elite-daily-info" hidden></div>
-          <div class="elite-grid" id="elite-grid">
-            <label data-modes="legend_elite">传说挑战<select id="elite-boss"></select></label>
-            <label data-modes="legend_elite">难度<select id="elite-tier">
-              <option value="0" hidden disabled>普通捕捉</option>
-              <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
-              <option value="4">精英 IV</option><option value="5">精英 V</option><option value="6">✦ 异色</option>
-            </select></label>
-
-            <label data-modes="league_elite" hidden>联盟地区<select id="elite-league-region"></select></label>
-            <label data-modes="league_elite" hidden>难度<select id="elite-league-tier">
-              <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
-              <option value="4">精英 IV</option><option value="5">精英 V</option>
-            </select></label>
-
-            <label data-modes="mega_raid" hidden>传说团体战<select id="elite-mega-boss"></select></label>
-            <label data-modes="mega_raid" hidden>难度<select id="elite-mega-tier">
-              <option value="1">精英 I</option><option value="2">精英 II</option><option value="3">精英 III</option>
-              <option value="4">精英 IV</option><option value="5">精英 V</option><option value="6">✦ 异色</option>
-            </select></label>
-
-            <label data-modes="tower" hidden>模拟方式<select id="elite-tower-submode">
-              <option value="single" selected>单层模拟</option>
-              <option value="climb">全盒接力冲层</option>
-            </select></label>
-            <label data-modes="tower" id="elite-tower-floor-label" hidden>目标层数<input id="elite-tower-floor" type="number" min="1" max="250" value="80"></label>
-            <label data-modes="tower" id="elite-tower-maxfloor-label" hidden>冲层上限<input id="elite-tower-maxfloor" type="number" min="10" max="250" value="200"></label>
-            <label data-modes="tower" id="elite-tower-theme1-label" hidden>主题属性 1<select id="elite-tower-theme1"></select></label>
-            <label data-modes="tower" id="elite-tower-theme2-label" hidden>主题属性 2<select id="elite-tower-theme2"></select></label>
-          </div>
-          <div class="elite-action-row" id="elite-action-row">
+        <div class="elite-card elite-config-card" data-modes="sweep">
+          <div class="elite-action-row" id="elite-action-row" data-modes="sweep">
             <div class="elite-left-col" id="elite-left-col">
-              <label id="elite-runs-label">复测场数<select id="elite-runs">
-                <option value="100">100 场</option><option value="300" selected>300 场</option><option value="1000">1000 场</option>
-              </select></label>
-              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-hide-cleared-wrap" data-modes="legend_elite league_elite mega_raid">
-                <span id="elite-hide-cleared-label">隐藏已有闪光</span>
-                <input id="elite-hide-cleared" type="checkbox" role="switch">
-              </label>
-              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-hide-tiers-wrap" data-modes="legend_elite">
-                <span>隐藏已过难度</span>
-                <input id="elite-hide-tiers" type="checkbox" role="switch">
-              </label>
               <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-sweep-normal-wrap" data-modes="sweep" hidden title="开启后，列表变为普通→精英6，先将勾选的未捕获普通传说全部捉一遍（含游走神兽并自动补吃游走果子），再按原逻辑打精英挑战">
                 <span>捕捉普通传说</span>
                 <input id="elite-sweep-catch-normal" type="checkbox" role="switch">
@@ -250,18 +196,14 @@
                 <span>捕捉异色</span>
                 <input id="elite-sweep-catch-shiny" type="checkbox" role="switch">
               </label>
-              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-skip-gem-wrap" data-modes="league_elite sweep" hidden title="开启后，打完精英联盟弹出选择传说宝石窗口时，自动点击放弃/稍后选择，避免卡住（宝石会保留在联盟奖励条中，随时可补领）">
+              <label class="elite-mining-toggle elite-hide-cleared-wrap" id="elite-skip-gem-wrap" data-modes="sweep" hidden title="开启后，打完精英联盟弹出选择传说宝石窗口时，自动点击放弃/稍后选择，避免卡住（宝石会保留在联盟奖励条中，随时可补领）">
                 <span>跳过宝石选择</span>
                 <input id="elite-skip-gem" type="checkbox" role="switch">
               </label>
             </div>
             <div class="elite-right-col">
-              <label class="elite-mining-toggle" title="开启后将正在地下矿洞挖矿的宝可梦一并纳入模拟计算">
-                <span>忽略挖矿</span>
-                <input id="elite-ignore-mining" type="checkbox" role="switch">
-              </label>
-              <label class="elite-mining-toggle elite-hide-cleared-wrap btn-has-tip" id="elite-auto-ban-wrap" data-modes="legend_elite league_elite sweep">
-                <span>自动禁技能 <span class="info-tip tip-right" aria-hidden="true" data-tip="开启后，一键应用配队或一键扫荡出发时，自动禁用推荐的变化技；BOSS 击败或挑战结束后自动复原之前的技能禁用状态。">ⓘ</span></span>
+              <label class="elite-mining-toggle elite-hide-cleared-wrap btn-has-tip" id="elite-auto-ban-wrap" data-modes="sweep">
+                <span>自动禁技能 <span class="info-tip tip-right" aria-hidden="true" data-tip="开启后，原生配队会比较禁用招式后的效果，采用能提高胜率的方案；挑战结束后自动复原之前的技能禁用状态。">ⓘ</span></span>
                 <input id="elite-auto-ban" type="checkbox" role="switch">
               </label>
               <details id="elite-exclusions-wrap" class="elite-exclusions-wrap">
@@ -300,34 +242,6 @@
             <div id="elite-sweep-league-list" class="elite-sweep-chips"></div>
           </div>
         </div>
-        <div id="elite-simbox-panel" class="elite-card elite-sweep-panel" data-modes="simbox" hidden>
-          <div class="elite-sweep-head">
-            <strong>模拟BOX（内部模拟专用，不改游戏存档）</strong>
-            <div class="elite-sweep-head-btns">
-              <button id="elite-simbox-import" type="button">从游戏BOX导入</button>
-              <button id="elite-simbox-clear" type="button">清空</button>
-            </div>
-          </div>
-          <label class="elite-mining-toggle" title="开启后，上方各模拟模式会使用这里的模拟BOX代替真实游戏BOX，只用于计算，不写回游戏">
-            <span>启用模拟BOX进行模拟</span>
-            <input id="elite-simbox-active" type="checkbox" role="switch">
-          </label>
-          <p id="elite-simbox-status" class="elite-sweep-subnote">尚未导入模拟BOX。点「从游戏BOX导入」生成初始阵容。</p>
-          <div class="elite-simbox-tools">
-            <input id="elite-simbox-search" type="search" placeholder="搜索名字/编号" autocomplete="off">
-            <select id="elite-simbox-add-species"><option value="">添加宝可梦…</option></select>
-            <button id="elite-simbox-add" type="button" disabled>＋添加</button>
-          </div>
-          <div id="elite-simbox-list" class="elite-simbox-list"></div>
-          <details id="elite-simbox-advanced" class="elite-simbox-advanced">
-            <summary>全局模拟参数（异色图鉴加成 / 合法性 / 满级推演）</summary>
-            <div id="elite-simbox-global" class="elite-simbox-global"></div>
-            <label class="elite-mining-toggle"><span>忽略合法性限制（仅模拟）</span><input id="elite-simbox-ignore-legality" type="checkbox" role="switch"></label>
-            <label class="elite-mining-toggle"><span>按 Lv100 推演（自动满级）</span><input id="elite-simbox-lv100" type="checkbox" role="switch"></label>
-            <label class="elite-mining-toggle"><span>允许自动拆 Mega 形态参与</span><input id="elite-simbox-unequip-mega" type="checkbox" role="switch"></label>
-          </details>
-          <p class="elite-sweep-subnote">导入后自动启用；切到上方「传说精英/精英联盟/糖果工厂/对战塔」等模式点「模拟配队」时使用这里的数值。模拟BOX只做内部模拟，不支持「一键应用」。</p>
-        </div>
         <div id="elite-daily-panel" class="elite-card elite-sweep-panel" data-modes="daily" hidden>
           <div class="elite-sweep-head"><strong>一键扫荡完成日常</strong></div>
           <div id="elite-daily-candy-info" class="elite-daily-info" hidden></div>
@@ -348,13 +262,9 @@
           <p id="elite-daily-status" class="elite-apply-msg" role="status">点击下方按钮开始：勾选要完成的项目后自动执行；糖果工厂自动模拟出发并完成剩余次数，异色团体战需先在游戏内抽取今日目标。</p>
           <div class="elite-autogo-wrap" id="elite-daily-controls">
             <button id="elite-daily-btn" class="elite-autogo-btn" type="button">开始一键扫荡</button>
-            <p class="elite-sweep-subnote">每 3 分钟检查一次进度：糖果工厂会等待本轮结束（不限制单轮时长）；异色团体战会持续检查直到捕获完成或手动停止。请保持游戏页面在前台，这里与上方正常模拟互不影响。</p>
+            <p class="elite-sweep-subnote">每 3 分钟检查一次进度：糖果工厂会等待本轮结束（不限制单轮时长）；异色团体战会持续检查直到捕获完成或手动停止。请保持游戏页面在前台，任务按所选顺序执行。</p>
           </div>
           <div id="elite-daily-log" class="elite-daily-log" aria-live="polite"></div>
-        </div>
-        <div class="elite-submit-row" id="elite-submit-row">
-          <button id="elite-submit" class="primary" type="submit">模拟配队</button>
-          <button id="elite-apply-btn" class="primary" type="button" disabled>一键应用</button>
         </div>
         <div id="elite-autogo-wrap" class="elite-autogo-wrap" data-modes="sweep" hidden>
           <div class="elite-autogo-rates" role="radiogroup" aria-label="最低胜率阈值">
@@ -366,7 +276,6 @@
           <p class="elite-sweep-subnote">点击开始，自动组队，自动出发。</p>
         </div>
         <p id="elite-apply-msg" class="elite-apply-msg" role="status" hidden></p>
-        <div id="elite-result" aria-live="polite"></div>
       </div>
     </form>
   </div>
@@ -675,32 +584,55 @@
   <header class="module-header"><h2 id="egg-title">孵蛋</h2><span class="free-notice">本插件完全免费 · 请勿花钱购买</span></header>
   <div class="casino-scroll filter-scroll">
     <details id="auto-breed" class="elite-card shiny-section" open>
-      <summary>自动培育</summary>
+      <summary>自动培育 <span class="auto-breed-count" data-breed-count hidden></span></summary>
       <form class="auto-breed-form">
-        <label class="auto-breed-search">搜索精灵<input type="search" placeholder="名称或地区" data-breed-search></label>
-        <div class="auto-breed-roster">
-          <label>百变怪<select data-breed-slot="0"></select></label>
-        </div>
-        <fieldset class="auto-breed-roster">
-          <legend>产蛋亲代（选 1～3 只，按 1 → 2 → 3 尝试）</legend>
-          <label>亲代 1<select data-breed-slot="1"></select><small class="auto-breed-preview" data-breed-preview="1" hidden></small></label>
-          <label>亲代 2<select data-breed-slot="6"></select><small class="auto-breed-preview" data-breed-preview="6" hidden></small></label>
-          <label>亲代 3<select data-breed-slot="7"></select><small class="auto-breed-preview" data-breed-preview="7" hidden></small></label>
-        </fieldset>
-        <div class="auto-breed-roster">
-          <label>练级精灵 1<select data-breed-slot="2"></select></label>
-          <label>练级精灵 2<select data-breed-slot="3"></select></label>
-          <label>练级精灵 3<select data-breed-slot="4"></select></label>
-          <label>练级精灵 4<select data-breed-slot="5"></select></label>
-        </div>
+        <section class="auto-breed-group" aria-labelledby="auto-breed-support">
+          <div class="auto-breed-heading"><h3 id="auto-breed-support">辅助</h3><small data-breed-support-hint>专用辅助位</small></div>
+          <div class="auto-breed-supports">
+            <button type="button" class="auto-breed-slot" data-breed-slot="0" data-breed-kind="ditto" data-breed-label="百变怪" disabled><small>产蛋辅助</small><span data-breed-name>＋ 添加百变怪</span></button>
+            <div class="auto-breed-slot" data-breed-other-support hidden><small>游戏内管理</small><span data-breed-support-name></span></div>
+          </div>
+        </section>
+        <section class="auto-breed-group" aria-labelledby="auto-breed-parents">
+          <div class="auto-breed-heading"><h3 id="auto-breed-parents">产蛋亲代</h3><small data-breed-parent-order>1 → 2 → 3 → 4</small></div>
+          <div class="auto-breed-roster">
+            <button type="button" class="auto-breed-slot" data-breed-slot="1" data-breed-kind="parent" data-breed-label="亲代 1" disabled><small>亲代 1</small><span data-breed-name>＋ 添加</span></button>
+            <button type="button" class="auto-breed-slot" data-breed-slot="6" data-breed-kind="parent" data-breed-label="亲代 2" disabled><small>亲代 2</small><span data-breed-name>＋ 添加</span></button>
+            <button type="button" class="auto-breed-slot" data-breed-slot="7" data-breed-kind="parent" data-breed-label="亲代 3" disabled><small>亲代 3</small><span data-breed-name>＋ 添加</span></button>
+            <button type="button" class="auto-breed-slot" data-breed-slot="8" data-breed-kind="parent" data-breed-label="亲代 4" disabled><small>亲代 4</small><span data-breed-name>＋ 添加</span></button>
+          </div>
+        </section>
+        <section class="auto-breed-group" aria-labelledby="auto-breed-training">
+          <div class="auto-breed-heading"><h3 id="auto-breed-training">练级精灵</h3><small>蛋位满时上场</small></div>
+          <div class="auto-breed-roster">
+            <button type="button" class="auto-breed-slot" data-breed-slot="2" data-breed-kind="training" data-breed-label="练级精灵 1" disabled><span data-breed-name>＋ 添加</span></button>
+            <button type="button" class="auto-breed-slot" data-breed-slot="3" data-breed-kind="training" data-breed-label="练级精灵 2" disabled><span data-breed-name>＋ 添加</span></button>
+            <button type="button" class="auto-breed-slot" data-breed-slot="4" data-breed-kind="training" data-breed-label="练级精灵 3" disabled><span data-breed-name>＋ 添加</span></button>
+            <button type="button" class="auto-breed-slot" data-breed-slot="5" data-breed-kind="training" data-breed-label="练级精灵 4" disabled><span data-breed-name>＋ 添加</span></button>
+          </div>
+        </section>
+        <p class="loop-status" data-breed-status role="status">等待游戏存档载入</p>
         <div class="loop-actions auto-breed-actions">
-          <button type="submit" class="loop-start-btn" data-breed-action="start" disabled>启动</button>
-          <button type="button" class="loop-stop-btn" data-breed-action="stop" disabled>停止</button>
           <button type="button" data-breed-action="save" disabled>保存名单</button>
+          <button type="submit" class="loop-start-btn" data-breed-action="start" disabled>启动</button>
+          <button type="button" class="loop-stop-btn" data-breed-action="stop" hidden disabled>停止</button>
+        </div>
+      </form>
+      <dialog class="auto-breed-picker" aria-labelledby="auto-breed-picker-title">
+        <div class="auto-breed-heading"><h3 id="auto-breed-picker-title" data-breed-picker-title>选择精灵</h3><button type="button" data-breed-cancel>关闭</button></div>
+        <label class="auto-breed-search">搜索精灵<input type="search" placeholder="名称或地区" data-breed-search autofocus></label>
+        <div class="auto-breed-heading">
+          <label class="auto-breed-filter"><input type="checkbox" data-breed-shiny checked>只显示闪光</label>
           <button type="button" data-breed-action="options">刷新精灵</button>
         </div>
-        <p class="loop-status" data-breed-status role="status">等待游戏存档载入</p>
-      </form>
+        <select data-breed-choices aria-label="候选精灵" size="6"></select>
+        <small data-breed-picker-note aria-live="polite"></small>
+        <small data-breed-picker-error role="status" hidden></small>
+        <div class="loop-actions auto-breed-actions">
+          <button type="button" data-breed-clear>清空该位</button>
+          <button type="button" class="loop-start-btn" data-breed-pick>选中</button>
+        </div>
+      </dialog>
     </details>
     <div class="shiny-section-wrap">
       <details id="egg-predict-details" class="elite-card shiny-section" open>
@@ -897,7 +829,5 @@
     <button id="spider-confirm-go" class="primary" type="button" autofocus>确定</button>
   </div>
 </dialog>
-<script src="elite-site.js"></script><script src="elite-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="craft-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="pcg-embed-utils.js"></script><script src="fold-panel.js"></script><script src="trade-heat-data.js"></script><script src="trade-panel.js"></script><script src="sell-panel.js"></script><script src="split-panel.js"></script><script src="legacy-panel.js"></script><script src="train-panel.js"></script><script src="battle-panel.js"></script><script src="mine-panel.js"></script><script src="shiny-dex-panel.js"></script><script src="settings-file.js"></script><script src="panel.js"></script>
+<script src="task-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="craft-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="pcg-embed-utils.js"></script><script src="fold-panel.js"></script><script src="trade-heat-data.js"></script><script src="trade-panel.js"></script><script src="sell-panel.js"></script><script src="split-panel.js"></script><script src="legacy-panel.js"></script><script src="train-panel.js"></script><script src="battle-panel.js"></script><script src="mine-panel.js"></script><script src="shiny-dex-panel.js"></script><script src="settings-file.js"></script><script src="panel.js"></script>
 </body></html>
-
-

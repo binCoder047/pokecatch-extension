@@ -14,7 +14,7 @@
     casino: '游戏城预测',
     mine: '地下通道',
     pokeblock: '宝可方块预测',
-    elite: '传说精英联盟模拟',
+    elite: '扫荡与日常',
     battle: '对战预测',
     train: '自定义模拟 / 培养方案',
     craft: '宝石自动合成',

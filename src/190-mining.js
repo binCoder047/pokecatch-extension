@@ -46,6 +46,29 @@
   }
   const UG_FOSSIL_ITEM = { 138: 'helix-fossil', 140: 'dome-fossil', 142: 'old-amber', 345: 'root-fossil', 347: 'claw-fossil', 408: 'skull-fossil', 410: 'armor-fossil', 564: 'cover-fossil', 566: 'plume-fossil', 696: 'jaw-fossil', 698: 'sail-fossil' };
   const ugOpen = () => { try { return (ADV()?.badges || []).includes(UGC().OPEN_BADGE); } catch { return false; } };
+  // 守卫使用独立权重；旧版本没有 g 时沿用普通表。
+  const ugLootWeight = (item, band, guard) => (guard && item.g ? item.g : item.w)[band];
+  const ugIsArceus = (mon) => !!mon && !!NS.Game.isArceus?.(mon.id);
+  const ugMonUseKey = (mon) => ugIsArceus(mon) && !mon.lent ? `arceus:${!!mon.shiny}` : mon.uid;
+  const ugTakenHas = (taken, mon) => taken.has(mon.uid) || taken.has(ugMonUseKey(mon));
+  const ugArceusFormsKey = (mon) => !ugIsArceus(mon) ? '' : JSON.stringify((NS.Game.S.mons || [])
+    .filter((m) => ugIsArceus(m) && !!m.shiny === !!mon.shiny)
+    .map((m) => [m.uid, m.id, m.level, m.rank, m.xp, m.taste, m.sb, m.ban]).sort((a, b) => String(a[0]).localeCompare(String(b[0]))));
+  function ugUnavailable(st, mon) {
+    if (!mon || st.used[mon.uid]) return true;
+    const G = NS.Game;
+    try {
+      if (G.can(mon, 'region', 'sinnoh')) return true;
+      if (mon.lent) return !!(NS.FriendLend?.lock?.(mon) || NS.FriendLend?.hereLock?.('sinnoh'));
+    } catch { return true; }
+    if (!ugIsArceus(mon)) return false;
+    const active = (st.slots || []).flatMap((slot) => slot.mons || []);
+    const same = (other) => ugIsArceus(other) && !!other.shiny === !!mon.shiny;
+    return active.some(same) || Object.keys(st.used).some((uid) => {
+      let other; try { other = G.getMon(uid); } catch {}
+      return same(other || active.find((m) => m.uid === uid));
+    });
+  }
   const ugBand = (floor) => { let band = 0; UGC().LOOT.BANDS.forEach((from, i) => { if (floor >= from) band = i; }); return band; };
   // The Supreme Geode (the Mega Geode before v0.6.2) drops only while Mega Evolution is open in the game (Mega.open, a pure getter)
   const ugMegaOpen = () => { try { return !!NS.Mega?.open?.(); } catch { return false; } };
@@ -171,12 +194,13 @@
     const sum = [0, 0, 0, 0, 0], tiers = [], geodes = [], legend = [];
     let worth = 0, best = 0;
     const roll = (band, guard, count) => {
-      const pool = items.filter((x) => x.w[band] > 0 && (!guard || x.guard)), all = pool.reduce((s, x) => s + x.w[band], 0);
+      const weight = (x) => ugLootWeight(x, band, guard);
+      const pool = items.filter((x) => weight(x) > 0 && (!guard || x.guard)), all = pool.reduce((s, x) => s + weight(x), 0);
       if (!all) return;
-      const geo = pool.filter((x) => x.kind === 'geode'), geoAll = geo.reduce((s, x) => s + x.w[band], 0);
-      const plate = plates.length ? pool.filter((x) => x.kind === 'plate').reduce((s, x) => s + x.w[band], 0) / all : 0;
+      const geo = pool.filter((x) => x.kind === 'geode'), geoAll = geo.reduce((s, x) => s + weight(x), 0);
+      const plate = plates.length ? pool.filter((x) => x.kind === 'plate').reduce((s, x) => s + weight(x), 0) / all : 0;
       for (const x of geo) {
-        const p = count * passes * (x.w[band] / all + (geoAll ? (plate * x.w[band]) / geoAll : 0));
+        const p = count * passes * (weight(x) / all + (geoAll ? (plate * weight(x)) / geoAll : 0));
         sum[x.tier] += p; worth += p * (W[x.tier] || 0); if (x.tier >= 3) best += p;
       }
     };
@@ -329,9 +353,9 @@
     const G = NS.Game, out = [], themes = st.C.THEMES.map((x) => x.key), seen = new Set();
     // v4.3：候选池包含好友借出的宝可梦（S.fl.copies，带 lent 标记）
     const add = (mon, fromCopies) => {
-      if (!mon?.uid || seen.has(String(mon.uid)) || st.used[mon.uid]) return;
+      if (!mon?.uid || seen.has(String(mon.uid)) || ugUnavailable(st, mon)) return;
       const lent = !!(fromCopies || mon.lent);
-      if (!lent) { try { if (G.can(mon, 'region', 'sinnoh')) return; } catch { return; } }
+
       seen.add(String(mon.uid));
       let stats = {};
       try { stats = G.statsOf(mon) || {}; } catch {}
@@ -429,6 +453,7 @@
   const UG_ENG_FIRST = 8, UG_ENG_EVERY = 50;
   let ugEngOn = true, ugEngRuns = 0;
   async function ugPlay(team, theme, start, n, eng = {}) {
+    if (team.some(ugIsArceus)) return NS.Underground.simulate(team, theme, start, n);
     const sim = ugEngOn ? btEngine()?.ugSim : null;
     if (!sim) return NS.Underground.simulate(team, theme, start, n);
     const k = ugEngRuns++;
@@ -441,7 +466,7 @@
   }
   // What sets how a Pokémon does on a run, for the runs kept: its species, level and rank, its stats as the game works
   // them out (its tastes and all, whatever zone you are in: a zone caps them) and the moves set aside
-  const ugMonKey = (m) => { let s = ''; try { s = Object.values(NS.Game.statsOf(m, true) || {}).join('/'); } catch {} return `${m.uid}:${m.id}:${m.level}:${m.rank || 0}:${s}:${(m.ban || []).join('/')}`; };
+  const ugMonKey = (m) => { let s = ''; try { s = Object.values(NS.Game.statsOf(m, true) || {}).join('/'); } catch {} return `${m.uid}:${m.id}:${m.level}:${m.rank || 0}:${s}:${(m.ban || []).join('/')}:${ugArceusFormsKey(m)}`; };
   async function ugSim(team, themeKey, start, n, job) {
     const ids = team.map(ugMonKey);
     const key = `${(job.exact ? ids : ids.sort()).join(',')}|${themeKey}|${start}|${n}`, memo = (job.memo ||= new Map());
@@ -482,7 +507,8 @@
   // Kyurem or Black Kyurem)
   // v4.3：队伍里最多带一只好友借出的宝可梦（一个矿坑一只）
   const ugCanGo = (ps) => ps.every((p, i) => !NS.Game.holdsOne(ps.slice(0, i).map((q) => q.mon.uid), p.mon))
-    && ps.filter((p) => p?.mon?.lent).length <= 1;
+    && ps.filter((p) => p?.mon?.lent).length <= 1
+    && ps.filter((p) => ugIsArceus(p?.mon)).length <= 1;
   // th: a tunnel, or on known seeds the odds of those a run may go to ([key, chance] each), a three then counting by what
   // it brings on those odds (ugOn). find: its top searched for at once (the bays' plan), else only on request (the day's).
   async function ugTunnel(th, pool, starts, nums, job, find = true) {
@@ -511,12 +537,12 @@
     // The three going deepest on the sample runs among the Pokémon a set of uids leaves
     const look = nums.slice(0, UG_NUMS);
     const pick = async (taken, ns = look) => {
-      const free = pool.filter((p) => !taken.has(p.mon.uid)), top = (list, f) => [...list].sort((a, b) => f(b) - f(a) || !!b.mon.shiny - !!a.mon.shiny).slice(0, UG_CANDS);
+      const free = pool.filter((p) => !ugTakenHas(taken, p.mon)), top = (list, f) => [...list].sort((a, b) => f(b) - f(a) || !!b.mon.shiny - !!a.mon.shiny).slice(0, UG_CANDS);
       const floor = UG_FLOOR * Math.max(0, ...free.map(power)), sum = (f) => (ps) => ps.reduce((s, p) => s + f(p), 0);
       const cands = ugField([...new Set([...top(free, power), ...top(free.filter((p) => p.power >= floor), score)])]);
       // It starts from the threes found before and those already played on the first sample run that these Pokémon
       // make, and the UG_SEEDS new threes of the candidates strongest by either measure
-      const seeds = [...new Set([...found, ...played.values()])].filter((x) => x.ps.every((p) => !taken.has(p.mon.uid)) && (found.includes(x) || x.by.has(ns[0])));
+      const seeds = [...new Set([...found, ...played.values()])].filter((x) => x.ps.every((p) => !ugTakenHas(taken, p.mon)) && (found.includes(x) || x.by.has(ns[0])));
       const seen = new Set(seeds), all = ugThrees(cands).filter(ugCanGo);
       const byScore = [...all].sort((a, b) => sum(score)(b) - sum(score)(a)), byPower = [...all].sort((a, b) => sum(power)(b) - sum(power)(a));
       for (let i = 0, fresh = 0; fresh < UG_SEEDS && i < all.length; i++) {
@@ -540,7 +566,7 @@
       }
       // Then the UG_FINAL deepest threes of the Pokémon free on as many sample runs again, and the deeper half of them
       // on as many more
-      const close = [...played.values()].filter((x) => x.ps.every((p) => !taken.has(p.mon.uid)) && ns.every((n) => x.by.has(n)))
+      const close = [...played.values()].filter((x) => x.ps.every((p) => !ugTakenHas(taken, p.mon)) && ns.every((n) => x.by.has(n)))
         .sort((a, b) => mean(b, ns) - mean(a, ns)).slice(0, UG_FINAL);
       const more = nums.slice(0, 2 * UG_NUMS), most = nums.slice(0, 3 * UG_NUMS);
       for (const x of close) for (const n of more) await on(x, n);
@@ -551,7 +577,7 @@
       // With the runs it was played on, the first ones: its start floor plays the rest; on a known seed with the UG_ALTS
       // threes of the Pokémon free that bring the most after it
       const out = (x) => ({ ps: [...x.ps].sort((a, b) => b.power - a.power), at: nums.filter((n) => x.by.has(n)).map((n) => x.by.get(n)) });
-      const alts = exact && cur ? [...played.values()].filter((x) => x !== cur && x.by.has(nums[0]) && x.ps.every((p) => !taken.has(p.mon.uid))).sort((a, b) => b.by.get(nums[0]) - a.by.get(nums[0])).slice(0, UG_ALTS) : [];
+      const alts = exact && cur ? [...played.values()].filter((x) => x !== cur && x.by.has(nums[0]) && x.ps.every((p) => !ugTakenHas(taken, p.mon))).sort((a, b) => b.by.get(nums[0]) - a.by.get(nums[0])).slice(0, UG_ALTS) : [];
       return cur && { ...out(cur), alts: alts.map(out) };
     };
     // A three found, from the start floor you have opened bringing the most on average on the search's runs, then
@@ -603,7 +629,7 @@
     if (!find) return { top: null, pick, team: settle };
     // Its top: of two searches, the second among the Pokémon the first leaves, the three bringing more (ugValue). The
     // first plays its threes on UG_NUMS runs at first, so it may pass over one that brings more on all the sample runs.
-    const first = await pick(new Set()), second = first && await pick(new Set(first.ps.map((p) => p.mon.uid)));
+    const first = await pick(new Set()), second = first && await pick(new Set(first.ps.map((p) => ugMonUseKey(p.mon))));
     const tops = [];
     for (const x of [first, second].filter(Boolean)) tops.push(await settle(x));
     tops.sort((a, b) => b.value - a.value);
@@ -1396,7 +1422,7 @@
     let best = null;
     const walk = (i, sum) => {
       if (i === bays.length) { if (!best || sum > best.sum + 0.5) best = { sum, keep: [...keep] }; return; }
-      const uids = bays[i].top?.mons.map((m) => m.uid) || [];
+      const uids = bays[i].top?.mons.map(ugMonUseKey) || [];
       if (uids.length && !uids.some((u) => used.has(u))) {
         uids.forEach((u) => used.add(u)); keep.push(i);
         walk(i + 1, sum + bays[i].top.value);
@@ -1415,7 +1441,7 @@
     const found = new Map();
     let left = ugPlanFinds(redo.length);
     const find = (i, by) => {
-      const key = bays[i].key, taken = new Set([...by].flatMap(([j, t]) => (j === i || !t ? [] : t.mons.map((m) => m.uid))));
+      const key = bays[i].key, taken = new Set([...by].flatMap(([j, t]) => (j === i || !t ? [] : t.mons.map(ugMonUseKey))));
       const id = `${key}|${[...taken].sort().join(',')}`;
       if (!found.has(id)) {
         job.total = job.done + left-- * one;

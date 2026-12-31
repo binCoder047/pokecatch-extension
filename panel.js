@@ -172,7 +172,7 @@
   const eggPanel=window.SpiderEggPanel.setup(send);
   const tradePanel=window.SpiderTradePanel.setup(send);
   const sellPanel=window.SpiderSellPanel.setup(send);
-  const elitePanel=window.SpiderElitePanel.setup(send,{resume:floating});
+  const elitePanel=window.PcgTaskPanel.setup(send,{resume:floating});
   const settingsFile=window.SpiderSettingsFile.setup(send);
   const resumeTasks=byId('total-plan-resume');
   const keepAliveTasks=byId('total-plan-keepalive');
@@ -1028,9 +1028,6 @@
         const title=byId('casino-title'); if(title) title.textContent=pcgSub==='pachi'?'弹珠台':pcgSub==='pusher'?'推币机':'老虎机';
         if(pcgSub==='pachi'||pcgSub==='pusher')requestAnimationFrame(()=>{const tab=byId('casino-'+pcgSub+'-tab');if(tab)tab.click();});
       }
-      if(pcgSub==='all'){
-        const title=byId('elite-title'); if(title) title.textContent='对战模拟';
-      }
       if(pcgSub==='sweep'||pcgSub==='daily'){
         const isDaily=pcgSub==='daily';
         const title=byId('elite-title'); if(title) title.textContent=isDaily?'一键日常':'一键扫荡';
@@ -1104,7 +1101,6 @@
   }, true);
   void init();
 })();
-
 
 
 

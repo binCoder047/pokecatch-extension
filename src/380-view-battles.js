@@ -20,7 +20,7 @@
   function btTeamHTML(uids, cut = null, more = '') {
     const t = T();
     return `<span class="cc-ugsp">${uids.map((u) => [u, btMon(u)]).filter(([, m]) => m).map(([u, m]) => {
-      const out = !NS.Game.getMon(u), why = cut?.get(u);
+      const out = !m.lent && !NS.Game.getMon(u), why = cut?.get(u);
       return sprRank(m, why ? 'cc-btcut' : out ? 'cc-btout' : '', why ? t.btCutNote(rawName(m.id), why) : out ? t.btAwayTag : m.lent ? t.btLentTag(String(m.lent.name || '').split('#')[0]) : '');
     }).join('')}${more}</span>`;
   }
@@ -98,12 +98,17 @@
     const eliteForm = f.kind === 'elite' && (() => { try { return LZ.get(f.id)?.chromaOf != null; } catch { return false; } })();
     // An Elite tier; the ✦ step, the shiny to catch with one Ball on each win at the game's rate; the Legendary Mega
     // Raid's capture step, caught that way too
-    const tierText = (x) => (x === BT_CHROMA ? t.btChroma(cxPct()) : x === BT_MCAP ? t.btMcap(cxPct()) : t.btTier(BT_ROMAN[x - 1] || x));
+    const tierText = (x) => {
+      if (x !== BT_CHROMA && x !== BT_MCAP) return t.btTier(BT_ROMAN[x - 1] || x);
+      const odds = f.kind === 'mraid' ? NS.MegaRaid.odds?.(f.id, x === BT_CHROMA) : null;
+      const pct = odds == null ? cxPct() : +(odds * 100).toFixed(2);
+      return x === BT_CHROMA ? t.btChroma(pct) : t.btMcap(pct);
+    };
     const tier = () => tierText(f.tier);
     let icon = null, name = '', sub = '', img = '', imgTip = '', badge = '', shiny = false;
     if (f.kind === 'wbz') {
       // Arceus's capture fight: how long it can still be caught
-      icon = 493; name = nameOf(493);
+      icon = 493; name = nameOf(493) + (st.two ? ' · 第二护盾' : '');
       sub = t.btWbCap(ugHM(f.st.captureEnd - gameNow()));
     } else if (btZone(f)) {
       const when = () => { try { return esc(LZ.whenText(LZ.get(f.id)) || ''); } catch { return ''; } };
@@ -277,6 +282,11 @@
     // A gym's leader's team, its levels on the sprites, under the level cap there, heading the rows
     if (f.kind === 'gym') rows = btLineHTML(t.btFoeTeam, `<span class="cc-btl">${esc(t.btCap(f.cap))}</span>`, `<span class="cc-ugsp">${btGymTeam(f).map(([id, lv]) => `<span class="cc-pic" title="${esc(`${rawName(id)} Lv.${lv}`)}">${spr(id, 30, 26)}<i class="cc-lvb">${lv}</i></span>`).join('')}</span>`) + rows;
     const notice = btNotice?.key === f.key ? `<div class="cc-btc${btNotice.bad ? ' cc-btlo' : ''}">${esc(btNotice.text)}</div>` : '';
+    if (r?.loanNote) {
+      const n = r.loanNote;
+      const why = !n.on ? '开关已关闭' : n.error ? '好友名单读取失败，请先打开游戏好友页' : !n.read ? '暂无好友借出精灵，请先打开游戏好友页加载名单' : !n.eligible ? '今日已借用或地区／对战规则不允许' : !n.candidates ? '未进入候选池（此模式或配队规则限制）' : !n.selected ? '已参与配队比较，未优于推荐队伍' : `推荐使用 ${n.selected} 只`;
+      body += `<div class="cc-btc cc-btlo">好友借用：读取 ${n.read} · 可用 ${n.eligible} · 候选 ${n.candidates} · 已用／地区锁定 ${n.locked} · 对战规则排除 ${n.rule}；${esc(why)}</div>`;
+    }
     return `<div class="cc-bt"><div class="cc-bth"><span class="cc-sp">${img ? `<img src="${esc(img)}" width="28" height="28" alt=""${imgTip ? ` title="${esc(imgTip)}"` : ''}>` : icon != null ? spr(icon, 32, 28, shiny) : ''}</span>${badge}<span class="cc-btname"><b>${name}</b><small>${sub}</small></span>${qBtn}${btn}</div>${steps}${rows ? `<div class="cc-btg">${rows}</div>` : ''}${body}${notice}${folds}</div>`;
   }
   // Apply for a team (which: the best, or a gym planner's trained one; with bans, Apply bans), waiting for the fight, run
@@ -465,4 +475,3 @@
     if (typeof pcgEmbedHTML === 'function') return pcgEmbedHTML('battle', { group: 'single', fill: true, height: '680px', title: '对战预测' });
     return battleNativeHTML();
   }
-

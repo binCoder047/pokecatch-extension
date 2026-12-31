@@ -81,9 +81,6 @@ body.pcg-embed .module-header h2{font-size:14px}
 
 body.pcg-sub-sweep .elite-mode-tabs, body.pcg-sub-sweep .elite-intro,
 body.pcg-sub-daily .elite-mode-tabs, body.pcg-sub-daily .elite-intro { display:none!important; }
-body.pcg-sub-all .elite-mode-tab[data-mode="sweep"],
-body.pcg-sub-all .elite-mode-tab[data-mode="daily"],
-body.pcg-sub-all .elite-mode-divider-extra { display:none!important; }
 body.pcg-sub-sweep .elite-form, body.pcg-sub-daily .elite-form { gap:6px; }
 /* 图鉴内嵌自动刷石：复用同一面板内的 Mega 模块，保持整页单滚动 */
 body.pcg-embed #dex-mega-wrap{flex:none!important;height:auto!important;min-height:0!important;overflow:visible!important}
@@ -102,14 +99,13 @@ body.pcg-embed.pcg-mod-mega .mega-header>.task{flex:none!important;height:auto!i
 /* v4.9：筛选按钮行改为自动换行，不再出现横向滑动条 */
 body.pcg-embed .filters{flex-wrap:wrap!important;overflow-x:visible!important;row-gap:5px}
 body.pcg-embed .filters .variants{border-left:0!important;padding-left:0!important}
-/* v5.0：一键扫荡/日常/对战模拟嵌入页改为整页单滚动，取消列表与卡片内的嵌套滚动条 */
+/* v5.0：一键扫荡/日常嵌入页改为整页单滚动，取消列表与卡片内的嵌套滚动条 */
 body.pcg-embed.pcg-mod-elite{height:auto!important;min-height:100vh!important;overflow-y:visible!important}
 body.pcg-embed.pcg-mod-elite .module-workspace,
 body.pcg-embed.pcg-mod-elite .module-pane,
 body.pcg-embed.pcg-mod-elite #elite-module,
 body.pcg-embed.pcg-mod-elite .casino-scroll.elite-scroll,
 body.pcg-embed.pcg-mod-elite .elite-sweep-groups,
-body.pcg-embed.pcg-mod-elite .elite-simbox-list,
 body.pcg-embed.pcg-mod-elite #elite-exclusion-list,
 body.pcg-embed.pcg-mod-elite .elite-daily-log{flex:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
 /* v5.1：所有嵌入页统一为整页单滚动，取消各模块内部的列表/卡片滚动 */
