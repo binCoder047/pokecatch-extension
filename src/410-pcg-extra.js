@@ -83,6 +83,27 @@
     w.style.top = '-9999px';
     w.style.clipPath = 'none';
   }
+  function pcgAutoEmbedMessage(event) {
+    const data = event.data;
+    if (!data || !['pcg-auto-embed-size', 'pcg-auto-embed-wheel'].includes(data.type)) return;
+    const origin = pcgDexExtOrigin();
+    if (!origin || event.origin !== origin || !['breed', 'mine', 'daily', 'mega'].includes(data.shortcut)) return;
+    const live = Array.from(pcgEmbedPool.values()).find(item => item.iframe?.contentWindow === event.source);
+    if (!live || live.shortcut !== data.shortcut || !live.slot?.isConnected || live.slot.dataset.pcgShortcut !== data.shortcut) return;
+    if (data.type === 'pcg-auto-embed-size') {
+      if (!Number.isFinite(data.height) || data.height <= 0 || data.height > 20000) return;
+      const height = Math.ceil(data.height);
+      live.shortcutHeights = live.shortcutHeights || {};
+      live.shortcutHeights[data.shortcut] = height;
+      live.slot.style.height = height + 'px';
+      syncPcgEmbeds();
+    } else {
+      if (!panel.classList.contains('cc-open') || !live.vis || !live.wanted || typeof body === 'undefined' || !body) return;
+      if (!Number.isFinite(data.deltaX) || !Number.isFinite(data.deltaY)) return;
+      body.scrollBy({ left: Math.max(-2000, Math.min(2000, data.deltaX)), top: Math.max(-2000, Math.min(2000, data.deltaY)), behavior: 'instant' });
+      syncPcgEmbeds();
+    }
+  }
   function syncPcgEmbeds() {
     if (typeof panel === 'undefined' || !panel || !pcgEmbedPool) return;
     if (!pcgEmbedBound) {
@@ -103,6 +124,7 @@
         if (['mons', 'shiny', 'stones', 'automega'].includes(tab)) domMarkPcgDexTab(tab);
       });
       window.addEventListener('message', pcgAutoPlanMessage);
+      window.addEventListener('message', pcgAutoEmbedMessage);
       setInterval(() => { if (panel.classList.contains('cc-open')) { run(); pcgAutoPlanTick(); } }, 800);
     }
     if (!pcgEmbedLayer || !pcgEmbedLayer.isConnected) {
@@ -140,7 +162,11 @@
         });
         pcgEmbedHide(live);
       }
-      pcgEmbedShortcut(live, slot.dataset.pcgShortcut || '');
+      live.slot = slot;
+      const shortcut = slot.dataset.pcgShortcut || '';
+      live.wrap.classList.toggle('pcg-embed-shortcut', !!shortcut);
+      if (shortcut && live.shortcutHeights?.[shortcut]) slot.style.height = live.shortcutHeights[shortcut] + 'px';
+      pcgEmbedShortcut(live, shortcut);
       if (!open) { pcgEmbedHide(live); return; }
       const r = slot.getBoundingClientRect();
       if (!r.width || !r.height) { pcgEmbedHide(live); return; }

@@ -151,6 +151,12 @@ body.pcg-embed.pcg-mod-loop .loop-loot-body,
 body.pcg-embed .craft-rank-list,
 body.pcg-embed .egg-option-preview{flex:none!important;height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important}
 body.pcg-embed #craft-confirm-list{max-height:none!important;overflow:visible!important}
+/* 自动快捷卡片按内容定高，覆盖完整模块的视口最小高度。 */
+html:has(body.pcg-embed.pcg-auto-shortcut),
+body.pcg-embed.pcg-auto-shortcut{height:auto!important;min-height:0!important;overflow:hidden!important;background:transparent!important}
+body.pcg-embed.pcg-auto-shortcut .module-workspace,
+body.pcg-embed.pcg-auto-shortcut .module-pane,
+body.pcg-embed.pcg-auto-shortcut .module-content{height:auto!important;min-height:0!important;max-height:none!important;align-content:start!important}
 /* v5.2：交换热度模块 */
 .trade-scroll{display:flex;flex-direction:column;gap:8px}
 .trade-toolbar{display:flex;align-items:center;justify-content:space-between;gap:6px;flex-wrap:wrap}

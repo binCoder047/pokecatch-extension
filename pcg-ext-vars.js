@@ -5,18 +5,26 @@
   try { if (document.documentElement) document.documentElement.dataset.pcgMisaka = '1'; } catch (_) {}
   var PC_STAT_TAGS_KEY = 'spiderPcStatTagsEnabled';
   var BATTLE_FAST_KEY = 'pcgBattleFastEnabled';
+  var BATTLE_FAST_IDLE_KEY = 'pcgBattleFastIdleSecs', battleFastIdleSecs = 30, fastIdleChanged = false;
+  function applyBattleFastIdle(value) {
+    var n = Number(value);
+    battleFastIdleSecs = Number.isFinite(n) && n > 0 ? Math.max(1, Math.min(300, Math.floor(n))) : 30;
+    if (document.documentElement) document.documentElement.dataset.pcgBattleFastIdleSecs = String(battleFastIdleSecs);
+  }
   var battleFastOn = false, fastLoaded = false, fastChanged = false;
   function applyBattleFast(on) {
     battleFastOn = on === true;
     if (document.documentElement) document.documentElement.dataset.pcgBattleFast = battleFastOn ? '1' : '0';
   }
-  chrome.storage.local.get(BATTLE_FAST_KEY, function (values) {
+  chrome.storage.local.get([BATTLE_FAST_KEY, BATTLE_FAST_IDLE_KEY], function (values) {
     if (!chrome.runtime.lastError && !fastChanged) applyBattleFast(values?.[BATTLE_FAST_KEY]);
+    if (!chrome.runtime.lastError && !fastIdleChanged) applyBattleFastIdle(values?.[BATTLE_FAST_IDLE_KEY]);
     fastLoaded = true;
   });
   chrome.storage.onChanged.addListener(function (changes, area) {
     if (area !== 'local') return;
     if (changes[BATTLE_FAST_KEY]) { fastChanged = true; applyBattleFast(changes[BATTLE_FAST_KEY].newValue); }
+    if (changes[BATTLE_FAST_IDLE_KEY]) { fastIdleChanged = true; applyBattleFastIdle(changes[BATTLE_FAST_IDLE_KEY].newValue); }
     if (changes.spiderStopAllTasksAt?.newValue) {
       fastChanged = true; applyBattleFast(false);
       void chrome.storage.local.set({ [BATTLE_FAST_KEY]: false });
@@ -126,6 +134,7 @@
       doc.dataset.pcgTradeKeep = tradeKeepOn ? '1' : '0';
       doc.dataset.pcgFamilyJump = familyJumpOn ? '1' : '0';
       doc.dataset.pcgBattleFast = fastLoaded || fastChanged ? (battleFastOn ? '1' : '0') : '0';
+      doc.dataset.pcgBattleFastIdleSecs = String(battleFastIdleSecs);
       try {
         var manifest = chrome.runtime.getManifest();
         doc.dataset.pcgExtVersion = String(manifest.version || manifest.version_name || '');

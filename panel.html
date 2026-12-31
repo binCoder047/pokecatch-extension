@@ -441,9 +441,10 @@
       </summary>
       <div id="filter-battle-sub" class="filter-fold-body">
         <label class="filter-sub-item"><span>战斗加速（不看战斗打得快）</span><input id="filter-battle-fast" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
-        <p class="loop-plan-empty">关闭战斗动画并自动预热，仅在战斗／地图页切换。玩家操作后等待 30 秒再恢复；获得结果和唯一奖励自动确认，多选奖励由对应任务处理；关闭时恢复原动画设置。</p>
+        <label class="filter-sub-item"><span>让路时间（秒）</span><input id="filter-battle-fast-idle" type="number" min="1" max="300" step="1" value="30" style="width:76px" title="停止操作后等待多久再恢复加速，1～300 秒，修改后自动保存"></label>
+        <p class="loop-plan-empty">关闭战斗动画并自动预热，仅在战斗／地图页切换。玩家停止操作后按让路时间恢复，默认 30 秒，可设为 5 秒；修改后自动保存并立即生效。获得结果和唯一奖励自动确认，多选奖励由对应任务处理；关闭时恢复原动画设置。</p>
         <p id="filter-battle-fast-status" class="loop-plan-empty" role="status">已关闭</p>
-        <p class="loop-plan-empty">开启后游戏顶部显示加速状态、让路倒计时和采样速度。预热目标 760 毫秒/步是经验阈值，降低目标不保证更快。</p>
+        <p class="loop-plan-empty">开启后游戏顶部显示加速状态、让路倒计时和整轮平均步速（含开场、结算）。预热目标 760 毫秒/步针对出招估值；中途让路后继续预热到达标，降低目标不保证更快。</p>
         <label class="filter-sub-item"><span>树果效果显示</span><input id="filter-berry-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <div class="filter-sub-label">跳过动画（替您点游戏自己的「跳过」，结果窗口留给您自己关）</div>
         <div class="filter-sub-grid">
@@ -837,4 +838,5 @@
   </div>
 </dialog>
 <script src="task-panel.js"></script><script src="pokeblock-panel.js"></script><script src="mega.js"></script><script src="source-data.js"></script><script src="mega-guide.js"></script><script src="rules.js"></script><script src="casino-panel.js"></script><script src="craft-panel.js"></script><script src="loop-panel.js"></script><script src="candy-panel.js"></script><script src="filter-panel.js"></script><script src="ban-panel.js"></script><script src="egg-panel.js"></script><script src="rail-custom.js"></script><script src="pcg-embed-utils.js"></script><script src="fold-panel.js"></script><script src="trade-heat-data.js"></script><script src="trade-panel.js"></script><script src="sell-panel.js"></script><script src="split-panel.js"></script><script src="legacy-panel.js"></script><script src="train-panel.js"></script><script src="battle-panel.js"></script><script src="mine-panel.js"></script><script src="shiny-dex-panel.js"></script><script src="settings-file.js"></script><script src="panel.js"></script>
+<script src="auto-embed.js"></script>
 </body></html>

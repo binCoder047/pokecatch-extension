@@ -2,14 +2,18 @@
 (() => {
   'use strict';
   // 760/950 是经验阈值，不是游戏计时下限；降低目标只会延长预热。
-  const BEFORE = 'pcgBattleFastBeforeV1', IDLE = 30000, GOOD = 760, BAD = 950;
+  const BEFORE = 'pcgBattleFastBeforeV1', GOOD = 760, BAD = 950;
+  function idleMs() {
+    const value = Number(document.documentElement?.dataset.pcgBattleFastIdleSecs);
+    return (Number.isFinite(value) && value > 0 ? Math.max(1, Math.min(300, Math.floor(value))) : 30) * 1000;
+  }
   let enabled = false, account = '', nsSeen = null, lastInput = Date.now(), externalAt = 0;
-  let warming = 0, restUntil = 0, tick = null, at = 0, ema = 1120, watching = false, fresh = '';
+  let warming = 0, restUntil = 0, calibrated = false, warmSamples = 0, tick = null, at = 0, ema = 1120, watching = false, fresh = '';
   let ownedPage = false, beforePage = '', managed = false, originalSet, originalShow, before = null;
   let note = '已关闭', phase = 'off', points = [];
   try { before = JSON.parse(sessionStorage.getItem(BEFORE)); } catch {}
   const remember = () => { try { if (before) sessionStorage.setItem(BEFORE, JSON.stringify(before)); else sessionStorage.removeItem(BEFORE); } catch {} };
-  function resetSample() { tick = null; at = 0; ema = 1120; watching = false; fresh = ''; points = []; }
+  function resetSample() { tick = null; at = 0; ema = 1120; calibrated = false; warmSamples = 0; watching = false; fresh = ''; points = []; }
   function show(ns, page) {
     managed = true;
     try { ns.App.show(page); } finally { managed = false; }
@@ -91,7 +95,8 @@
     if (ns.TabLock?.mine?.() === false) return '其他标签页持有存档，暂停加速';
     if (ns.CatchUp?.held || visible('.ti-go,.title-fx')) return '正在离线结算，暂停加速';
     if (document.activeElement?.matches?.('input,textarea,select,[contenteditable="true"]')) return '正在输入，暂停加速';
-    if (now - lastInput < IDLE) return '玩家操作后等待 ' + Math.ceil((IDLE - now + lastInput) / 1000) + ' 秒';
+    const idle = idleMs();
+    if (now - lastInput < idle) return '玩家操作后等待 ' + Math.ceil((idle - now + lastInput) / 1000) + ' 秒';
     if (now - externalAt < 1500) return '其他任务正在切页，暂停加速';
     if (!['adventure', 'map'].includes(ns.App.current)) return '当前页面不打扰';
     const ack = acknowledge(adv, now);
@@ -119,19 +124,21 @@
       enabled = true; lastInput = Date.now(); restUntil = 0; resetSample();
     }
     const now = Date.now(), adv = ns.Game.S.adv || {}, why = block(ns, adv, now);
-    if (why) { phase = now - lastInput < IDLE ? 'yielding' : 'waiting'; warming = 0; fresh = ''; watching = false; points = []; tick = ns.Game.S.lastTick; at = now; note = why; return; }
+    if (why) { phase = now - lastInput < idleMs() ? 'yielding' : 'waiting'; warming = 0; fresh = ''; watching = false; points = []; tick = ns.Game.S.lastTick; at = now; note = why; return; }
     if (tick === null) { tick = ns.Game.S.lastTick; at = now; }
     const changed = tick !== ns.Game.S.lastTick;
     if (changed) {
       const gap = now - at;
-      if (watching && gap > 0 && gap < 15000) ema += (gap - ema) * 0.1;
+      if (watching && gap > 0 && gap < 15000) { ema += (gap - ema) * 0.1; warmSamples++; }
       tick = ns.Game.S.lastTick; at = now;
       points.push(now); while (points.length && now - points[0] > 60000) points.shift();
     }
     if (!adv.battle && !adv.chapter && !adv.zone && !adv.event && !adv.league && !adv.tower) { phase = 'waiting'; warming = 0; note = '等待实时战斗'; watching = false; points = []; return; }
     const speed = Number(adv.speed) !== Math.max(...(ns.CONFIG?.SPEEDS || [1])) ? '；调到最快战斗速度效果更好' : '';
-    if (!warming && ema > BAD && now >= restUntil) { warming = now; beforePage = ns.App.current; }
+    // 尚未达标的预热被玩家操作或弹窗打断后，恢复时继续预热；不能只因低于重试阈值就当作完成。
+    if (!warming && (!calibrated || ema > BAD) && now >= restUntil) { calibrated = false; warming = now; beforePage = ns.App.current; }
     if (warming && (ema <= GOOD || now - warming >= 150000)) {
+      calibrated = ema <= GOOD;
       restUntil = ema > GOOD ? now + 600000 : 0; warming = 0;
     }
     if (warming) {
@@ -149,7 +156,8 @@
     watching = ns.App.current === 'adventure';
   }
   window.__pcgBattleFast = {
-    state: () => ({ on: enabled, warming: !!warming, phase, note, step: Math.round(ema), target: GOOD,
+    state: () => ({ on: enabled, warming: !!warming, phase, note, step: Math.round(ema), target: GOOD, calibrated, idleSecs: idleMs() / 1000,
+      warmStep: warmSamples >= 6 ? Math.round(ema) : null,
       // 当前吞吐按可见标签页近一分钟的实际 lastTick 采样，和预热估值分开。
       recentStep: points.length >= 6 && Date.now() - points.at(-1) < 15000 ? Math.round((points.at(-1) - points[0]) / (points.length - 1)) : null }),
     input: () => { interact({ isTrusted: true }); return { ok: true }; },
@@ -166,13 +174,14 @@
     badge.hidden = document.documentElement?.dataset.pcgBattleFast !== '1';
     if (badge.hidden) return;
     const state = window.__pcgBattleFast.state(), labels = { warming: '预热中', running: '加速中', yielding: '让路中', waiting: '等待中', resting: '预热休息', off: '启动中' };
-    const wait = phase === 'yielding' ? ' · ' + Math.max(0, Math.ceil((IDLE - Date.now() + lastInput) / 1000)) + ' 秒' : '';
+    const wait = phase === 'yielding' ? ' · ' + Math.max(0, Math.ceil((idleMs() - Date.now() + lastInput) / 1000)) + ' 秒' : '';
     const reason = phase === 'waiting' ? ' · ' + note : '';
-    const speed = state.recentStep != null ? ' · 约 ' + state.recentStep + ' 毫秒/步' : '';
-    const text = '⚡ ' + (labels[phase] || '等待中') + wait + reason + speed;
+    const speed = state.recentStep != null ? ' · 整轮约 ' + state.recentStep + ' 毫秒/步' : '';
+    const warmSpeed = phase === 'warming' && state.warmStep != null ? ' · 出招估值 ' + state.warmStep : '';
+    const text = '⚡ ' + (labels[phase] || '等待中') + wait + reason + warmSpeed + speed;
     if (badge.textContent !== text) badge.textContent = text;
     badge.dataset.phase = phase;
-    badge.title = note + '。预热目标 ' + GOOD + ' 毫秒/步；显示速度为最近一分钟的实际步进平均，采样不足时不显示。';
+    badge.title = note + '。预热出招估值 ' + (state.warmStep ?? '采样中') + '，目标 ' + GOOD + ' 毫秒/步，' + (calibrated ? '已达标' : '尚未达标') + '；整轮速度为最近一分钟的实际步进平均，包含开场、结算等步骤，采样不足时不显示。';
     badge.setAttribute('aria-label', text + '，' + note);
   }
   setInterval(() => { try { run(); } catch { phase = 'waiting'; warming = 0; watching = false; points = []; note = '加速暂停，等待游戏状态恢复'; } }, 40);

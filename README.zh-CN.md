@@ -6,9 +6,9 @@
 
 **在 [Poke'Catch](https://pokecatch-online.app/) 页面中提供图鉴、路闪、游戏城、地下、对战、培育与优化等功能的 Chrome / Edge 扩展。**
 
-[![下载 Pokémon v0.0.14](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Pok%C3%A9mon%20v0.0.14-f4c430?style=for-the-badge&logo=github&logoColor=f4c430&labelColor=1c2030)](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.14/Pokemon-v0.0.14.zip)
+[![下载 Pokémon v0.0.15](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Pok%C3%A9mon%20v0.0.15-f4c430?style=for-the-badge&logo=github&logoColor=f4c430&labelColor=1c2030)](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.15/Pokemon-v0.0.15.zip)
 
-[直接下载 v0.0.14 安装包](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.14/Pokemon-v0.0.14.zip) · [查看全部 Releases](https://github.com/binCoder047/pokecatch-extension/releases)
+[直接下载 v0.0.15 安装包](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.15/Pokemon-v0.0.15.zip) · [查看全部 Releases](https://github.com/binCoder047/pokecatch-extension/releases)
 
 </div>
 
@@ -17,9 +17,9 @@
 
 ## 安装
 
-1. 点击上方的 **[下载 Pokémon v0.0.14](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.14/Pokemon-v0.0.14.zip)**，得到 `Pokemon-v0.0.14.zip` 并解压。
+1. 点击上方的 **[下载 Pokémon v0.0.15](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.15/Pokemon-v0.0.15.zip)**，得到 `Pokemon-v0.0.15.zip` 并解压。
 2. Chrome / Edge 打开 `chrome://extensions`，开启右上角 **开发者模式**。
-3. 点击 **加载已解压的扩展程序**，选择解压后的 `Pokemon-v0.0.14` 文件夹。
+3. 点击 **加载已解压的扩展程序**，选择解压后的 `Pokemon-v0.0.15` 文件夹。
 4. 打开或刷新 [Poke'Catch](https://pokecatch-online.app/)，页面右侧会出现 Pokémon 竖牌按钮，点击即可打开面板。
 
 ## 更新
@@ -37,8 +37,8 @@
 - **对战**：胜率与最优队伍模拟、基于游戏原生引擎配队的扫荡、一键日常、定点循环；自动离线支持原生回放预测、结果复核与等待上限，新版游戏不提供换种子。
 - **材料刷取**：在「对战 → 循环 → 材料刷取」选择断牙等任务材料，自动规划路线并在刷齐后停止。地图道具本轮未生成时立即重开；战斗掉落材料按对应野外节点刷取。
 - **培育 / 优化**：拆 Mega 石、宝可方块、自动喂糖、孵蛋，以及电脑/培育屋快捷筛选与禁用技能管理。
-- **战斗加速**：在「优化 → 战斗页面」开启，默认关闭。使用游戏动画设置和预热切页加速实时战斗；玩家操作后等待 30 秒自动恢复，仅切换战斗／地图页。已捕获提示、Mega 石获得提示和唯一奖励自动确认；多选奖励、交换和神兽门谜题由对应任务或玩家处理，处理完成自动恢复；离线结算或其他任务切页时让路。关闭或全任务中止时恢复原动画设置，游戏已记住的平均速度会自然回归。
-  开启后游戏顶部显示「预热中／加速中／让路倒计时／等待中」，悬停可看具体原因。速度有至少 6 个步进采样后才显示，使用最近一分钟的实际步进平均；760 毫秒/步为预热经验目标，降低目标不保证提高实际速度。
+- **战斗加速**：在「优化 → 战斗页面」开启，默认关闭。使用游戏动画设置和预热切页加速实时战斗；玩家停止操作后按「让路时间」自动恢复，可设 1～300 秒，默认 30 秒，修改后自动保存并立即生效，仅切换战斗／地图页。已捕获提示、Mega 石获得提示和唯一奖励自动确认；多选奖励、交换和神兽门谜题由对应任务或玩家处理，处理完成自动恢复；离线结算或其他任务切页时让路。关闭或全任务中止时恢复原动画设置，游戏已记住的平均速度会自然回归。
+  开启后游戏顶部显示「预热中／加速中／让路倒计时／等待中」，悬停可看具体原因与预热出招估值。整轮步速有至少 6 个采样后才显示，使用最近一分钟的实际步进平均，包含开场和结算等慢步骤；760 毫秒/步为预热出招经验目标，不等于整轮平均。未达标的预热中途让路后会继续，降低目标不保证提高实际速度；具体收益需同地图、同队伍对照测速。
 - **自动培育**：在「培育 → 孵蛋 → 自动培育」配置辅助位百变怪、1～4 只亲代和 4 只练级精灵。百变怪需驻场 6 小时；按配置顺序选择安全亲代、按蛋闪预测喂果，计入果汁加成，蛋位满后切回练级；双蛋分别预测与保护，自动收取前检查闪光是否会转为经验。需要解锁 4 个蛋位和 4 个寄放位。
 - **额外增强**：BOX 性格加减显示与开关、BOX 宝石列表属性标注、好友页签按异色数量/上次上线排序、侧边按钮自定义图片/大小/名字、主面板顶部更新状态等。
 

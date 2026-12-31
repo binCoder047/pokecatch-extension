@@ -13,7 +13,7 @@
     ['页面优化', `p:spiderPcFilterEnabled p:spiderPenFilterEnabled p:spiderPenXpEtaPerVisitEnabled o:spiderPcFilterItems o:spiderPenFilterItems
       p:spiderPcFilter p:spiderPenFilter p:spiderBattleOptEnabled p:spiderBerryEffectEnabled p:spiderSkipHealFxEnabled p:spiderSkipGeodeFxEnabled
       p:spiderSkipRankFxEnabled p:spiderSkipHatchFxEnabled p:spiderFamilyCaughtEnabled p:spiderPcStatTagsEnabled p:spiderFamilyJumpEnabled
-      o:spiderBerryKeepV1 p:pcgBattleFastEnabled`],
+      o:spiderBerryKeepV1 p:pcgBattleFastEnabled p:pcgBattleFastIdleSecs`],
     ['交换', `p:spiderTradeFilterEnabled p:spiderTradeRegionEnabled p:spiderTradeFavEnabled p:spiderTradeHeatEnabled p:spiderTradeUncollectedEnabled
       p:spiderTradeFirstStageEnabled p:spiderTradeVerdictEnabled p:spiderTradeMarketEnabled p:spiderTradeKeepEnabled p:spiderTradeRegion
       #p:spiderTradeHeatMode #p:spiderTradeHeatView #p:spiderTradeHeatScope #o:spiderTradeHeatFilters`],

@@ -1,12 +1,14 @@
 {
-  "version": "0.0.14",
-  "tag": "v0.0.14",
-  "releasedAt": "2026-12-31T10:24:00Z",
-  "zipName": "Pokemon-v0.0.14.zip",
-  "zipUrl": "https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.14/Pokemon-v0.0.14.zip",
-  "sha256": "270b7c842ef0d68853d1d2434b1f572389d7a995180a671f90ec9687973bf375",
+  "version": "0.0.15",
+  "tag": "v0.0.15",
+  "releasedAt": "2026-12-31T10:49:03Z",
+  "zipName": "Pokemon-v0.0.15.zip",
+  "zipUrl": "https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.15/Pokemon-v0.0.15.zip",
+  "sha256": "61e75702fa2ec4a9d3ec9dfae64f8818cb1135f24dc1535b9a396300e378504a",
   "changelog": [
-    "修复点击自动入口后跳转到图鉴的问题：自动刷石卡片初始化只设置内部视图，主面板保持在当前页签。",
-    "保留图鉴内部视图切换和自动总计划功能；更新后请重新加载扩展并刷新游戏页面。"
+    "战斗加速新增让路时间设置：支持 1～300 秒，自动保存，运行中修改立即生效。",
+    "修复预热被打断后未达标就显示加速中的问题，并区分预热出招估值与整轮平均步速。",
+    "修复自动页嵌套滚动和卡片大片留白：按内容收缩卡片，滚轮统一带动自动页。",
+    "更新后请重新加载扩展并刷新游戏；让路时间位于优化 → 战斗页面，可设为 5 秒。"
   ]
 }
