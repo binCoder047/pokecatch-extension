@@ -14,7 +14,7 @@
     familyJump: 'spiderFamilyJumpEnabled',
     battle: 'spiderBattleOptEnabled',
     battleFast: 'pcgBattleFastEnabled',
-    battleFastIdle: 'pcgBattleFastIdleSecs',
+    fieldSpeedFactor: 'pcgFieldSpeedFactor',
     pc: 'spiderPcFilterEnabled',
     pen: 'spiderPenFilterEnabled',
     penXpEta: 'spiderPenXpEtaPerVisitEnabled',
@@ -81,25 +81,19 @@
     ];
     const battleToggle = byId('filter-battle-toggle');
     const battleFast = byId('filter-battle-fast');
-    const battleFastIdle = byId('filter-battle-fast-idle');
-    const tidyFastIdle = value => {
+    const battleFastFactor = byId('filter-field-speed-factor');
+    const tidyFastFactor = value => {
       const n = Number(value);
-      return Number.isFinite(n) && n > 0 ? Math.max(1, Math.min(300, Math.floor(n))) : 30;
+      return Number.isFinite(n) && n > 0 ? Math.max(1, Math.min(16000, Math.floor(n))) : 100;
     };
     const battleFastStatus = byId('filter-battle-fast-status');
-    let lastFastInput = 0;
-    for (const type of ['pointerdown', 'keydown', 'wheel', 'input', 'touchstart']) document.addEventListener(type, event => {
-      if (!event.isTrusted || !send || Date.now() - lastFastInput < 200) return;
-      lastFastInput = Date.now();
-      void send('mega-battle-fast-input').catch(() => {});
-    }, { capture: true, passive: true });
     let fastFetching = false;
     async function refreshBattleFast() {
       if (!send || !battleFastStatus || fastFetching) return;
       fastFetching = true;
       try {
         const state = await send('mega-battle-fast-state');
-        battleFastStatus.textContent = (state?.note || '等待游戏载入') + (state?.warmStep != null ? ' · 预热出招估值 ' + state.warmStep + ' 毫秒/步（' + (state.calibrated ? '已达标' : '未达标') + '）' : '') + (state?.recentStep != null ? ' · 整轮约 ' + state.recentStep + ' 毫秒/步' : '');
+        battleFastStatus.textContent = (state?.note || '等待游戏载入') + (state?.stepsPerSecond ? ' · ' + state.stepsPerSecond + ' 步/秒 · 实测 ' + state.measured + '×' : '');
       } catch { battleFastStatus.textContent = '等待游戏载入'; }
       finally { fastFetching = false; }
     }
@@ -107,14 +101,15 @@
       await chrome.storage.local.set({ [KEYS.battleFast]: battleFast.checked });
       void refreshBattleFast();
     };
-    if (battleFastIdle) battleFastIdle.onchange = async () => {
-      const secs = tidyFastIdle(battleFastIdle.value);
-      battleFastIdle.value = String(secs);
-      await chrome.storage.local.set({ [KEYS.battleFastIdle]: secs });
+    if (battleFastFactor) battleFastFactor.onchange = async () => {
+      const value = tidyFastFactor(battleFastFactor.value);
+      battleFastFactor.value = String(value);
+      await chrome.storage.local.set({ [KEYS.fieldSpeedFactor]: value });
       void refreshBattleFast();
     };
     chrome.storage.onChanged.addListener((changes, area) => {
-      if (area === 'local' && changes[KEYS.battleFastIdle] && battleFastIdle) battleFastIdle.value = String(tidyFastIdle(changes[KEYS.battleFastIdle].newValue));
+      if (area === 'local' && changes[KEYS.fieldSpeedFactor] && battleFastFactor) battleFastFactor.value = String(tidyFastFactor(changes[KEYS.fieldSpeedFactor].newValue));
+      if (area === 'local' && changes[KEYS.battleFast] && battleFast) battleFast.checked = changes[KEYS.battleFast].newValue === true;
     });
     setInterval(() => {
       if (!byId('filter-module')?.hidden) void refreshBattleFast();
@@ -299,7 +294,7 @@
       const battleOn = data?.[KEYS.battle] !== false;
       if (battleToggle) battleToggle.checked = battleOn;
       if (battleFast) battleFast.checked = data?.[KEYS.battleFast] === true;
-      if (battleFastIdle) battleFastIdle.value = String(tidyFastIdle(data?.[KEYS.battleFastIdle]));
+      if (battleFastFactor) battleFastFactor.value = String(tidyFastFactor(data?.[KEYS.fieldSpeedFactor]));
       if (battleSub) battleSub.hidden = !battleOn;
 
       const pcOn = data?.[KEYS.pc] !== false;

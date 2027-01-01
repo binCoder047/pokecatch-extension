@@ -65,6 +65,19 @@
     return {bundle,modules:{mega:!megaReason,casino:!casinoReason},megaReason,casinoReason};
   }
   let job = null;
+  let fieldStepSave = null;
+  document.addEventListener('pcg-field-step', event => {
+    if (!job && queueTimer == null) return;
+    try {
+      fieldStepSave = JSON.parse(event.detail);
+      tick();
+      if (queueTimer != null) scanQueue();
+    } finally { fieldStepSave = null; }
+  });
+  document.addEventListener('pcg-field-before-step', () => {
+    document.documentElement.dataset.pcgFieldFarmActive = job || queueTimer != null ? '1' : '0';
+    document.documentElement.dataset.pcgFieldFarmHold = job && cooldown > Date.now() ? '1' : '0';
+  });
   let message = '待机';
   let turns = 0;
   let timer;
@@ -319,6 +332,7 @@
     return {ready:true,lease,plan:run.plan,done:run.done};
   }
   function read(){
+    if (fieldStepSave) return fieldStepSave;
     try{
       let data=JSON.parse(localStorage.getItem('gachamon-save-v1')||'null');
       if(typeof data==='string')data=JSON.parse(data);
@@ -2849,6 +2863,7 @@
   }
   function stopAllTasks(){
     const reason='已全任务中止';
+    document.dispatchEvent(new CustomEvent('pcg-stop-all'));
     void pcgMainOp('battle-fast-stop',{},1500);
     void chrome.storage.local.set({pcgBattleFastEnabled:false});
     try{sessionStorage.removeItem('pcgAutoBreedRun');}catch{}

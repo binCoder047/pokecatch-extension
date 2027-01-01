@@ -269,6 +269,9 @@
       if(id==='road')s={state:shinyAuto?(/等待|暂停/.test(notice||'')?'waiting':'running'):'stopped',text:notice||'目标 '+shinyPicks.size+' 只 · '+(shinyAuto?'自动定位已开启':'自动定位未开启')};
       return {id,name,...s};
     });
+    const speed=window.__pcgFieldSpeed?.state(),underground=window.__pcgUgRuntime?.state();
+    if(speed)rows.push({id:'speed',name:'战斗加速',state:speed.on?(speed.running?'running':'waiting'):'stopped',text:speed.note+(speed.stepsPerSecond?' · '+speed.stepsPerSecond+' 步/秒':'')});
+    if(underground)rows.push({id:'ug-speed',name:'地下返程',state:underground.factor>1?(underground.note.startsWith('等待')?'waiting':'running'):'stopped',text:underground.note});
     const active=rows.filter(r=>['running','waiting','unknown'].includes(r.state)),inactive=rows.filter(r=>!active.includes(r));
     const row=r=>`<button type="button" class="pcg-plan-row" data-auto-jump="${r.id}"><span class="pcg-plan-name">${r.name}<small class="pcg-plan-state" data-state="${r.state}">${states[r.state]}</small></span><span class="pcg-plan-text">${esc(r.text)}</span></button>`;
     const counts=['running','waiting'].map(k=>states[k]+' '+rows.filter(r=>r.state===k).length+' 项').join(' · ');

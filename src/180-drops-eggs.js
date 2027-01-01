@@ -192,7 +192,7 @@
     const mons = guests.map((entry) => entry?.mon).filter((m) => m && eggIsId(m.id));
     // Gift eggs waiting for room in the incubator take the next numbers: the game places them before the daycare lays
     const gifts = eggArr(p.wait).length, R = eggRates();
-    const sd = G.pensionDitto?.()?.shiny ? G.support?.('eggs') || 1 : 1;
+    const sd = G.support?.('eggs') || 1;
     const hatchSupport = G.penSupports?.().find(({ mon }) => G.supportKey(mon.id) === 'hatch');
     const twinRate = hatchSupport ? (G.twinRate(G.supportRank(hatchSupport.mon)) || 0) / 100 : 0;
     return {

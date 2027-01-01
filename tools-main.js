@@ -105,7 +105,6 @@
   };
   syncSharedNS();
   if (!NS && listening) syncSharedNSTimer = setInterval(syncSharedNS, 100);
-
   // ---------- Text ----------
   const ordinal = (n) => { const s = ['th', 'st', 'nd', 'rd'], v = n % 100; return n + (s[(v - 20) % 10] || s[v] || s[0]); };
   const TEXT = {
@@ -7591,7 +7590,7 @@
     const mons = guests.map((entry) => entry?.mon).filter((m) => m && eggIsId(m.id));
     // Gift eggs waiting for room in the incubator take the next numbers: the game places them before the daycare lays
     const gifts = eggArr(p.wait).length, R = eggRates();
-    const sd = G.pensionDitto?.()?.shiny ? G.support?.('eggs') || 1 : 1;
+    const sd = G.support?.('eggs') || 1;
     const hatchSupport = G.penSupports?.().find(({ mon }) => G.supportKey(mon.id) === 'hatch');
     const twinRate = hatchSupport ? (G.twinRate(G.supportRank(hatchSupport.mon)) || 0) / 100 : 0;
     return {
@@ -9106,6 +9105,8 @@
   }
   async function ugAutoTick() {
     if (!ugAuto?.on || ugAutoBusy) return;
+    if (!window.__pcgUgRuntime?.claim('legacy-ug')) return;
+    window.__pcgUgRuntime.tick();
     const t = T(), st0 = ugState();
     if (!st0) return;
     if (ugAuto.day && ugAuto.day !== st0.day) { ugAutoStop(t.ugAutoStoppedError(t.ugAutoDayChanged)); return; }
@@ -9198,7 +9199,7 @@
       ugAuto.fail = (ugAuto.fail || 0) + 1;
       if (ugAuto.fail >= 5) ugAutoStop(T().ugAutoStoppedError(msg));
       else { ugAuto.status = `${T().ugAutoSendFail}：${msg}`; ugAutoPersist(); render(true); }
-    } finally { ugAutoBusy = false; }
+    } finally { ugAutoBusy = false; window.__pcgUgRuntime?.release('legacy-ug'); }
   }
   // ---- What to send: a team for each bay's known tunnel ----
   // Each bay free now sends now, each bay out sends once back, and the runs after go round after round, to tunnels drawn
@@ -14040,7 +14041,6 @@
     tick(true);
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) onHide(); else restoreLoops(); });
-
   // ---------- What a report needs ----------
   // The text the settings copy, to go into a report: this version, its manager and the game build, the browser, what is
   // switched on, the kinds of fight the battle port no longer plays (it ended apart from the game there), and what went
@@ -16386,7 +16386,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (e.target.closest('[data-cast-auto-clear]')) { store.del('castAutoHistory'); render(true); return; }
       const autoJump = e.target.closest('[data-auto-jump]');
       if(autoJump){
-        const id=autoJump.dataset.autoJump,card={breed:'cultivate',mine:'mine',candy:'daily',raid:'daily',bloc:'daily',road:'shiny',mega:'mega'}[id];
+        const id=autoJump.dataset.autoJump,card={breed:'cultivate',mine:'mine',candy:'daily',raid:'daily',bloc:'daily',road:'shiny',mega:'mega',speed:'optimize','ug-speed':'mine'}[id];
         const target=body.querySelector(`[data-auto-card="${card}"]`);
         if(target){body.scrollTop+=target.getBoundingClientRect().top-body.getBoundingClientRect().top;syncPcgEmbeds();}
         return;
@@ -16628,7 +16628,6 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
   function syncControls() {
     if (btn) btn.classList.toggle('cc-on', rulesAccepted && !!(autoMode() || shinyAuto || extrasOn().length));
   }
-
   // ---------- Queue: drag or arrow keys to reorder ----------
   // By pointer, so a finger works as well as a mouse: a finger drags a row by its grip (the rest of a row scrolls the
   // list), a mouse anywhere on it but its button. The row follows the pointer, a line marks where it goes (by the row
@@ -19184,7 +19183,6 @@ return true;
     const log = `<div class="cc-sec"><div class="cc-label"><button class="cc-foldbtn" type="button" data-act="shlog" aria-expanded="${shLogOpen}">${ico('down')}<span>${t.shLogTitle}</span><span class="cc-meta">${shinyLog.length}</span></button><button class="cc-link" type="button" data-shlog-copy>${t.shLogCopy}</button><button class="cc-link" type="button" data-shlog-clear>${t.shLogClear}</button></div>${shLogOpen ? `<pre class="cc-shlog">${esc(logLines || t.shLogEmpty)}</pre>` : ''}</div>`;
     return `<div class="cc-sec">${head}</div>` + switches + strategy + preview + targets + where + berryPlan + statsHtml + control + formula + log;
   }
-
   // Game Corner. Slots: every bet's next 777 and BAR. Pachinko: the items the middle hole gives next. Neither spins nor
   // launches. Coin pusher: where to drop, and drops through the game's own table when you ask for them.
   const num = (n) => Math.round(n).toLocaleString('en-US');
@@ -21064,8 +21062,9 @@ ${manual}
     els.qCount.hidden = !pending;
     els.qCount.parentElement.title = pending ? t.offNext(pending, '') : '';
   }
-  let lastHtml = '', namesJob = null;
+  let lastHtml = '', namesJob = null, fieldTaskTick = false;
   function render(force) {
+    if (fieldTaskTick) return;
     if (!panel) return;
     const t = T(), mode = autoMode();
     panel.setAttribute('aria-label', t.title);
@@ -21213,6 +21212,30 @@ ${manual}
       const root = document.getElementById('app');
       if (!root) return false;
       mountUI(root);
+      window.__pcgFieldTasks = {
+        holdReason(mode) {
+          if (mode === 'wild' || !rulesAccepted || restoring || !castAutoCfg().on || castAutoSweepBlocked() || btJob) return '';
+          const run = castAutoRun();
+          if (run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase)) return '自动离线正在接管捕获';
+          const target = castAutoTarget();
+          return target && store.get('castAutoBlocked', '') !== target.key ? '等待自动离线接管捕获' : '';
+        },
+        beforeStep(mode = 'wild') {
+          if (!ownsGameLock() || catchUpOwed()) return false;
+          if (mode !== 'wild') return !this.holdReason(mode);
+          if (shinyAuto || qauto || berryAuto || autoMode()) {
+            fieldTaskTick = true;
+            try { tick(); } finally { fieldTaskTick = false; }
+          }
+          return !queued && statusKind !== 'bad';
+        },
+        afterStep(events) {
+          if (events.some(e => e.type === 'capture' && e.success || e.type === 'megaGem' || e.gem)) {
+            fieldTaskTick = true;
+            try { checkCatch(); } finally { fieldTaskTick = false; }
+          }
+        },
+      };
       setInterval(tick, 2000);
       setInterval(() => { if (NS) checkCatch(); }, 700);
       tick(true);
@@ -21496,6 +21519,9 @@ ${manual}
       if(id==='road')s={state:shinyAuto?(/等待|暂停/.test(notice||'')?'waiting':'running'):'stopped',text:notice||'目标 '+shinyPicks.size+' 只 · '+(shinyAuto?'自动定位已开启':'自动定位未开启')};
       return {id,name,...s};
     });
+    const speed=window.__pcgFieldSpeed?.state(),underground=window.__pcgUgRuntime?.state();
+    if(speed)rows.push({id:'speed',name:'战斗加速',state:speed.on?(speed.running?'running':'waiting'):'stopped',text:speed.note+(speed.stepsPerSecond?' · '+speed.stepsPerSecond+' 步/秒':'')});
+    if(underground)rows.push({id:'ug-speed',name:'地下返程',state:underground.factor>1?(underground.note.startsWith('等待')?'waiting':'running'):'stopped',text:underground.note});
     const active=rows.filter(r=>['running','waiting','unknown'].includes(r.state)),inactive=rows.filter(r=>!active.includes(r));
     const row=r=>`<button type="button" class="pcg-plan-row" data-auto-jump="${r.id}"><span class="pcg-plan-name">${r.name}<small class="pcg-plan-state" data-state="${r.state}">${states[r.state]}</small></span><span class="pcg-plan-text">${esc(r.text)}</span></button>`;
     const counts=['running','waiting'].map(k=>states[k]+' '+rows.filter(r=>r.state===k).length+' 项').join(' · ');
@@ -21857,7 +21883,7 @@ ${manual}
       },
     };
   })();
-// ---- 对战页：扩展到 MAIN world 的桥（复用工具箱对战引擎的 HTML 渲染与操作） ----
+  // ---- 对战页：扩展到 MAIN world 的桥（复用工具箱对战引擎的 HTML 渲染与操作） ----
   (function () {
     const EMBED_VIEWS = ['sweep', 'daily', 'loop'];
     // Sweep and daily tasks share the native search, without applying a team or spending a run.
@@ -22230,6 +22256,10 @@ ${manual}
   const breedRoster = (ids) => ({ ditto: ids[0], parents: BREED_PARENT_SLOTS.map((slot) => ids[slot]).filter(Boolean), training: ids.slice(2, 6) });
   const breedSupports = (game) => typeof game.penSupports === 'function';
   const breedGuests = (game) => game.penGuests?.() ?? game.S.pension?.mons ?? [];
+  const breedDittoSlot = (game) => typeof game.penLay === 'function' && typeof game.toLay === 'function';
+  const breedDittoReady = (game, uid) => breedDittoSlot(game)
+    ? game.penLay()?.mon.uid === uid || game.penSupports().some(({ mon }) => mon.id === game.DITTO && mon.uid === uid)
+    : game.pensionDitto()?.uid === uid;
 
   function breedSaveRun() {
     document.documentElement.dataset.pcgAutoBreed = breedRun ? '1' : '0';
@@ -22340,24 +22370,37 @@ ${manual}
 
   function breedPrepareDitto(game, uid) {
     if (!breedSupports(game)) return;
-    const active = game.pensionDitto();
-    if (active?.uid === uid) return;
+    if (breedDittoReady(game, uid)) return;
+    const dedicated = breedDittoSlot(game);
+    const selected = heldMons().find(({ m }) => m.uid === uid)?.m;
+    // Ordinary Ditto uses its own slot; shiny Ditto stays a helper so its egg bonus is preserved.
+    if (dedicated && selected && !selected.shiny) {
+      if (breedGuests(game).some(({ mon }) => mon.uid === uid)) {
+        const result = game.fromPension(uid);
+        if (!result?.mon) throw new Error(result?.error || '无法领回百变怪');
+      }
+      const result = game.toLay(uid);
+      if (!result?.mon || game.penLay()?.mon.uid !== uid) throw new Error(result?.error || '无法将百变怪放入专属位');
+      breedRefresh();
+      return;
+    }
+    const active = dedicated ? game.penSupports().find(({ mon }) => mon.id === game.DITTO)?.mon : game.pensionDitto();
     if (active) {
       if (game.supportHeld?.(active.uid)) throw new Error('辅助位的百变怪仍在驻场锁定期，请选用它或等待解锁');
       const result = game.swapPension?.(uid, active.uid);
-      if (!result?.mon || game.pensionDitto()?.uid !== uid) throw new Error(result?.error || '请在游戏内更换百变怪辅助');
+      if (!result?.mon || !breedDittoReady(game, uid)) throw new Error(result?.error || '请在游戏内更换百变怪辅助');
       breedRefresh();
       return;
     }
     if (game.penSupports().length >= game.penOpen('support')) throw new Error('辅助位已满，请在游戏里空出一个辅助位');
     if (breedGuests(game).some(({ mon }) => mon.uid === uid)) {
       // The game migrates a legacy Ditto on its next pension tick.
-      if (!game.S.pension.supIn) { game.pensionTick(); if (game.pensionDitto()?.uid === uid) { breedRefresh(); return; } }
+      if (!game.S.pension.supIn) { game.pensionTick(); if (breedDittoReady(game, uid)) { breedRefresh(); return; } }
       const result = game.fromPension(uid);
       if (!result?.mon) throw new Error(result?.error || '无法从普通寄放位领回百变怪');
     }
     const result = game.toPension(uid, Infinity, true);
-    if (!result?.mon || game.pensionDitto()?.uid !== uid) throw new Error(result?.error || '无法将百变怪放入辅助位');
+    if (!result?.mon || !breedDittoReady(game, uid)) throw new Error(result?.error || '无法将百变怪放入辅助位');
     breedRefresh();
   }
 
@@ -22556,7 +22599,7 @@ ${manual}
       }
 
       if (supportMode) {
-        if (game.pensionDitto()?.uid !== ditto) {
+        if (!breedDittoReady(game, ditto)) {
           validate();
           breedPrepareDitto(game, ditto);
         }
@@ -22641,9 +22684,11 @@ ${manual}
     const unlocked = game.pensionUnlocked(), supportMode = breedSupports(game);
     const cap = unlocked ? game.penOpen('eggs') : 0, slots = unlocked ? game.penOpen('slots') : 0;
     const supports = game.penSupports?.() || [];
+    const dittoSlot = breedDittoSlot(game), ditto = dittoSlot ? game.penLay()?.mon : null;
     const state = () => ({ who, ids: breedIds(store.get(key, null)), running: !!breedRun, busy: breedBusy,
       eggs: game.S.pension?.eggs?.length || 0, cap, slots, parentLimit: supportMode ? 4 : 3,
       supportLimit: supportMode && unlocked ? game.penOpen('support') : 0,
+      dittoSlot, ditto: ditto ? { uid: ditto.uid, name: rawName(ditto.id), shiny: !!ditto.shiny } : null,
       supports: supports.map(({ mon }) => ({ uid: mon.uid, name: rawName(mon.id), shiny: !!mon.shiny, ditto: mon.id === game.DITTO })),
       message: breedMessage || `已解锁 ${cap}/4 个蛋位、${slots}/4 个寄放位` });
     if (action === 'stop' || action === 'state') return state();
@@ -22665,7 +22710,7 @@ ${manual}
       return { ...state(), mons: available.map(({ m, at }) => ({ uid: m.uid, ditto: m.id === game.DITTO,
         egg: forecast && fertile.has(m) ? rawName(eggSpeciesOf(forecast, m.id)) : '',
         name: rawName(m.id), reg: regionName(m.reg), shiny: !!m.shiny, fav: !!m.fav, level: m.level,
-        daycare: at === 'daycare', support: supportIds.has(m.uid), team: game.S.team?.includes(m.uid) })) };
+        daycare: at === 'daycare', support: supportIds.has(m.uid), dittoSlot: ditto?.uid === m.uid, team: game.S.team?.includes(m.uid) })) };
     }
     if (action !== 'save' && action !== 'start') return { error: '未知自动培育操作' };
     if (profile !== who) return { error: '游戏存档已切换，请刷新名单后重试' };

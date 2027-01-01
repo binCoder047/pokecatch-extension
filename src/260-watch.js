@@ -6,6 +6,7 @@
   const catchBase = new Map();
   function checkCatch() {
     if (!ownsGameLock()) return;
+    if (!qauto && !queue.length && !picks.size) { catchBase.clear(); return; }
     const S = NS?.Game?.S;
     if (!S || !Array.isArray(S.mons) || !ADV()) return;
     normQueue();
@@ -176,4 +177,3 @@
     tick(true);
   }
   document.addEventListener('visibilitychange', () => { if (document.hidden) onHide(); else restoreLoops(); });
-

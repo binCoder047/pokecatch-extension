@@ -414,7 +414,10 @@
     }
     h += '</div>';
     const au = s.auto || {};
+    const runtime = au.runtime || { factor: 1, unlimited: false, reuse: false, maxTrips: 100 };
     h += `<div class="pcm-sec"><h3>自动挖矿</h3><div class="pcm-row">${au.on ? `<button type="button" class="pcm-btn" data-act="auto-stop">停止自动挖矿</button>` : `<button type="button" class="pcm-btn sel" data-act="auto-start">开始自动挖矿</button>`}<span class="pcm-note">${esc(au.status || '按当前十次排班自动出发、领取，直到今天次数用完')}</span></div>`
+      + `<div class="pcm-row"><label>返程倍率<input class="pcm-input" type="number" min="1" max="16000" value="${runtime.factor}" data-act="runtime-factor"></label><label>本轮趟数上限<input class="pcm-input" type="number" min="1" max="10000" value="${runtime.maxTrips}" data-act="runtime-maxTrips"></label></div>`
+      + `<div class="pcm-row"><label><input type="checkbox" data-act="runtime-unlimited"${runtime.unlimited ? ' checked' : ''}>不限每日次数</label><label><input type="checkbox" data-act="runtime-reuse"${runtime.reuse ? ' checked' : ''}>归队成员可再次出发</label></div><div class="pcm-note">${esc(runtime.note || '')} · ${runtime.local ? '本地结算可用' : '当前模式不可用'}。返程倍速独立运行，借用成员保持原速；次数与复用影响后续存档规则，关闭后停止继续修改。</div>`
       + (au.on ? `<div class="pcm-note">已派 ${au.sent || 0} 趟 · 已领 ${au.collected || 0} 支</div>` : '')
       + `<div class="pcm-note">自动挖矿由引擎在页面侧执行，关闭面板后仍会继续；队伍里有正在战斗的精灵时会自动通过「仍然派出」确认。</div></div>`;
     return h;
@@ -721,6 +724,12 @@
       const act = el?.dataset?.act;
       if (el.matches('[data-score]')) { await localOp('score-save', { cfg: scoreCfgFromForm() }); void fetchSnap(true); return; }
       if (act === 'autoskip') { state.autoSkip = !!el.checked; saveState(); snapErr = ''; paint(); void fetchSnap(true); return; }
+      if (act?.startsWith('runtime-')) {
+        const key = act.slice(8), value = key === 'unlimited' || key === 'reuse' ? !!el.checked : Number(el.value);
+        const r = await localOp('runtime-config', { [key]: value });
+        if (r?.error) snapErr = String(r.error);
+        void fetchSnap(true); return;
+      }
       if (act === 'scan-depth') { state.scanDepth = [200, 250, 300, 350, 400].includes(Number(el.value)) ? Number(el.value) : 400; saveState(); snapErr = ''; paint(); void fetchSnap(true); return; }
       if (act === 'search-trips') { state.searchTrips = [3, 5, 10].includes(Number(el.value)) ? Number(el.value) : 10; saveState(); paint(); return; }
       if (act === 'loot-depth') { state.lootDepth = Number(el.value) || 0; saveState(); paint(); void fetchExact(); return; }

@@ -34,17 +34,19 @@
 
   // 扩展版：若游戏模块表已被更早的钩子（pcg-ns-hook.js / 蛛 mine-engine.js）捕获，直接同步过来，
   // 避免因注入时序错过冻结时机而一直停在“等待游戏加载…”。
+  let syncSharedNSTimer = 0;
+  const stopSyncSharedNS = () => { if (syncSharedNSTimer) { clearInterval(syncSharedNSTimer); syncSharedNSTimer = 0; } };
   const syncSharedNS = () => {
-    if (NS || !listening) return;
+    if (NS || !listening) { stopSyncSharedNS(); return; }
     try {
       const shared = window.__PCG_NS__ || window.__SPIDER_ROAD_NS__ || null;
       if (isNamespace(shared)) {
         NS = shared;
         listening = false;
+        stopSyncSharedNS();
         if (localStorage.getItem('cc-debug') === '1') window.__ccNS = NS;
       }
     } catch {}
   };
   syncSharedNS();
-  setInterval(syncSharedNS, 100);
-
+  if (!NS && listening) syncSharedNSTimer = setInterval(syncSharedNS, 100);

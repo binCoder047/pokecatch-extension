@@ -4,6 +4,7 @@
   const ops=new Set(['apply-preset','reports','raid-shinies','pokeblock','elite-box','elite-apply','elite-restore-bans','elite-leave-catch','elite-start-battle','elite-battle-state','candy-state','candy-feed','candy-stop','candy-auto-state','candy-auto-start','raid-auto-state','raid-auto-start','ban-list','ban-open','ban-clear-all','ban-stun-spore','craft-rank-check','eat-berry','zone-enter','trade-scan','trade-prepare','exact-loot','claim-all','auto-start','auto-stop','theme-record-apply','score-preset','score-save','score-reset','split-info','split-unmega','save-backup','save-restore','pachi-forecast','train-op','battle-op','ui-op']);
 
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
+  ops.add('runtime-config');
   const LANG_RE=/\/bundle\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
   let sbFrame=null,sbPort=null,sbOpening=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0;
   let replayBundle=null;

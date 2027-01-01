@@ -67,10 +67,11 @@
         field.dataset.empty = String(!uid);
         field.disabled = !state || sending || (legacyLocked && !uid);
       }
-      const supports = state?.supports || [], ditto = supports.find((mon) => mon.ditto);
-      const others = supports.filter((mon) => !mon.ditto);
-      supportHint.textContent = state?.parentLimit === 3 ? '旧版随亲代寄放' : ditto ? `驻场：${nameOf(ditto)}` : '专用辅助位';
-      otherSupport.hidden = !others.length && !(state?.supportLimit > 1);
+      const supports = state?.supports || [], ditto = state?.dittoSlot ? state.ditto : supports.find((mon) => mon.ditto);
+      const others = state?.dittoSlot ? supports : supports.filter((mon) => !mon.ditto);
+      supportHint.textContent = state?.dittoSlot ? ditto ? `专属位：${nameOf(ditto)}` : '百变怪专属位空置'
+        : state?.parentLimit === 3 ? '旧版随亲代寄放' : ditto ? `驻场：${nameOf(ditto)}` : '专用辅助位';
+      otherSupport.hidden = !others.length && !(state?.supportLimit > (state?.dittoSlot ? 0 : 1));
       supportName.textContent = others.length ? others.map(nameOf).join('、') : '辅助位空置';
       parentOrder.textContent = state?.parentLimit === 3 ? '1 → 2 → 3' : '1 → 2 → 3 → 4';
       paintStatus();
@@ -89,7 +90,7 @@
       if (!active || !dialog.open) return;
       const kind = active.dataset.breedKind, uid = draft[indexOf(active)];
       const query = search.value.trim().toLocaleLowerCase();
-      const monLabel = (mon) => `${mon.fav ? '★ ' : ''}${nameOf(mon)} · Lv.${mon.level ?? '–'} · ${mon.reg || '未知地区'}${mon.support ? ' · 辅助位' : mon.daycare ? ' · 已寄放' : ''}${mon.team ? ' · 出战中' : ''}`;
+      const monLabel = (mon) => `${mon.fav ? '★ ' : ''}${nameOf(mon)} · Lv.${mon.level ?? '–'} · ${mon.reg || '未知地区'}${mon.dittoSlot ? ' · 专属位' : mon.support ? ' · 辅助位' : mon.daycare ? ' · 已寄放' : ''}${mon.team ? ' · 出战中' : ''}`;
       const counts = new Map();
       const eligible = locked(active) ? [] : mons.filter((mon) => kind === 'ditto' ? mon.ditto : !mon.ditto && (kind !== 'parent' || mon.egg));
       for (const mon of eligible) { const label = monLabel(mon); counts.set(label, (counts.get(label) || 0) + 1); }

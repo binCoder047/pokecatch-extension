@@ -1304,6 +1304,8 @@
   }
   async function ugAutoTick() {
     if (!ugAuto?.on || ugAutoBusy) return;
+    if (!window.__pcgUgRuntime?.claim('legacy-ug')) return;
+    window.__pcgUgRuntime.tick();
     const t = T(), st0 = ugState();
     if (!st0) return;
     if (ugAuto.day && ugAuto.day !== st0.day) { ugAutoStop(t.ugAutoStoppedError(t.ugAutoDayChanged)); return; }
@@ -1396,7 +1398,7 @@
       ugAuto.fail = (ugAuto.fail || 0) + 1;
       if (ugAuto.fail >= 5) ugAutoStop(T().ugAutoStoppedError(msg));
       else { ugAuto.status = `${T().ugAutoSendFail}：${msg}`; ugAutoPersist(); render(true); }
-    } finally { ugAutoBusy = false; }
+    } finally { ugAutoBusy = false; window.__pcgUgRuntime?.release('legacy-ug'); }
   }
   // ---- What to send: a team for each bay's known tunnel ----
   // Each bay free now sends now, each bay out sends once back, and the runs after go round after round, to tunnels drawn

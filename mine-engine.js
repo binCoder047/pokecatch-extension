@@ -48,7 +48,7 @@
         const result=Reflect.construct(target,args,newTarget);
         const [backing,handler]=args;
         const src=document.currentScript?.src;
-        if(!NS&&src&&isBundle(new URL(src,location.href))&&backing&&Object.getPrototypeOf(backing)===null&&
+        if(!NS&&(window.__pcgSpeedLoading||src&&isBundle(new URL(src,location.href)))&&backing&&Object.getPrototypeOf(backing)===null&&
           ['get','set','has','deleteProperty'].every(name=>typeof handler?.[name]==='function')){
           NS=result;
           if(window.Proxy===watch)window.Proxy=NativeProxy;
@@ -434,7 +434,7 @@
     const slots = Array.isArray(U.slots) ? U.slots.filter((s) => s && typeof s === 'object') : [];
     const perDay = C.PER_BOUGHT.reduce((sum, x, i) => sum + (i < extra ? x : 0), C.PER_DAY), sent = fresh ? 0 : Math.max(0, +U.sent || 0);
     return {
-      C, U, day, slots, perDay, sent, left: Math.max(0, perDay - sent), used: fresh ? {} : U.used || {},
+      C, U, day, slots, perDay, sent, left: window.__pcgUgRuntime?.rolling() ? Math.min(10, window.__pcgUgRuntime.state().maxTrips - window.__pcgUgRuntime.state().sent) : Math.max(0, perDay - sent), used: fresh ? {} : U.used || {},
       best: +U.best || 0, top: +U.top || 0, deepest: Math.max(+U.top || 0, +U.best || 0), miles: U.miles || {},
       bayCount: Math.max(C.SLOTS + extra, slots.length, ...slots.map((s) => (Number.isInteger(s.bay) ? s.bay : -1) + 1)),
     };
@@ -3058,6 +3058,7 @@
   // ---- 自动挖矿（引擎侧执行，面板关闭后仍可继续） ----
   let mineAuto=(()=>{try{const raw=JSON.parse(localStorage.getItem('pcgMineAuto')||'null');return raw&&typeof raw==='object'?{on:raw.on===true,day:raw.day||null,startedAt:+raw.startedAt||0,sent:+raw.sent||0,collected:+raw.collected||0,status:raw.status||'',fail:0,scope:raw.scope||null}:{on:false,day:null,startedAt:0,sent:0,collected:0,status:'',fail:0,scope:null};}catch{return {on:false,day:null,startedAt:0,sent:0,collected:0,status:'',fail:0,scope:null};}})();
   let mineAutoTimer=null,mineAutoBusy=false,mineDailyHeld=false;
+  try{mineAuto.account=JSON.parse(localStorage.getItem('pcgMineAuto')||'null')?.account||'';}catch{}
   let mineAutoResumePending=!!mineAuto.on,mineAutoResumeChecking=false;
   let mineExtSeq=900000;
   function mineExtStorageGet(keys){
@@ -3070,9 +3071,16 @@
       setTimeout(()=>finish(false,null),1500);
     });
   }
-  const mineAutoState=()=>({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status});
-  function mineAutoPersist(){try{localStorage.setItem('pcgMineAuto',JSON.stringify({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status,scope:mineAuto.scope}))}catch{}}
-  function mineAutoSetTimer(on){if(on){if(!mineAutoTimer)mineAutoTimer=setInterval(()=>{void mineAutoTick();},800);}else{if(mineAutoTimer)clearInterval(mineAutoTimer);mineAutoTimer=null;}}
+  const mineAutoState=()=>({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status,runtime:window.__pcgUgRuntime?.state()});
+  function mineAutoPersist(){try{localStorage.setItem('pcgMineAuto',JSON.stringify({on:mineAuto.on,account:mineAuto.account,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status,scope:mineAuto.scope}))}catch{}}
+  function mineAutoSetTimer(on){
+    if(!on){clearTimeout(mineAutoTimer);mineAutoTimer=null;return;}
+    if(mineAutoTimer)return;
+    const now=NS?.Game?.time?.(),factor=window.__pcgUgRuntime?.state().factor||1;
+    const waits=(NS?.Game?.S?.under?.slots||[]).map(s=>(s.end-now)/factor).filter(n=>n>0&&Number.isFinite(n));
+    const delay=Math.max(100,Math.min(800,...waits));
+    mineAutoTimer=setTimeout(async()=>{mineAutoTimer=null;try{await mineAutoTick();}finally{if(mineAuto.on)mineAutoSetTimer(true);}},delay);
+  }
   function mineDailyActive(){
     try{const at=Number(localStorage.getItem('ccDailyActive')||0);return at>0&&Date.now()-at<120000;}catch{return false;}
   }
@@ -3082,17 +3090,22 @@
     if(!mineAuto.scope)mineAuto.scope={ten:true,scanDepth:400,excludedThemes:[],autoSkip:false,excludedUids:[],legendPriority:false,corePct:100,start150:false,fastMode:false};
     mineAuto.scope.ten=true;
     if(mineAuto.on)return {ok:true,auto:mineAutoState()};
-    if(st.left<=0&&!st.slots.length){mineAuto.status='今日挖矿已完成';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
+    if(st.left<=0&&!st.slots.length&&!window.__pcgUgRuntime?.rolling()){mineAuto.status='今日挖矿已完成';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
     if(NS?.TabLock?.mine?.()===false){mineAuto.status='当前标签不是主存档页';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
     const excludedAuto=new Set((Array.isArray(mineAuto.scope.excludedUids)?mineAuto.scope.excludedUids:[]).map(String));
     if(!mineDailyActive()&&ugPool(st).filter((p)=>!excludedAuto.has(String(p.mon.uid))).length<3){mineAuto.status='目前凑不出三只可出发的宝可梦';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
+    if(!window.__pcgUgRuntime?.begin('mine-engine'))return {ok:false,error:'地下控制器正在被其他入口使用，或当前不是前台主标签'};
+    mineAuto.account=trainerKey();
     mineAuto={...mineAuto,on:true,day:st.day,startedAt:Date.now(),sent:0,collected:0,status:'自动挖矿中',fail:0};
     mineAutoResumePending=false;
     mineAutoResumeChecking=false;
     mineAutoPersist(); mineAutoSetTimer(true); setTimeout(()=>{void mineAutoTick();},200);
     return {ok:true,auto:mineAutoState()};
   }
-  function mineAutoStop(msg){mineAuto.on=false;mineAuto.status=msg||'已停止自动挖矿';mineAutoSetTimer(false);mineAutoPersist();return {ok:true,auto:mineAutoState()};}
+  function mineAutoStop(msg){mineAuto.on=false;mineAuto.status=msg||'已停止自动挖矿';window.__pcgUgRuntime?.release('mine-engine');mineAutoSetTimer(false);mineAutoPersist();return {ok:true,auto:mineAutoState()};}
+  document.addEventListener('pcg-ug-plan-invalid',()=>{ugResults.ten=null;});
+  document.addEventListener('pcg-ug-account-change',()=>{if(mineAuto.on)mineAutoStop('存档已更换，已停止自动挖矿');});
+  document.addEventListener('pcg-stop-all',()=>{mineAutoStop('已全任务中止');});
   function mineAutoConfirmModals(){
     try{
       for(const modal of document.querySelectorAll('#modal-root .modal')){
@@ -3111,6 +3124,11 @@
   }
   async function mineAutoTick(){
     if(!mineAuto.on||mineAutoBusy)return;
+    if(!window.__pcgUgRuntime?.claim('mine-engine'))return;
+    if(!mineAuto.on)return;
+    if(mineAuto.account&&mineAuto.account!==trainerKey()){mineAutoStop('存档已更换，已停止自动挖矿');return;}
+    mineAuto.account=trainerKey();
+    window.__pcgUgRuntime.tick();
     if(mineAutoResumePending){
       if(mineAutoResumeChecking)return;
       mineAutoResumeChecking=true;
@@ -3124,6 +3142,8 @@
       mineAutoResumePending=false;
       if(pref===false){mineAutoStop('自动挖矿已停止：浏览器刷新后自动继续未开启');return;}
     }
+    if(!mineAuto.on)return;
+    if(mineAuto.account!==trainerKey()){mineAutoStop('存档已更换，已停止自动挖矿');return;}
     const st0=ugState(); if(!st0)return;
     // 页面刷新后先恢复训练家与本地保存的十次排班，避免首次自动计算出的方案随后被面板的首次快照覆盖
     try{if(nativeReady())selectOwner();}catch{}
@@ -3136,11 +3156,12 @@
       if(!U||typeof U.collect!=='function'||typeof U.send!=='function')return;
       let st=st0,got=0;
       for(const b of ugBays(st).filter((x)=>x.slot&&x.prog?.done).sort((a,b)=>(+a.slot.end||0)-(+b.slot.end||0))){
-        const id=b.slot.id; try{U.collect(id);}catch{}
-        const after=ugState(); if(after&&!after.slots.some((s)=>s.id===id)){got++;mineAuto.collected=(mineAuto.collected||0)+1;}
+        const id=b.slot.id;let result;try{result=U.collect(id);}catch{}
+        const after=ugState(); if(after&&!after.slots.some((s)=>s.id===id)){if(result)window.__pcgUgRuntime?.onReturn(after.U,b.slot);got++;mineAuto.collected=(mineAuto.collected||0)+1;}
       }
       if(got){try{G.save?.()}catch{}; try{ugBanSync();}catch{}; mineAutoRefreshGame(); mineAuto.status=`已自动领取 ${got} 支队伍`; mineAuto.fail=0; mineAutoPersist(); return;}
       st=ugState(); if(!st)return;
+      if(window.__pcgUgRuntime?.capped()){if(!st.slots.length)mineAutoStop('已达到本轮趟数上限');else mineAuto.status='已达到趟数上限，等待领取';return;}
       if(st.left<=0&&!st.slots.length){mineAutoStop('今日挖矿已完成');return;}
       if(st.left<=0){if(mineAuto.status!=='今日次数已派完，等待领取…'){mineAuto.status='今日次数已派完，等待领取…';mineAutoPersist();}return;}
       // 日常共用同一批精灵：允许矿队归来领取，但整段日常期间不再占用新队员。
@@ -3222,10 +3243,14 @@
       }
       try{const lent=ugLentPool();for(const u of uids){const m=lent.find((x)=>String(x.uid)===String(u));if(m){const c=G.S.fl?.copies||{};G.S.fl=G.S.fl||{};G.S.fl.copies=c;c[String(u)]=m;}}}catch{}
       if(!mineAuto.on||mineDailyActive())return;
+      if(!window.__pcgUgRuntime?.prepareSend('mine-engine'))return;
+      const dispatchSave=G.S;
+      if(!mineAuto.on||mineAuto.account!==trainerKey())return;
       ugBanOn(action.bay, action.runN, uids, usedBackup ? null : (action.result?.idle || null));
       let sent=null; try{const sendP=U.send(uids,action.bay,start); setTimeout(mineAutoConfirmModals,120); sent=await sendP;}catch(e){sent={error:String(e?.message||e)};}
       if(!sent||sent.error)ugBanOff((trip)=>trip.bay===action.bay&&!trip.sent);
       if(!mineAuto.on)return;
+      if(G.S!==dispatchSave||mineAuto.account!==trainerKey()){mineAutoStop('存档已更换，已停止自动挖矿');return;}
       if(!sent||sent.error){
         mineAuto.fail++; const msg=String(sent?.error||'出发失败');
         if(mineAuto.fail>=5){mineAutoStop('自动挖矿已停止：'+msg);return;}
@@ -3233,6 +3258,8 @@
       }
       try{G.save?.()}catch{}; mineAutoRefreshGame();
       mineAuto.sent=(mineAuto.sent||0)+1; mineAuto.fail=0;
+      window.__pcgUgRuntime?.sent();
+      if(window.__pcgUgRuntime?.rolling())ugResults.ten=null;
       mineAuto.status=`已派出 #${n0} 到栏位 ${action.bay+1}`; mineAutoPersist();
     }catch(e){
       mineAuto.fail=(mineAuto.fail||0)+1;
@@ -5699,6 +5726,7 @@
   window.addEventListener('message',event=>{
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
+    operations.add('runtime-config');
     if(type==='spider-mine-resume-settings'){restoreMineTasks(enabled===true);return;}
     if(type==='pc-ch:eta-setting'){
       try { setUgReturnTime(enabled === true); } catch {}
@@ -5780,6 +5808,7 @@
       else if(op==='claim-all')data=ugClaimAll();
       else if(op==='auto-start')data=mineAutoStart(options?.scope||options||{});
       else if(op==='auto-stop')data=mineAutoStop();
+      else if(op==='runtime-config')data=window.__pcgUgRuntime?.configure(options)||{error:'地下控制器尚未载入'};
       else if(op==='theme-record-apply')data=ugApplyThemeRecord(options?.themeKey,options?.idx,options?.bay);
       else if(op==='score-preset'){try{window.PcgMineScore?.preset?.(options?.name);}catch{}data={ok:true};}
       else if(op==='score-save'){try{window.PcgMineScore?.save?.(options?.cfg);}catch{}data={ok:true};}

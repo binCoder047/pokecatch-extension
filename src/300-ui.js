@@ -823,7 +823,7 @@
       if (e.target.closest('[data-cast-auto-clear]')) { store.del('castAutoHistory'); render(true); return; }
       const autoJump = e.target.closest('[data-auto-jump]');
       if(autoJump){
-        const id=autoJump.dataset.autoJump,card={breed:'cultivate',mine:'mine',candy:'daily',raid:'daily',bloc:'daily',road:'shiny',mega:'mega'}[id];
+        const id=autoJump.dataset.autoJump,card={breed:'cultivate',mine:'mine',candy:'daily',raid:'daily',bloc:'daily',road:'shiny',mega:'mega',speed:'optimize','ug-speed':'mine'}[id];
         const target=body.querySelector(`[data-auto-card="${card}"]`);
         if(target){body.scrollTop+=target.getBoundingClientRect().top-body.getBoundingClientRect().top;syncPcgEmbeds();}
         return;

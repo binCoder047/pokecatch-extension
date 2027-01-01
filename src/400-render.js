@@ -159,8 +159,9 @@
     els.qCount.hidden = !pending;
     els.qCount.parentElement.title = pending ? t.offNext(pending, '') : '';
   }
-  let lastHtml = '', namesJob = null;
+  let lastHtml = '', namesJob = null, fieldTaskTick = false;
   function render(force) {
+    if (fieldTaskTick) return;
     if (!panel) return;
     const t = T(), mode = autoMode();
     panel.setAttribute('aria-label', t.title);
@@ -308,6 +309,30 @@
       const root = document.getElementById('app');
       if (!root) return false;
       mountUI(root);
+      window.__pcgFieldTasks = {
+        holdReason(mode) {
+          if (mode === 'wild' || !rulesAccepted || restoring || !castAutoCfg().on || castAutoSweepBlocked() || btJob) return '';
+          const run = castAutoRun();
+          if (run && ['away', 'waiting', 'rerolling', 'entering'].includes(run.phase)) return '自动离线正在接管捕获';
+          const target = castAutoTarget();
+          return target && store.get('castAutoBlocked', '') !== target.key ? '等待自动离线接管捕获' : '';
+        },
+        beforeStep(mode = 'wild') {
+          if (!ownsGameLock() || catchUpOwed()) return false;
+          if (mode !== 'wild') return !this.holdReason(mode);
+          if (shinyAuto || qauto || berryAuto || autoMode()) {
+            fieldTaskTick = true;
+            try { tick(); } finally { fieldTaskTick = false; }
+          }
+          return !queued && statusKind !== 'bad';
+        },
+        afterStep(events) {
+          if (events.some(e => e.type === 'capture' && e.success || e.type === 'megaGem' || e.gem)) {
+            fieldTaskTick = true;
+            try { checkCatch(); } finally { fieldTaskTick = false; }
+          }
+        },
+      };
       setInterval(tick, 2000);
       setInterval(() => { if (NS) checkCatch(); }, 700);
       tick(true);

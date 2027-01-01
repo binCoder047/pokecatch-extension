@@ -440,11 +440,11 @@
         <input id="filter-battle-toggle" type="checkbox" class="filter-toggle" checked>
       </summary>
       <div id="filter-battle-sub" class="filter-fold-body">
-        <label class="filter-sub-item"><span>战斗加速（不看战斗打得快）</span><input id="filter-battle-fast" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
-        <label class="filter-sub-item"><span>让路时间（秒）</span><input id="filter-battle-fast-idle" type="number" min="1" max="300" step="1" value="30" style="width:76px" title="停止操作后等待多久再恢复加速，1～300 秒，修改后自动保存"></label>
-        <p class="loop-plan-empty">关闭战斗动画并自动预热，仅在战斗／地图页切换。玩家停止操作后按让路时间恢复，默认 30 秒，可设为 5 秒；修改后自动保存并立即生效。获得结果和唯一奖励自动确认，多选奖励由对应任务处理；关闭时恢复原动画设置。</p>
+        <label class="filter-sub-item"><span>战斗加速</span><input id="filter-battle-fast" type="checkbox" class="filter-toggle filter-toggle-sm"></label>
+        <label class="filter-sub-item"><span>目标倍率</span><input id="filter-field-speed-factor" type="number" min="1" max="16000" step="1" value="100" style="width:86px" title="1～16000 倍，实际速度取决于设备和任务"></label>
+        <p class="loop-plan-empty">支持普通野外、神兽捕获与精英挑战、异色团体战，日常中的异色团体战也可加速。倍率修改后自动保存；捕获、奖励及战斗结束时交还游戏处理，自动离线接管、剧情选择和后台状态暂停加速。世界首领保持原速。</p>
         <p id="filter-battle-fast-status" class="loop-plan-empty" role="status">已关闭</p>
-        <p class="loop-plan-empty">开启后游戏顶部显示加速状态、让路倒计时和整轮平均步速（含开场、结算）。预热目标 760 毫秒/步针对出招估值；中途让路后继续预热到达标，降低目标不保证更快。</p>
+        <p class="loop-plan-empty">顶部显示运行状态与实际步数/秒。当前构建不支持时沿用原游戏；关闭加速后恢复原生结算。</p>
         <label class="filter-sub-item"><span>树果效果显示</span><input id="filter-berry-toggle" type="checkbox" class="filter-toggle filter-toggle-sm" checked></label>
         <div class="filter-sub-label">跳过动画（替您点游戏自己的「跳过」，结果窗口留给您自己关）</div>
         <div class="filter-sub-grid">
@@ -595,9 +595,9 @@
       <form class="auto-breed-form">
         <p class="loop-status" data-breed-summary hidden></p>
         <section class="auto-breed-group" aria-labelledby="auto-breed-support">
-          <div class="auto-breed-heading"><h3 id="auto-breed-support">辅助</h3><small data-breed-support-hint>专用辅助位</small></div>
+          <div class="auto-breed-heading"><h3 id="auto-breed-support">百变怪与辅助</h3><small data-breed-support-hint>百变怪驻场位置</small></div>
           <div class="auto-breed-supports">
-            <button type="button" class="auto-breed-slot" data-breed-slot="0" data-breed-kind="ditto" data-breed-label="百变怪" disabled><small>产蛋辅助</small><span data-breed-name>＋ 添加百变怪</span></button>
+            <button type="button" class="auto-breed-slot" data-breed-slot="0" data-breed-kind="ditto" data-breed-label="百变怪" disabled><small>百变怪</small><span data-breed-name>＋ 添加百变怪</span></button>
             <div class="auto-breed-slot" data-breed-other-support hidden><small>游戏内管理</small><span data-breed-support-name></span></div>
           </div>
         </section>

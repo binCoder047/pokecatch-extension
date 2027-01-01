@@ -170,6 +170,7 @@
 #cc-panel .cc-drops .cc-link{margin-top:6px}
 #cc-panel .cc-qtop{position:relative;padding:8px 8px 0}
 #cc-panel .cc-dextop{display:flex;flex-direction:column;gap:6px;padding:8px 8px 0}
+#cc-panel .cc-dextop[data-for="dex"]>.cc-views{display:none!important}
 #cc-panel .cc-search{width:100%;height:34px;padding:0 12px;background:var(--card);border:1px solid var(--line);border-radius:10px;color:var(--text);font:13px system-ui,"PingFang SC","Microsoft YaHei",sans-serif}
 #cc-panel .cc-search::placeholder{color:var(--faint)}
 #cc-panel .cc-search:focus{outline:none;border-color:var(--acc);box-shadow:0 0 0 3px rgba(246,196,69,.14)}
