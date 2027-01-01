@@ -20,6 +20,9 @@
     const pickerNote = dialog.querySelector('[data-breed-picker-note]');
     const pickerError = dialog.querySelector('[data-breed-picker-error]');
     const status = card.querySelector('[data-breed-status]');
+    const speedOn = card.querySelector('[data-breed-speed-on]');
+    const speedFactor = card.querySelector('[data-breed-speed-factor]');
+    const speedStatus = card.querySelector('[data-breed-speed-status]');
     const summary = card.querySelector('[data-breed-summary]');
     const count = card.querySelector('[data-breed-count]');
     const parentOrder = card.querySelector('[data-breed-parent-order]');
@@ -47,6 +50,9 @@
       const unconfigured = document.body.dataset.autoShortcut === 'breed' && state && !state.running && (!draft[0] || !parents.length || training.some((uid) => !uid));
       const text = error || (unconfigured ? '请先在培育模块保存百变怪、亲代和 4 只练级精灵' : incompatible ? '旧版培育屋最多支持 3 只亲代，请清空亲代 4' : state?.message) || '等待游戏存档载入';
       if (status.textContent !== text) status.textContent = text;
+      speedOn.disabled = sending || !state;
+      speedFactor.disabled = sending || !state;
+      speedStatus.textContent = state?.speedMessage || '等待游戏存档载入';
       count.hidden = !state;
       if (state) count.textContent = `蛋位 ${state.eggs ?? 0} / ${state.cap}`;
       if (summary) {
@@ -109,6 +115,8 @@
       const switched = state?.who !== result.who;
       if (state && switched && dialog.open) dialog.close();
       state = result;
+      speedOn.checked = result.speed?.on === true;
+      if (document.activeElement !== speedFactor) speedFactor.value = String(result.speed?.factor || 10);
       if (switched || document.body.dataset.autoShortcut === 'breed') draft = fields.map((_, index) => result.ids[index] || '');
       if (result.mons) {
         mons = result.mons.slice().sort((a, b) => Number(!!b.fav) - Number(!!a.fav) || a.name.localeCompare(b.name, 'zh-CN') || Number(b.shiny) - Number(a.shiny) || b.level - a.level);
@@ -146,6 +154,26 @@
         else error = result?.error || '游戏页未响应，请重试';
       } finally { sending = false; paintRoster(); paintChoice(); }
     }
+
+    async function saveSpeed() {
+      if (sending || !state) return;
+      if (!speedFactor.checkValidity()) { speedFactor.reportValidity(); return; }
+      generation++;
+      sending = true;
+      error = '';
+      const speed = { on: speedOn.checked, factor: Number(speedFactor.value) };
+      paintStatus();
+      try {
+        const result = await send('mega-auto-breed', { action: 'speed', speed, profile: state.who });
+        if (result?.who) accept(result);
+        else error = result?.error || '培育加速保存失败，请重试';
+      } finally { sending = false; paintStatus(); }
+    }
+    speedOn.addEventListener('change', () => void saveSpeed());
+    speedFactor.addEventListener('change', () => void saveSpeed());
+    speedFactor.addEventListener('keydown', (event) => {
+      if (event.key === 'Enter') { event.preventDefault(); speedFactor.blur(); }
+    });
 
     fields.forEach((field) => field.addEventListener('click', () => {
       active = field;

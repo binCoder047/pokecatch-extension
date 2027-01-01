@@ -1272,6 +1272,7 @@
     ugAuto.status = msg || t.ugAutoStopped;
     if (ugAuto.calc && ugJob) ugJob.stop = true;
     ugAuto.calc = false;
+    if (!ugAutoBusy) window.__pcgUgRuntime?.release('legacy-ug');
     ugAutoPersist(); render(true);
   }
   function ugAutoConfirmModals() {
@@ -1304,14 +1305,14 @@
   }
   async function ugAutoTick() {
     if (!ugAuto?.on || ugAutoBusy) return;
-    if (!window.__pcgUgRuntime?.claim('legacy-ug')) return;
-    window.__pcgUgRuntime.tick();
     const t = T(), st0 = ugState();
     if (!st0) return;
     if (ugAuto.day && ugAuto.day !== st0.day) { ugAutoStop(t.ugAutoStoppedError(t.ugAutoDayChanged)); return; }
     if (NS?.TabLock?.mine?.() === false) { ugAutoStop(t.ugAutoStoppedError(t.ugAutoTabLock)); return; }
+    if (!window.__pcgUgRuntime?.claim('legacy-ug')) return;
     ugAutoBusy = true;
     try {
+      window.__pcgUgRuntime.tick();
       ugAutoConfirmModals();
       const U = NS?.Underground, G = NS?.Game;
       if (!U || typeof U.collect !== 'function' || typeof U.send !== 'function') return;

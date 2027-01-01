@@ -619,6 +619,14 @@
             <button type="button" class="auto-breed-slot" data-breed-slot="5" data-breed-kind="training" data-breed-label="练级精灵 4" disabled><span data-breed-name>＋ 添加</span></button>
           </div>
         </section>
+        <section class="auto-breed-group" aria-label="培育加速">
+          <div class="auto-breed-heading">
+            <label class="auto-breed-filter"><input type="checkbox" data-breed-speed-on>培育加速</label>
+            <label class="auto-breed-filter auto-breed-speed-control">倍率<input type="number" min="1" max="1000" step="1" value="10" data-breed-speed-factor>×</label>
+          </div>
+          <p class="loop-status">随自动培育生效，独立于战斗加速。先选亲代、喂靛莓果，再逐批加速产蛋；同时加速孵化和练级，不消耗时间加速树果。闪光机会照常喂果、产蛋，可能转经验的闪光蛋留在蛋位不领取；普通蛋成熟后自动收取。</p>
+          <p class="loop-status" data-breed-speed-status role="status">等待游戏存档载入</p>
+        </section>
         <p class="loop-status" data-breed-status role="status">等待游戏存档载入</p>
         <div class="loop-actions auto-breed-actions">
           <button type="button" data-breed-action="save" disabled>保存名单</button>

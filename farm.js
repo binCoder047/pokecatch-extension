@@ -2652,7 +2652,7 @@
       return {set:tidyBerryKeep(berryKeepSet),live};
     })();
     if(request.type==='mega-egg-dock')return globalThis.SpiderEggDock?.() || {html:''};
-    if(request.type==='mega-auto-breed')return pcgMainOp('auto-breed',{action:request.action,ids:request.ids,profile:request.profile},1500);
+    if(request.type==='mega-auto-breed')return pcgMainOp('auto-breed',{action:request.action,ids:request.ids,profile:request.profile,speed:request.speed},1500);
     if(request.type==='mega-verify')return verifyBuild();
     if(request.type==='mega-loop-status')return loopStatus();
     if(request.type==='mega-loop-start')return startLoopRun(request);

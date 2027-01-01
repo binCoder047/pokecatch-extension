@@ -5,6 +5,7 @@
 
   const BUNDLE_RE=/\/bundle\/(app\.[0-9a-f]+\.js)(?:[?#]|$)/;
   ops.add('runtime-config');
+  ops.add('scope-config');
   const LANG_RE=/\/bundle\/(lang-zh-Hans\.[0-9a-f]+\.js)(?:[?#]|$)/;
   let sbFrame=null,sbPort=null,sbOpening=null,sbBooting=null,sbBundle='',sbCorePct=0,sbSeq=0;
   let replayBundle=null;
@@ -237,7 +238,7 @@
       pending.set(id,settle);
       const details = calculation ? {
         day:request.day,start:request.start,runN:request.runN,ten:request.ten,deepMode:request.deepMode,
-        legacy:request.legacy===true,corePct:request.corePct,scanDepth:request.scanDepth,excludedUids:request.excludedUids,
+        legacy:request.legacy===true,corePct:request.corePct,scanDepth:request.scanDepth,excludedUids:request.excludedUids,noBorrow:request.noBorrow===true,planMode:request.planMode,
         excludedThemes:request.excludedThemes,autoSkip:request.autoSkip,
         start150:request.start150,fastMode:request.fastMode,legendPriority:request.legendPriority
       } : op==='reports' ? {day:request.day} : {};

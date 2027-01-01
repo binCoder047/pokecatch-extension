@@ -6,6 +6,13 @@
   let breedRun = null, breedTrainer = '', breedBusy = false, breedMessage = '', breedRetryAt = 0;
   let breedRestorePending = true;
   let breedStopEpoch = 0;
+  let breedSpeedAt = 0, breedSpeedMessage = '';
+  let breedSpeedEpoch = 0;
+  const BREED_SPEED = 'autoBreedSpeed:';
+  const breedSpeedConfig = (who) => {
+    const saved = store.get(BREED_SPEED + who, null);
+    return { on: saved?.on === true, factor: Math.min(1000, Math.max(1, Math.floor(+saved?.factor || 10))) };
+  };
 
   function breedIds(config) {
     return Array.from({ length: 9 }, (_, i) => typeof config?.[i] === 'string' ? config[i] : '');
@@ -16,8 +23,9 @@
   const breedSupports = (game) => typeof game.penSupports === 'function';
   const breedGuests = (game) => game.penGuests?.() ?? game.S.pension?.mons ?? [];
   const breedDittoSlot = (game) => typeof game.penLay === 'function' && typeof game.toLay === 'function';
-  const breedDittoReady = (game, uid) => breedDittoSlot(game)
-    ? game.penLay()?.mon.uid === uid || game.penSupports().some(({ mon }) => mon.id === game.DITTO && mon.uid === uid)
+  // Keep the game's current Ditto and helper arrangement, including locked helpers.
+  const breedDittoReady = (game, uid) => breedSupports(game)
+    ? !!game.pensionDitto?.()
     : game.pensionDitto()?.uid === uid;
 
   function breedSaveRun() {
@@ -30,6 +38,9 @@
 
   function breedStop(message) {
     breedStopEpoch++;
+    breedSpeedEpoch++;
+    breedSpeedAt = 0;
+    breedSpeedMessage = '培育加速已停止';
     breedRun = null;
     breedRetryAt = 0;
     breedMessage = message;
@@ -66,7 +77,8 @@
   }
 
   function breedValidate(game, ids, owned = heldMons()) {
-    const { ditto: dittoId, parents: parentIds, training } = breedRoster(ids);
+    const { ditto: configuredDitto, parents: parentIds, training } = breedRoster(ids);
+    const dittoId = (breedSupports(game) && game.pensionDitto?.()?.uid) || configuredDitto;
     if (!breedSupports(game) && ids[BREED_PARENT_SLOTS.at(-1)]) return '旧版培育屋最多支持 3 只亲代，请清空亲代 4';
     if (!dittoId || !parentIds.length || training.some((uid) => !uid)) return '请选择百变怪、至少 1 只产蛋亲代和 4 只练级精灵';
     if (new Set(parentIds).size !== parentIds.length) return '请为每个亲代位选择不同的精灵';
@@ -131,23 +143,14 @@
     if (!breedSupports(game)) return;
     if (breedDittoReady(game, uid)) return;
     const dedicated = breedDittoSlot(game);
-    const selected = heldMons().find(({ m }) => m.uid === uid)?.m;
-    // Ordinary Ditto uses its own slot; shiny Ditto stays a helper so its egg bonus is preserved.
-    if (dedicated && selected && !selected.shiny) {
-      if (breedGuests(game).some(({ mon }) => mon.uid === uid)) {
+    // New daycare has a dedicated slot for every Ditto, including shiny Ditto.
+    if (dedicated) {
+      if (game.S.pension.mons.some(({ mon }) => mon.uid === uid)) {
         const result = game.fromPension(uid);
         if (!result?.mon) throw new Error(result?.error || '无法领回百变怪');
       }
       const result = game.toLay(uid);
       if (!result?.mon || game.penLay()?.mon.uid !== uid) throw new Error(result?.error || '无法将百变怪放入专属位');
-      breedRefresh();
-      return;
-    }
-    const active = dedicated ? game.penSupports().find(({ mon }) => mon.id === game.DITTO)?.mon : game.pensionDitto();
-    if (active) {
-      if (game.supportHeld?.(active.uid)) throw new Error('辅助位的百变怪仍在驻场锁定期，请选用它或等待解锁');
-      const result = game.swapPension?.(uid, active.uid);
-      if (!result?.mon || !breedDittoReady(game, uid)) throw new Error(result?.error || '请在游戏内更换百变怪辅助');
       breedRefresh();
       return;
     }
@@ -187,12 +190,48 @@
     return shiny !== false && game.isDup(breedHatchMon(game, egg, id));
   }
 
-  function breedCanKeep(game, state, pending, targets) {
-    if (!targets.some((forms) => forms.some(Boolean))) return true;
+  // Feed only daycare progress counters. Native pensionTick settles family EXP, points and
+  // the prepared egg using real time; support production and residency clocks stay unchanged.
+  async function breedAdvance(run, game, extra, produce = false) {
+    if (!(extra > 0)) return false;
+    if (serverRolls()) { breedSpeedMessage = '云端结算模式，培育加速暂停'; return false; }
+    if (typeof game.pensionTick !== 'function') { breedSpeedMessage = '缺少培育结算接口，加速暂停'; return false; }
+    const save = game.S, pension = save.pension, epoch = breedSpeedEpoch;
+    const fingerprint = () => {
+      const state = eggRead();
+      return state && JSON.stringify([state.next, state.charges, state.sd, state.twinRate,
+        state.parents.map((mon) => [mon.uid, mon.id, !!mon.shiny])]);
+    };
+    const prepared = produce ? fingerprint() : null;
+    // A real positive tick is required by the native engine, even with queued candy/egg progress.
+    await new Promise((resolve) => setTimeout(resolve, 8));
+    if (!breedCanAct(run, game) || game.S !== save || game.S.pension !== pension || epoch !== breedSpeedEpoch ||
+      !breedSpeedConfig(run.who).on || (produce && (!prepared || fingerprint() !== prepared))) return false;
+    const pen = game.S.pension, now = gameNow(), elapsed = now - (+pen.tick || now);
+    if (!(elapsed > 0)) { breedSpeedMessage = '等待游戏时钟推进'; return false; }
+    const goal = game.pensionEggGoal();
+    if (produce && (!(goal > 0) || elapsed >= goal)) return false;
+    const gain = Math.min(extra, Math.max(0, +NS.CONFIG.PENSION.OFFLINE_MS || 3600000));
+    for (const guest of breedGuests(game)) guest.candy = (+guest.candy || 0) + gain;
+    if (produce) {
+      // At most one prepared batch (including native twins); reselect/refeed before another.
+      pen.egg = (+pen.egg || 0) + Math.min(extra, Math.max(0, goal - (+pen.egg || 0) - elapsed));
+    }
+    for (const egg of pen.eggs) {
+      if (Number.isFinite(egg.hatchAt) && egg.hatchAt > now) egg.hatchAt -= Math.min(extra, egg.hatchAt - now);
+    }
+    game.pensionTick();
+    game.save();
+    breedSpeedMessage = `培育加速 ${breedSpeedConfig(run.who).factor}× · 产蛋逐批检查，孵化与练级加速`;
+    breedRefresh();
+    return true;
+  }
+
+  // Preference only: an uncollectable shiny batch is still produced if no parent can do better.
+  function breedCanCollectBatch(game, state, pending, targets) {
     const save = { ...state.save, mons: [...state.save.mons] };
     return game.sandbox(save, () => {
       const sequence = [...pending, ...targets];
-      // Earlier eggs reserve their places; every shiny in the candidate batch must fit.
       function check(index) {
         if (index === sequence.length) return true;
         return sequence[index].every((mon) => {
@@ -214,18 +253,25 @@
     const pending = [...state.eggs].sort((a, b) => a.hatchAt - b.hatchAt).flatMap(eggParts).map(projected).filter((forms) => forms.some(Boolean));
     const shinyCount = (batch) => batch.filter((forms) => forms.some(Boolean)).length;
     // Keep the configured priority even after the game moves a parent to another daycare position.
+    // Prefer a parent whose shiny offspring can be collected; never discard a shiny opportunity.
+    let fallback = null;
     for (const parent of parents) {
       const predict = (charges) => eggBatch(state, parent, state.next, charges).map(projected);
       const base = predict(state.charges);
-      if (!breedCanKeep(game, state, pending, base)) continue;
       let best = base, berries = 0;
       for (let extra = 1; !state.server && state.charges + extra <= base.length; extra++) {
         const boosted = predict(state.charges + extra);
-        if (shinyCount(boosted) > shinyCount(best) && breedCanKeep(game, state, pending, boosted)) { best = boosted; berries = extra; }
+        if (shinyCount(boosted) > shinyCount(best)) { best = boosted; berries = extra; }
       }
-      return { parent, berries, count: base.length, shiny: state.server ? null : shinyCount(best) };
+      const choice = { parent, berries, count: base.length, shiny: state.server ? null : shinyCount(best) };
+      fallback ||= choice;
+      if (state.server) return fallback;
+      if (choice.shiny < fallback.shiny) continue;
+      const targets = eggBatch(state, parent, state.next, state.charges + berries).map((egg) =>
+        breedHatchForms(egg, true).map((id) => breedHatchMon(game, egg, id)));
+      if (breedCanCollectBatch(game, state, pending, targets)) return choice;
     }
-    return null;
+    return fallback;
   }
 
   function breedSetLayer(game, state, parent) {
@@ -298,18 +344,29 @@
 
   async function breedTick() {
     const who = breedProfile(), run = breedRun, game = NS?.Game;
-    if (!who || !run || breedBusy || !breedCanAct(run, game)) return;
+    if (!who || !run || breedBusy) return;
+    if (!breedCanAct(run, game)) {
+      breedSpeedAt = 0;
+      breedSpeedMessage = '培育加速暂停：等待当前标签页取得控制权并完成离线结算';
+      return;
+    }
+    const speed = breedSpeedConfig(who), stamp = Date.now();
+    const extra = speed.on ? Math.min(2000, Math.max(0, stamp - (breedSpeedAt || stamp))) * (speed.factor - 1) : 0;
+    breedSpeedAt = stamp;
+    breedSpeedMessage = speed.on ? speed.factor === 1 ? '培育倍率 1× · 按原速运行' : '等待安全培育步骤' : '培育加速未开启';
     breedBusy = true;
+    let berryFed = 0;
     try {
       if (!breedSupported(game) || !breedCapacity(game)) throw new Error('需要解锁 4 个蛋位和 4 个寄放位');
       // Let a manual hatch finish before attempting to collect its egg.
-      if (document.querySelector('#pen-eggs .pen-egg.hatching, #pen-eggs [data-egg][disabled]')) return;
+      if (document.querySelector('#pen-eggs .pen-egg.hatching, #pen-eggs .pen-nest.hatching')) return;
       const pen = game.S.pension;
       const state = eggRead();
       if (!state) return;
       const readyEggs = state.eggs.filter((egg) => game.eggReady(egg));
       const protectedEggs = readyEggs.filter((egg) => breedHatchRisk(game, state, egg));
-      const ready = readyEggs.find((egg) => !protectedEggs.includes(egg));
+      const unavailable = new Set([...document.querySelectorAll('#pen-eggs [data-egg][disabled]')].map((node) => node.dataset.egg));
+      const ready = readyEggs.find((egg) => !protectedEggs.includes(egg) && !unavailable.has(egg.uid));
       const protection = protectedEggs.length ? ` · ${protectedEggs.length} 颗成熟蛋暂缓收取（闪光可能转经验）` : '';
       if (ready) {
         if (Date.now() < breedRetryAt) return;
@@ -351,6 +408,8 @@
       if (full) {
         if (changing) { breedPlace(game, wanted); breedRefresh(); }
         remember('train');
+        await breedAdvance(run, game, extra);
+        if (!breedCanAct(run, game)) return;
         const waiting = state.eggs.filter((egg) => !game.eggReady(egg));
         const soon = Math.max(1, Math.ceil((Math.min(...waiting.map((egg) => egg.hatchAt)) - gameNow()) / 60000));
         breedMessage = `4/4 个蛋位已满 · 练级中${waiting.length ? ` · 最早约 ${soon} 分钟后可收蛋` : ''}${protection}`;
@@ -374,7 +433,7 @@
         if (outOfBerry) breedStop(`蛋 #${next} 需要靛莓果（${choice.berries} 颗） · ${stage}，补货后可重新启动${protection}`);
         else {
           remember('train');
-          breedMessage = `蛋 #${next} 的已选亲代都可能让闪光转经验 · 已暂停补蛋，${stage}${protection}`;
+          breedMessage = `蛋 #${next} 没有可用产蛋亲代 · 已暂停补蛋，${stage}${protection}`;
         }
         return true;
       };
@@ -385,17 +444,18 @@
           if (!game.feedDittoBerry()) throw new Error('靛莓果未生效，已暂停喂果');
         }
         if ((+game.S.pension.bx || 0) !== before + count) throw new Error('靛莓果未生效，已暂停喂果');
+        berryFed += count;
       };
       if (!breedHasRoster(game, wanted)) {
         const owned = [...breedGuests(game).map(({ mon }) => mon), ...game.S.mons];
         const setup = eggRead();
         const choice = breedChoose(game, setup, parents.map((uid) => owned.find((mon) => mon.uid === uid)));
-        if (fallback(choice, setup.next)) return;
+        if (fallback(choice, setup.next)) { await breedAdvance(run, game, extra); return; }
         if (supportMode) {
           breedPlace(game, []);
           const empty = eggRead();
           const fresh = breedChoose(game, empty, parents.map((uid) => game.S.mons.find((mon) => mon.uid === uid)));
-          if (fallback(fresh, empty.next)) return;
+          if (fallback(fresh, empty.next)) { await breedAdvance(run, game, extra); return; }
           feed(fresh.berries);
           const roll = empty.roll(empty.next, 1);
           let size = 0;
@@ -416,18 +476,24 @@
       }
       // Moves can advance the egg number. Use the live forecast to verify the order before feeding any fruit.
       const choice = breedChoose(game, after, candidates);
-      if (fallback(choice, after.next)) return;
+      if (fallback(choice, after.next)) { await breedAdvance(run, game, extra); return; }
       const reordered = breedSetLayer(game, after, choice.parent);
       remember('breed');
       feed(choice.berries);
       const laid = game.S.pension.eggs.length, goal = game.pensionEggGoal();
       if (!goal) throw new Error('游戏未开始计算产蛋时间');
-      const used = breedAccel(game, goal, laid);
+      // Separate acceleration replaces time berries; shiny berries are still selected above.
+      const used = speed.on ? 0 : breedAccel(game, goal, laid);
+      await breedAdvance(run, game, extra, true);
+      if (!breedCanAct(run, game)) return;
       if (changing || reordered || choice.berries || used) breedRefresh();
       const count = game.S.pension.eggs.length;
       const prediction = choice.shiny === null ? '闪光未知' : choice.shiny ? `预测闪光${choice.count > 1 ? ` ${choice.shiny}/${choice.count}` : ''}` : '预测普通';
       const priority = BREED_PARENT_SLOTS.findIndex((slot) => ids[slot] === choice.parent.uid) + 1;
-      breedMessage = `${count}/4 个蛋位 · #${after.next} 亲代 ${priority}：${rawName(choice.parent.id)} · ${prediction}${count > laid ? '，已产出' : '，等待产出'}${protection}`;
+      const berryNote = berryFed ? `本轮已喂 ${berryFed} 颗靛莓果` : after.charges > 0 ? '已有靛莓果效果，不重复喂'
+        : choice.shiny === null ? '闪光未知，未自动喂靛莓果' : choice.shiny === choice.count ? '自然闪光，无需靛莓果'
+        : '靛莓果不会增加本批闪光，未喂';
+      breedMessage = `${count}/4 个蛋位 · #${after.next} 亲代 ${priority}：${rawName(choice.parent.id)} · ${prediction}${count > laid ? '，已产出' : '，等待产出'} · ${berryNote}${protection}`;
     } catch (error) {
       breedStop(String(error?.message || error));
     } finally {
@@ -435,7 +501,7 @@
     }
   }
 
-  window.__pcgBreedBridge = ({ action, ids, profile, uid } = {}) => {
+  window.__pcgBreedBridge = ({ action, ids, profile, uid, speed } = {}) => {
     if (action === 'stop') breedStop('已停止自动培育');
     const who = breedProfile(), game = NS?.Game;
     if (!who || !breedSupported(game)) return { error: '等待游戏存档载入或当前版本不支持自动培育' };
@@ -445,12 +511,23 @@
     const supports = game.penSupports?.() || [];
     const dittoSlot = breedDittoSlot(game), ditto = dittoSlot ? game.penLay()?.mon : null;
     const state = () => ({ who, ids: breedIds(store.get(key, null)), running: !!breedRun, busy: breedBusy,
+      speed: breedSpeedConfig(who), speedMessage: breedRun ? breedSpeedMessage : '启动自动培育后生效',
       eggs: game.S.pension?.eggs?.length || 0, cap, slots, parentLimit: supportMode ? 4 : 3,
       supportLimit: supportMode && unlocked ? game.penOpen('support') : 0,
       dittoSlot, ditto: ditto ? { uid: ditto.uid, name: rawName(ditto.id), shiny: !!ditto.shiny } : null,
       supports: supports.map(({ mon }) => ({ uid: mon.uid, name: rawName(mon.id), shiny: !!mon.shiny, ditto: mon.id === game.DITTO })),
       message: breedMessage || `已解锁 ${cap}/4 个蛋位、${slots}/4 个寄放位` });
     if (action === 'stop' || action === 'state') return state();
+    if (action === 'speed') {
+      if (profile !== who || !ownsGameLock()) return { error: '游戏存档或控制权已变化，请重试' };
+      const factor = Number(speed?.factor);
+      if (!Number.isInteger(factor) || factor < 1 || factor > 1000 || typeof speed?.on !== 'boolean') return { error: '培育倍率请输入 1～1000 的整数' };
+      if (!store.set(BREED_SPEED + who, { on: speed.on, factor })) return { error: '培育加速保存失败' };
+      breedSpeedEpoch++;
+      breedSpeedAt = Date.now();
+      breedSpeedMessage = speed.on ? '已开启，等待安全培育步骤' : '培育加速未开启';
+      return state();
+    }
     if (action === 'collect') {
       const stopEpoch = breedStopEpoch;
       const canAct = () => stopEpoch === breedStopEpoch && !breedRun && game.S?.trainer && trainerKey() === who && ownsGameLock() &&
@@ -485,6 +562,7 @@
     if (!store.set(key, next)) return { error: '名单保存失败，请重试' };
     if (action === 'start') {
       breedRun = { who, phase: (game.S.pension?.eggs?.length || 0) >= BREED_SLOTS ? 'train' : 'breed', ids: next };
+      breedSpeedAt = Date.now();
       breedSaveRun();
       breedMessage = '已启动自动培育';
     } else if (!breedRun) breedMessage = '名单已保存';

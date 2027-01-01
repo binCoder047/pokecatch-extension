@@ -1,6 +1,7 @@
 // Shared battle accelerator. Native game loop owns scheduling and events.
 (() => {
   'use strict';
+  if (window.__pcgFieldSpeed?.owner === 'pcg-native-speed-v2') return;
   let last = 0, budget = 0, sampleAt = 0, sampleSteps = 0, rate = 0, measured = 0, previousFactor = 0;
   let account = '', save = null, retryAt = 0, inside = false, reason = '已关闭';
   const enabled = () => document.documentElement?.dataset.pcgBattleFast === '1';
@@ -33,7 +34,7 @@
     if (document.documentElement) document.documentElement.dataset.pcgBattleFast = '0';
     document.dispatchEvent(new CustomEvent('pcg-battle-fast-stop'));
   }
-  const labels = { wild: '野外', legend: '神兽战斗', raid: '异色团体战' };
+  const labels = { wild: '地图战斗', legend: '神兽战斗', raid: '异色团体战' };
   function modeOf(state) {
     if (!state || state.tower || state.league) return '';
     if (state.event) return state.event.raid && !state.event.fete ? 'raid' : '';
@@ -42,7 +43,9 @@
       return zone && !zone.wb ? 'legend' : '';
     }
     const battle = state.battle;
-    return !battle || battle.kind === 'wild' && !battle.raid && !battle.elite && !battle.roam && !battle.chapterBoss && !battle.megaRaid ? 'wild' : '';
+    if (!battle) return 'wild';
+    if (battle.raid || battle.elite || battle.roam || battle.megaRaid || battle.league || battle.tower) return '';
+    return ['wild', 'trainer', 'gym'].includes(battle.kind) && (battle.kind !== 'wild' || !battle.chapterBoss) ? 'wild' : '';
   }
   function contextOf(state) {
     const zone = state.zone, event = state.event;
@@ -51,6 +54,7 @@
   function block(state) {
     const api = ns(), game = api?.Game;
     if (!enabled()) return '已关闭';
+    window.__pcgSpeedBuild?.check?.(api);
     if (!window.__pcgSpeedBuild?.supported) return window.__pcgSpeedBuild?.note || '等待识别游戏版本';
     if (!game?.S?.trainer) return '等待游戏载入';
     if (game.inSandbox?.()) return '推演中，暂停加速';
@@ -64,7 +68,7 @@
     if (performance.now() < retryAt) return '加速中断，稍后重试';
     if (state !== game.S.adv || !state?.nodes?.length) return '等待冒险载入';
     const mode = modeOf(state);
-    if (!mode) return state.zone && ns()?.LegendZones?.get?.(state.zone.id)?.wb ? '世界首领保持原速' : '等待支持的野外、神兽或异色团体战';
+    if (!mode) return state.zone && ns()?.LegendZones?.get?.(state.zone.id)?.wb ? '世界首领保持原速' : '等待支持的地图战斗、神兽或异色团体战';
     if (state.paused) return '冒险已暂停';
     if (state.zone?.riddle) return '等待神兽区域谜题选择';
     if (state.pending || (!state.battle && state.nodes[state.node]?.type === 'gift')) return '等待剧情或奖励选择';
@@ -80,11 +84,12 @@
     if (why) { reason = why; reset(); return false; }
     reason = labels[modeOf(state)] + '加速中'; return true;
   }
-  const boundaries = new Set(['gift', 'waiting', 'noTeam', 'raidDone', 'raidOver', 'raidLoop', 'zoneDone', 'zoneOver', 'zoneShut', 'zoneLoop', 'eliteDone', 'leagueEliteDone', 'towerEnd', 'legendFled', 'megaRaidGone', 'megaRaidFull', 'eventWon', 'eventClosed']);
+  const boundaries = new Set(['gift', 'waiting', 'noTeam', 'chapterEnd', 'raidDone', 'raidOver', 'raidLoop', 'zoneDone', 'zoneOver', 'zoneShut', 'zoneLoop', 'eliteDone', 'leagueEliteDone', 'towerEnd', 'legendFled', 'megaRaidGone', 'megaRaidFull', 'eventWon', 'eventClosed']);
   function batch(game, adventure, run, ms) {
     const now = performance.now(), target = factor(), original = game.S, state = original.adv;
     const mode = modeOf(state), context = contextOf(state), nodes = state.nodes;
-    if (!last || now - last > 400 || previousFactor !== target) { last = now; budget = 0; previousFactor = target; }
+    const maxGap = window.__pcgSpeedBuild?.mode === 'native' ? 10000 : 400;
+    if (!last || now - last > maxGap || previousFactor !== target) { last = now; budget = 0; previousFactor = target; }
     budget = Math.min(budget + (now - last) * target, ms * 36); last = now;
     let count = 0;
     while (budget >= ms && count < 36 && performance.now() - now < 10) {
@@ -104,10 +109,11 @@
       if (game.S !== original || game.S.adv !== state || contextOf(state) !== context || state.nodes !== nodes || state.pending || events.some(event => boundaries.has(event.type))) { reset(); return events; }
       // Acquired results return to the native UI once; completed task targets stop
       // this burst before another encounter can consume the next random draw.
-      if (events.some(event => event.type === 'capture' && event.success || event.type === 'megaGem' || event.gem || mode === 'wild' && (event.shiny || event.enemy?.shiny) || mode !== 'wild' && ['victory', 'defeat', 'fled'].includes(event.type))) { reset(); return events; }
+      if (events.some(event => event.type === 'capture' && event.success || event.type === 'megaGem' || event.gem || mode === 'wild' && (event.shiny || event.enemy?.shiny) || ['victory', 'defeat', 'fled'].includes(event.type))) { reset(); return events; }
     }
   }
   const api = window.__pcgFieldSpeed = {
+    owner: 'pcg-native-speed-v2',
     get inside() { return inside; }, canBatch, batch,
     halt() { inside = false; reset(); retryAt = performance.now() + 5000; reason = '加速中断，5 秒后重试'; },
     stop,

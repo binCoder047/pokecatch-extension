@@ -393,7 +393,8 @@
       if(request.kind==='daily')rows=await elitePanel.autoPlanState();
       else if(request.kind==='breed'){
         const s=await send('mega-auto-breed',{action:'state'});
-        rows=[{id:'breed',state:!s?.who?'unknown':s.running?(/等待|暂停|不足|没有/.test(s.message||'')?'waiting':'running'):'stopped',text:s?.error||s?.message||'等待读取培育状态'}];
+        const text=s?.error||[s?.message,s?.speed?.on?s?.speedMessage:''].filter(Boolean).join(' · ')||'等待读取培育状态';
+        rows=[{id:'breed',state:!s?.who?'unknown':s.running?(/等待|暂停|不足|没有/.test(s.message||'')?'waiting':'running'):'stopped',text}];
       }else if(request.kind==='mine'){
         const s=await send('mega-mine-calc-status',{}),a=s?.auto;
         rows=[{id:'mine',state:!a?'unknown':a.on?(/等待|暂停|不足|没有/.test(a.status||'')?'waiting':'running'):/今日.*完成/.test(a.status||'')?'done':'stopped',text:s?.error||a?.status||'等待读取挖矿状态'}];

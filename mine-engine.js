@@ -802,12 +802,13 @@
     });
     return stats;
   }
-  function ugPool(st) {
+  function ugPool(st, scope) {
     const G = NS.Game, out = [], themes = st.C.THEMES.map((x) => x.key), candy = ugCandy(), seen = new Set();
     // v4.3：把所有可派的宝可梦放进候选池——电脑里的，以及好友借出的（S.fl.copies / 带 lent 标记，Game.getMon 按 uid 能找到）
     const add = (mon, fromCopies) => {
       if (!mon?.uid || seen.has(String(mon.uid)) || ugUnavailable(st, mon) || candy.has(mon.uid)) return;
-      const lent = !!(fromCopies || mon.lent);
+      const lent = !!(fromCopies || mon.lent || NS.FriendLend?.isCopy?.(String(mon.uid)));
+      if (scope?.noBorrow === true && lent) return;
 
       seen.add(String(mon.uid));
       let stats = {};
@@ -818,7 +819,7 @@
       out.push({ mon, stats, power, lent, fit: Object.fromEntries(themes.map((th) => [th, ugFit(mon, th)])) });
     };
     // 好友借出的（虚拟池）先加入候选池（同条件时排在前面）；再是自己的宝可梦
-    try { for (const mon of ugLentPool()) add(mon, true); } catch {}
+    if (scope?.noBorrow !== true) try { for (const mon of ugLentPool()) add(mon, true); } catch {}
     for (const mon of G.S.mons || []) add(mon, false);
     return out;
   }
@@ -1173,7 +1174,7 @@
   // 自动跳过只作用于用户勾选之外的主题：excludedThemes 由界面传入
   const ugExcludedThemes = (scope) => new Set((Array.isArray(scope?.excludedThemes) ? scope.excludedThemes : []).map(String));
   const ugAllowedTheme = (theme, scope) => !ugExcludedThemes(scope).has(theme);
-  const ugMatches = (result, scope) => result?.rulesSig === ugRulesSig() && !!result?.scope && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && !!result.scope.autoSkip === !!scope.autoSkip && JSON.stringify([...(result.scope.excludedThemes || [])].sort()) === JSON.stringify([...(scope.excludedThemes || [])].sort()) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort()) && result?.scoreSig === ugScoreSig();
+  const ugMatches = (result, scope) => result?.rulesSig === ugRulesSig() && !!result?.scope && minePlanMode(result.scope) === minePlanMode(scope) && (Number(result.scope.scanDepth)||400) === (Number(scope.scanDepth)||400) && result.scope.start150 === scope.start150 && !!result.scope.fastMode === !!scope.fastMode && (result.scope.legendPriority !== false) === (scope.legendPriority !== false) && !!result.scope.autoSkip === !!scope.autoSkip && !!result.scope.noBorrow === !!scope.noBorrow && JSON.stringify([...(result.scope.excludedThemes || [])].sort()) === JSON.stringify([...(scope.excludedThemes || [])].sort()) && JSON.stringify([...(result.scope.excludedUids || [])].sort()) === JSON.stringify([...(scope.excludedUids || [])].sort()) && result?.scoreSig === ugScoreSig();
   let ugXrayCache = { key: '', data: null };
   const ugXrayFloorCaches = new Map();
   function ugXrayLoot(runN, start, maxFloor, lootPool, cfg = ugScoreCfg()) {
@@ -1404,15 +1405,16 @@
   }
   async function ugPlanLocal(st, job) {
     const { scope, ten } = job;
+    const fillNow = !ten && mineAutoAccelerated() && window.__pcgUgRuntime?.rolling() && window.__pcgUgRuntime?.state().reuse;
     const excludedSet = new Set(Array.isArray(scope.excludedUids) ? scope.excludedUids.map(String) : []);
-    const pool = ugPool(st).filter((p) => !excludedSet.has(String(p.mon.uid)));
+    const pool = ugPool(st, scope).filter((p) => !excludedSet.has(String(p.mon.uid)));
     const starts = ugStarts(st);
     const outEnd = (b) => (b.slot && !b.prog?.done ? +b.slot.end || 0 : 0);
     const maxToday = Math.min(st.left, 10);
     const excluded = ugExcludedThemes(scope);
     const autoSkip = scope.autoSkip === true || scope.deepMode === 'auto';
     let visibleBays = ugBays(st)
-      .filter((b) => b.next && !excluded.has(b.next))
+      .filter((b) => b.next && !excluded.has(b.next) && (!fillNow || !b.slot))
       .sort((a, b) => outEnd(a) - outEnd(b) || a.bay - b.bay)
       .slice(0, maxToday);
     const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope, scoreSig: ugScoreSig(), rulesSig: ugRulesSig() };
@@ -1611,7 +1613,7 @@
         maxLeg: t?.legend || 0,
       });
     }
-    for (let i = visibleBays.length; i < maxToday; i++) {
+    for (let i = visibleBays.length; !fillNow && i < maxToday; i++) {
       const t = xray.trips[i];
       if (!t) continue;
       const th = futureThemePool.length ? futureThemePool[(i - visibleBays.length) % futureThemePool.length] : allowedThemes[0];
@@ -1939,7 +1941,7 @@
     const themes = st.C.THEMES.map(x => x.key).filter(key => ugAllowedTheme(key, scope)
       && (!planning || bays.some(b => b.next === key)));
     const excludedSet = new Set((Array.isArray(scope.excludedUids) ? scope.excludedUids : []).map(String));
-    const pool = ugPool(st).filter(p => !excludedSet.has(String(p.mon.uid))), starts = scope.start150 ? [UG_FIXED_START] : ugStarts(st);
+    const pool = ugPool(st, scope).filter(p => !excludedSet.has(String(p.mon.uid))), starts = scope.start150 ? [UG_FIXED_START] : ugStarts(st);
     const out = { day: st.day, ids: st.slots.map(ugSlotId).filter(Boolean), pool: pool.length, rows: [], plan: null, scope, scoreSig: ugScoreSig(), rulesSig: ugRulesSig() };
     if (pool.length < 3) return out;
     const one = ugOne(starts, P), per = 2 * one, seeds = ugSeeds(st.day, P.sure);
@@ -2679,7 +2681,7 @@
     const runNRaw = Number(options?.runN);
     const runN = Number.isSafeInteger(runNRaw) && runNRaw >= 0 ? runNRaw : (Number.isInteger(st.U.n) && st.U.n >= 0 ? st.U.n : 0);
     const excludedUids = new Set((Array.isArray(scope.excludedUids) ? scope.excludedUids : []).map(String));
-    const pool = ugPool(st).filter((p) => !excludedUids.has(String(p.mon.uid)));
+    const pool = ugPool(st, scope).filter((p) => !excludedUids.has(String(p.mon.uid)));
     if (pool.length < 3) return { error: '可派的宝可梦不足 3 只。' };
     const job = { mode: 'search', scope, ten: false, done: 0, total: 1, stop: false, useSandbox: false, preset: ugPresetOf(scope.fastMode) };
     ugJob = job; notice = '';
@@ -2800,6 +2802,7 @@
   // v4.4：十次排班算完后，逐趟遍历好友借出的宝可梦：把该趟三只中的一只换成借出的精灵（队里已有借出的只能替换那一只），
   // 按该趟的出发编号/矿道/起始层模拟，只有「多出来的掉落价值 > 0」才采用，取增值最多的一只作为最终推荐结果。
   async function ugTryLentSwaps(st, result, job) {
+    if (job.scope?.noBorrow === true) return;
     const plan = result.plan, sc = plan.schedules?.scenarios?.[0];
     if (!plan || !sc) return;
     let lentAll = [];
@@ -2939,8 +2942,8 @@
     }))};
     return {active,log};
   }
-  function mineAvailableMons(st){
-    const availPool=ugPool(st).map(({mon})=>({
+  function mineAvailableMons(st,scope){
+    const availPool=ugPool(st,scope).map(({mon})=>({
       uid:mon.uid,id:mon.id,name:NS.Game.DEX?.[mon.id]?.name||'#'+mon.id,
       shiny:!!mon.shiny,level:Number(mon.level)||1,rank:Number(NS.Game.rankOf?.(mon)??mon.rank)||0
     })).sort((a,b)=>(b.rank-a.rank)||(b.level-a.level)||(b.shiny-a.shiny)||(a.id-b.id));
@@ -3071,7 +3074,35 @@
       setTimeout(()=>finish(false,null),1500);
     });
   }
-  const mineAutoState=()=>({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status,runtime:window.__pcgUgRuntime?.state()});
+  function minePlanMode(scope) { return ['ten','free','recommend'].includes(scope?.planMode) ? scope.planMode : scope?.ten === false ? 'free' : 'ten'; }
+  function mineAutoAccelerated() { return (window.__pcgUgRuntime?.state().factor || 1) > 1 && window.__pcgUgRuntime?.allowed() === true; }
+  function mineScope(scope, previous) {
+    const merged={ten:true,scanDepth:400,excludedThemes:[],autoSkip:false,excludedUids:[],legendPriority:false,corePct:100,start150:false,fastMode:false,...previous,...scope};
+    if(!scope?.planMode && typeof scope?.ten==='boolean')merged.planMode=scope.ten?'ten':'free';
+    merged.planMode=minePlanMode(merged);merged.ten=merged.planMode==='ten';
+    merged.noBorrow=typeof scope?.noBorrow==='boolean'?scope.noBorrow:previous?.noBorrow===true;
+    return merged;
+  }
+  const mineAutoState=()=>({on:mineAuto.on,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status,planMode:minePlanMode(mineAuto.scope),noBorrow:mineAuto.scope?.noBorrow===true,runtime:window.__pcgUgRuntime?.state()});
+  function mineAutoChoice(st,result,scope) {
+    const mode=minePlanMode(scope),bays=ugBays(st),runN=Number.isInteger(st.U.n)&&st.U.n>=0?st.U.n:0;
+    if(mode==='ten') {
+      const sc=result.plan.schedules?.scenarios?.[result.plan.scenario||0];
+      const action=sc?.actions?.find(x=>x?.kind==='send'&&x.runN===runN);
+      return action?{action,sc,team:(result.plan.schedules.teams?.[action.teamKey]||[]).map(m=>({...m}))}:null;
+    }
+    const valid=team=>team?.length===3&&ugStepOk(st,{mons:team})&&!(scope.noBorrow===true&&team.some(m=>m?.lent||NS.FriendLend?.isCopy?.(String(m?.uid))));
+    if(mode==='free') {
+      const step=ugLive(st,result).steps.find(x=>bays.some(b=>b.bay===x.bay&&!b.slot&&b.next===x.th)&&valid(x.mons));
+      if(!step)return null;
+      return {action:{kind:'send',bay:step.bay,th:step.th,runN,result:{start:step.start,idle:(step.startOptions||[]).find(o=>o.start===step.start)?.idle},step},sc:{actions:[]},team:step.mons.map(m=>({...m}))};
+    }
+    for(const bay of bays.filter(b=>!b.slot&&b.next&&ugAllowedTheme(b.next,scope))) {
+      const team=result.rows?.find(r=>r.th===bay.next)?.teams?.find(t=>valid(t.mons));
+      if(team)return {action:{kind:'send',bay:bay.bay,th:bay.next,runN,result:{start:team.start,idle:team.idle}},sc:{actions:[]},team:team.mons.map(m=>({...m}))};
+    }
+    return null;
+  }
   function mineAutoPersist(){try{localStorage.setItem('pcgMineAuto',JSON.stringify({on:mineAuto.on,account:mineAuto.account,day:mineAuto.day,startedAt:mineAuto.startedAt,sent:mineAuto.sent,collected:mineAuto.collected,status:mineAuto.status,scope:mineAuto.scope}))}catch{}}
   function mineAutoSetTimer(on){
     if(!on){clearTimeout(mineAutoTimer);mineAutoTimer=null;return;}
@@ -3086,15 +3117,15 @@
   }
   function mineAutoStart(scope){
     const st=ugState(); if(!st)return {ok:false,error:'请先打开一次游戏内的地下通道页面。'};
-    if(scope&&typeof scope==='object')mineAuto.scope={...scope};
+    if(scope&&typeof scope==='object')mineAuto.scope=mineScope(scope,mineAuto.scope);
     if(!mineAuto.scope)mineAuto.scope={ten:true,scanDepth:400,excludedThemes:[],autoSkip:false,excludedUids:[],legendPriority:false,corePct:100,start150:false,fastMode:false};
-    mineAuto.scope.ten=true;
+    mineAuto.scope=mineScope(mineAuto.scope,mineAuto.scope);
     if(mineAuto.on)return {ok:true,auto:mineAutoState()};
     if(st.left<=0&&!st.slots.length&&!window.__pcgUgRuntime?.rolling()){mineAuto.status='今日挖矿已完成';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
     if(NS?.TabLock?.mine?.()===false){mineAuto.status='当前标签不是主存档页';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
     const excludedAuto=new Set((Array.isArray(mineAuto.scope.excludedUids)?mineAuto.scope.excludedUids:[]).map(String));
-    if(!mineDailyActive()&&ugPool(st).filter((p)=>!excludedAuto.has(String(p.mon.uid))).length<3){mineAuto.status='目前凑不出三只可出发的宝可梦';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
-    if(!window.__pcgUgRuntime?.begin('mine-engine'))return {ok:false,error:'地下控制器正在被其他入口使用，或当前不是前台主标签'};
+    if(!mineDailyActive()&&ugPool(st,mineAuto.scope).filter((p)=>!excludedAuto.has(String(p.mon.uid))).length<3){mineAuto.status='目前凑不出三只可出发的宝可梦';return {ok:false,error:mineAuto.status,auto:mineAutoState()};}
+    if(!window.__pcgUgRuntime?.begin('mine-engine'))return {ok:false,error:window.__pcgUgRuntime?.claimBlocked?.('mine-engine') || '地下控制器尚未加载，请刷新游戏'};
     mineAuto.account=trainerKey();
     mineAuto={...mineAuto,on:true,day:st.day,startedAt:Date.now(),sent:0,collected:0,status:'自动挖矿中',fail:0};
     mineAutoResumePending=false;
@@ -3103,7 +3134,12 @@
     return {ok:true,auto:mineAutoState()};
   }
   function mineAutoStop(msg){mineAuto.on=false;mineAuto.status=msg||'已停止自动挖矿';window.__pcgUgRuntime?.release('mine-engine');mineAutoSetTimer(false);mineAutoPersist();return {ok:true,auto:mineAutoState()};}
-  document.addEventListener('pcg-ug-plan-invalid',()=>{ugResults.ten=null;});
+  document.addEventListener('pcg-ug-plan-invalid',(event)=>{
+    // 加速下归队/次数重置只改变可用资源，保留其余尚可执行的计划。
+    if(mineAutoAccelerated()&&['return','count'].includes(event.detail?.reason))return;
+    ugResults.ten=ugResults.plan=ugResults.recommend=null;
+    if(ugJob&&!['return','count'].includes(event.detail?.reason))ugJob.stop=true;
+  });
   document.addEventListener('pcg-ug-account-change',()=>{if(mineAuto.on)mineAutoStop('存档已更换，已停止自动挖矿');});
   document.addEventListener('pcg-stop-all',()=>{mineAutoStop('已全任务中止');});
   function mineAutoConfirmModals(){
@@ -3124,8 +3160,10 @@
   }
   async function mineAutoTick(){
     if(!mineAuto.on||mineAutoBusy)return;
-    if(!window.__pcgUgRuntime?.claim('mine-engine'))return;
-    if(!mineAuto.on)return;
+    if(!window.__pcgUgRuntime?.claim('mine-engine')){
+      mineAuto.status=window.__pcgUgRuntime?.claimBlocked?.('mine-engine') || '等待地下控制器加载';mineAutoPersist();return;
+    }
+    if(!mineAuto.on){window.__pcgUgRuntime?.release('mine-engine');return;}
     if(mineAuto.account&&mineAuto.account!==trainerKey()){mineAutoStop('存档已更换，已停止自动挖矿');return;}
     mineAuto.account=trainerKey();
     window.__pcgUgRuntime.tick();
@@ -3159,8 +3197,16 @@
         const id=b.slot.id;let result;try{result=U.collect(id);}catch{}
         const after=ugState(); if(after&&!after.slots.some((s)=>s.id===id)){if(result)window.__pcgUgRuntime?.onReturn(after.U,b.slot);got++;mineAuto.collected=(mineAuto.collected||0)+1;}
       }
-      if(got){try{G.save?.()}catch{}; try{ugBanSync();}catch{}; mineAutoRefreshGame(); mineAuto.status=`已自动领取 ${got} 支队伍`; mineAuto.fail=0; mineAutoPersist(); return;}
+      if(got){try{G.save?.()}catch{}; try{ugBanSync();}catch{}; mineAutoRefreshGame(); mineAuto.status=`已自动领取 ${got} 支队伍`; mineAuto.fail=0; mineAutoPersist(); if(!mineAutoAccelerated())return;}
+      const accelerated=mineAutoAccelerated(),dispatchAccount=mineAuto.account,roundSave=G.S;
+      const dispatchLimit=accelerated?ugBays(st0).length:1,dispatchAt=Date.now();
+      for(let dispatched=0;dispatched<dispatchLimit;dispatched++){
+      if(!mineAuto.on)return;
+      if(G.S!==roundSave||dispatchAccount!==trainerKey()){mineAutoStop('存档已更换，已停止自动挖矿');return;}
+      if(dispatched>0&&(!mineAutoAccelerated()||Date.now()-dispatchAt>=1000))return;
+      if(NS?.TabLock?.mine?.()===false)return;
       st=ugState(); if(!st)return;
+      if(st.day!==mineAuto.day){mineAutoStop('自动挖矿已停止：日期已变化');return;}
       if(window.__pcgUgRuntime?.capped()){if(!st.slots.length)mineAutoStop('已达到本轮趟数上限');else mineAuto.status='已达到趟数上限，等待领取';return;}
       if(st.left<=0&&!st.slots.length){mineAutoStop('今日挖矿已完成');return;}
       if(st.left<=0){if(mineAuto.status!=='今日次数已派完，等待领取…'){mineAuto.status='今日次数已派完，等待领取…';mineAutoPersist();}return;}
@@ -3170,44 +3216,51 @@
         if(mineAuto.status!=='等待一键日常结束，暂停新派遣'){mineAuto.status='等待一键日常结束，暂停新派遣';mineAutoPersist();}
         return;
       }
-      if(mineDailyHeld){mineDailyHeld=false;ugResults.ten=null;}
+      if(mineDailyHeld){mineDailyHeld=false;ugResults.ten=ugResults.plan=ugResults.recommend=null;}
       const scope=mineAuto.scope;
+      const mode=minePlanMode(scope),resultKey=mode==='ten'?'ten':mode==='free'?'plan':'recommend';
+      const replan=()=>startSearch(mode==='recommend'?'recommend':'plan',scope,mode==='ten');
       const baysNow=ugBays(st);
       if(!baysNow.some((b)=>!b.slot)){if(!mineAuto.status){mineAuto.status='自动挖矿中';mineAutoPersist();}return;}
       if(ugJob){if(mineAuto.status!=='正在计算/重算排班…'){mineAuto.status='正在计算/重算排班…';mineAutoPersist();}return;}
       const n0=Number.isInteger(st.U.n)&&st.U.n>=0?st.U.n:0;
-      const result=ugResults.ten;
+      const result=ugResults[resultKey];
       // 剩余次数用不完但已凑不齐三人组：还有队伍在外就等领取完再停，不触发无意义的计算/重排
       const stopIfNoPool=()=>{
         const excluded=new Set((Array.isArray(scope?.excludedUids)?scope.excludedUids:[]).map(String));
-        if(ugPool(st).filter((p)=>!excluded.has(String(p.mon.uid))).length>=3)return false;
+        if(ugPool(st,scope).filter((p)=>!excluded.has(String(p.mon.uid))).length>=3)return false;
         if(st.slots.length){if(!mineAuto.status){mineAuto.status='自动挖矿中';mineAutoPersist();}return true;}
         mineAutoStop('自动挖矿已停止：目前凑不出三只可出发的宝可梦');return true;
       };
-      const planOk=result&&result.day===st.day&&result.plan?.ten&&ugMatches(result,scope);
+      const planOk=result&&result.day===st.day&&!result.partial&&ugMatches(result,scope)&&
+        (mode==='recommend'?Array.isArray(result.rows):!!result.plan&&!!result.plan.ten===(mode==='ten'));
       if(!planOk){
         if(stopIfNoPool())return;
         mineAuto.fail=(mineAuto.fail||0)+1;
         if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}
         mineAuto.status='正在计算/重算排班…'; mineAutoPersist();
-        startSearch('plan',scope,true);
+        replan();
         return;
       }
-      const sc=result.plan.schedules?.scenarios?.[result.plan.scenario||0];
-      const action=sc?.actions?.find?.((x)=>x?.kind==='send'&&x.runN===n0);
-      if(!action){if(stopIfNoPool())return;mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;}
+      const choice=mineAutoChoice(st,result,scope);
+      if(!choice){
+        if(stopIfNoPool())return;
+        if(mode!=='ten'&&st.slots.length&&!accelerated){mineAuto.status='等待矿队归来后继续排班';mineAutoPersist();return;}
+        mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}replan();return;
+      }
+      const {action,sc}=choice;
       const bay=baysNow.find((b)=>b.bay===action.bay);
-      let team=(result.plan.schedules?.teams?.[action.teamKey]||[]).map((m)=>({...m}));
+      let team=choice.team;
       let uids=team.map((m)=>m&&m.uid).filter((u)=>u!=null);
       const start=Math.max(1,Number(action.result?.start)||1);
       let usedBackup=false;
       // 方案时间线里这趟可能本就排在该栏位归来之后（多栏位时选择等它）：栏位还在探险就等待领取，不算失败、不重排
       if(bay&&bay.slot){if(!mineAuto.status){mineAuto.status='自动挖矿中';mineAutoPersist();}return;}
       if(!bay||!ugStarts(st).includes(start)){
-        mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;
+        mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}replan();return;
       }
       // 借出的队员出发前复核：好友撤下或属性变了优先换备用队，没有备用队就重排
-      if(team.some((m)=>m&&m.lent)){
+      if(scope.noBorrow !== true && team.some((m)=>m&&m.lent)){
         await ugLentRefresh();
         if(!mineAuto.on||mineDailyActive())return;
         const offers=new Map(ugLentPool().map((m)=>[String(m.uid),m]));
@@ -3226,24 +3279,27 @@
           });
           if(!backup){
             mineAuto.status='借出的队员已变化，正在重排…';mineAutoPersist();
-            startSearch('plan',scope,true);return;
+            replan();return;
           }
           team=backup.mons.map((m)=>({...m}));uids=team.map((m)=>m.uid);usedBackup=true;
           mineAuto.status=`借出的队员已变化，已改用备用队 #${n0}`;mineAutoPersist();
         }
       }
-      const teamOk=team.length===3&&new Set(uids.map(String)).size===3&&ugStepOk(st,{mons:team});
+      const teamOk=team.length===3&&new Set(uids.map(String)).size===3&&ugStepOk(st,{mons:team}) &&
+        !(mineAuto.scope?.noBorrow === true && team.some(m=>m?.lent || NS.FriendLend?.isCopy?.(String(m?.uid))));
       if(!teamOk){
-        mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}startSearch('plan',scope,true);return;
+        mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：排班已失效');return;}replan();return;
       }
       let actualTheme=bay.next||null;
       if(!actualTheme){try{actualTheme=U.theme?.(action.bay)?.key||null;}catch{}}
       if(actualTheme&&actualTheme!==action.th){
-        mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：矿道变化');return;}startSearch('plan',scope,true);return;
+        mineAuto.fail++;if(mineAuto.fail>=3){mineAutoStop('自动挖矿已停止：矿道变化');return;}replan();return;
       }
-      try{const lent=ugLentPool();for(const u of uids){const m=lent.find((x)=>String(x.uid)===String(u));if(m){const c=G.S.fl?.copies||{};G.S.fl=G.S.fl||{};G.S.fl.copies=c;c[String(u)]=m;}}}catch{}
+      if(mineAuto.scope?.noBorrow !== true)try{const lent=ugLentPool();for(const u of uids){const m=lent.find((x)=>String(x.uid)===String(u));if(m){const c=G.S.fl?.copies||{};G.S.fl=G.S.fl||{};G.S.fl.copies=c;c[String(u)]=m;}}}catch{}
       if(!mineAuto.on||mineDailyActive())return;
+      if(mineAuto.scope!==scope)return;
       if(!window.__pcgUgRuntime?.prepareSend('mine-engine'))return;
+      if(mineAuto.scope?.noBorrow === true && team.some(m=>m?.lent || NS.FriendLend?.isCopy?.(String(m?.uid))))return;
       const dispatchSave=G.S;
       if(!mineAuto.on||mineAuto.account!==trainerKey())return;
       ugBanOn(action.bay, action.runN, uids, usedBackup ? null : (action.result?.idle || null));
@@ -3259,8 +3315,13 @@
       try{G.save?.()}catch{}; mineAutoRefreshGame();
       mineAuto.sent=(mineAuto.sent||0)+1; mineAuto.fail=0;
       window.__pcgUgRuntime?.sent();
-      if(window.__pcgUgRuntime?.rolling())ugResults.ten=null;
+      if(mode==='free') {
+        result.plan.steps=result.plan.steps.filter(step=>step!==action.step);
+        if(ugResults[resultKey]===result&&mineAuto.scope===scope)ugSavePlan(owner,result);
+      }
+      if(!accelerated&&(mode==='recommend'||window.__pcgUgRuntime?.rolling()))ugResults[resultKey]=null;
       mineAuto.status=`已派出 #${n0} 到栏位 ${action.bay+1}`; mineAutoPersist();
+      }
     }catch(e){
       mineAuto.fail=(mineAuto.fail||0)+1;
       if(mineAuto.fail>=5)mineAutoStop('自动挖矿已停止：'+String(e?.message||e));
@@ -3423,7 +3484,7 @@
     const fossils=fossilShiny(st);
     if(fossils)fossils.groups=fossils.groups.map(g=>({...g,regs:g.regs.map(r=>({kanto:'关都',johto:'城都',hoenn:'丰缘',sinnoh:'神奥',unova:'合众',kalos:'卡洛斯'})[r]||r)}));
     const {active,log}=mineReports(bays,day);
-    const availPool=mineAvailableMons(st);
+    const availPool=mineAvailableMons(st,scope);
     const usedUids=Object.keys(st.used||{}).filter(u=>st.used[u]);
     const xray=ugXray10(st,scope.scanDepth);
     const reserveInfo=best?.plan?.reserveInfo||null;
@@ -4726,15 +4787,16 @@
       return {error:'返回原区域失败：'+String(e?.message||e)};
     }
   }
-  function ugApplyCalculationPreset(bay,uids,start){
+  function ugApplyCalculationPreset(bay,uids,start,scope){
     const G=NS.Game, st=ugState();
     if(!st||!Array.isArray(uids)||uids.length!==3)return false;
     const b=ugBays(st).find(y=>y.bay===bay);
     const candy=ugCandy();
-    const lp=ugLentPool();
+    const lp=scope?.noBorrow===true?[]:ugLentPool();
     // 面板通过 DOM 属性传来的 uid 可能是字符串，这里按存档里的实际 uid 类型还原
     const mons=uids.map(u=>{let m=null;try{m=G.getMon(u);}catch{} if(!m){try{m=(G.S.mons||[]).find(x=>String(x.uid)===String(u))||null}catch{}} if(!m)m=lp.find(z=>String(z.uid)===String(u))||null;return m;});
     uids=mons.map((m,i)=>m?.uid??uids[i]);
+    if(scope?.noBorrow===true&&mons.some(m=>m?.lent||NS.FriendLend?.isCopy?.(String(m?.uid))))return false;
     // 好友借出的精灵若还不在存档副本里，写入 S.fl.copies 再进队伍，让游戏按 uid 找到它
     try{for(const m of mons)if(m&&m.lent){const c=G.S.fl?.copies||{};if(!c[String(m.uid)]){G.S.fl=G.S.fl||{};G.S.fl.copies=c;c[String(m.uid)]=m;}}}catch{}
     const effStart=ugStarts(st).includes(Number(start))?Number(start):1;
@@ -4774,7 +4836,7 @@
     const uids=action.teamKey.split('|');
     if(uids.length!==3||new Set(uids).size!==3)return false;
     const idle = Number(start) === Number(action.result.start) ? (action.result?.idle || null) : null;
-    return ugApplyPreset(bay,uids,start,{runN:action.runN,theme:action.th,idle});
+    return ugApplyPreset(bay,uids,start,{runN:action.runN,theme:action.th,idle,noBorrow:scope.noBorrow===true});
   }
   function ugApplyPreset(bay,uids,start,expected){
     const G=NS.Game, st=ugState();
@@ -4788,6 +4850,7 @@
     }
     const candy=ugCandy();
     const mons=uids.map(u=>G.getMon(u));
+    if(expected?.noBorrow===true&&mons.some(m=>m?.lent||NS.FriendLend?.isCopy?.(String(m?.uid))))return false;
     const effStart=ugStarts(st).includes(Number(start))?Number(start):1;
     if(mons.some(m=>!m||st.used[m.uid]||candy.has(m.uid)||(!m.lent&&G.can(m,'region','sinnoh'))))return false;
     if(!ugCanGo(mons.map(mon=>({mon}))))return false;
@@ -5727,6 +5790,7 @@
     if(event.source!==window||event.origin!==location.origin)return;
     const {type,id,op,bay,options,enabled,day,calculation}=event.data||{};
     operations.add('runtime-config');
+    operations.add('scope-config');
     if(type==='spider-mine-resume-settings'){restoreMineTasks(enabled===true);return;}
     if(type==='pc-ch:eta-setting'){
       try { setUgReturnTime(enabled === true); } catch {}
@@ -5757,7 +5821,7 @@
           const scanDepth=[200,250,300,350,400].includes(Number(event.data.scanDepth))?Number(event.data.scanDepth):400;
           const excludedThemes=Array.isArray(event.data.excludedThemes)?event.data.excludedThemes.map(String):[];
           const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
-          const scope={excludedThemes,autoSkip:event.data.autoSkip===true,start150:false,fastMode:event.data.fastMode===true,legendPriority:event.data.legendPriority!==false,corePct:100,scanDepth,excludedUids,ten:false};
+          const scope={excludedThemes,autoSkip:event.data.autoSkip===true,noBorrow:event.data.noBorrow===true,planMode:event.data.planMode,start150:false,fastMode:event.data.fastMode===true,legendPriority:event.data.legendPriority!==false,corePct:100,scanDepth,excludedUids,ten:false};
           data=await searchRunExact(scope,options||{});
         }catch(e){data={error:'模拟搜队失败：'+String(e?.message||e)};}
         window.postMessage({type:'pc-ch:d',id,data},location.origin);
@@ -5808,6 +5872,14 @@
       else if(op==='claim-all')data=ugClaimAll();
       else if(op==='auto-start')data=mineAutoStart(options?.scope||options||{});
       else if(op==='auto-stop')data=mineAutoStop();
+      else if(op==='scope-config'){
+        const noBorrow=options?.scope?.noBorrow===true;
+        mineAuto.scope=mineScope({...options?.scope,noBorrow},mineAuto.scope);
+        if(ugJob && !ugMatches({...ugJob,rulesSig:ugRulesSig(),scoreSig:ugScoreSig()},mineAuto.scope))ugJob.stop=true;
+        mineAuto.fail=0;
+        if(mineAuto.on)mineAuto.status='排班设置已更新，正在重排…';
+        mineAutoPersist();data={ok:true,auto:mineAutoState()};
+      }
       else if(op==='runtime-config')data=window.__pcgUgRuntime?.configure(options)||{error:'地下控制器尚未载入'};
       else if(op==='theme-record-apply')data=ugApplyThemeRecord(options?.themeKey,options?.idx,options?.bay);
       else if(op==='score-preset'){try{window.PcgMineScore?.preset?.(options?.name);}catch{}data={ok:true};}
@@ -5843,7 +5915,7 @@
         const excludedThemes=Array.isArray(event.data.excludedThemes)?event.data.excludedThemes.map(String):[];
         const autoSkip=event.data.autoSkip===true||deepMode==='auto';
         const excludedUids=Array.isArray(event.data.excludedUids)?event.data.excludedUids.map(String):[];
-        const scope={deepMode,excludedThemes,autoSkip,start150:false,fastMode:false,legendPriority:event.data.legendPriority!==false,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
+        const scope={deepMode,excludedThemes,autoSkip,noBorrow:event.data.noBorrow===true,planMode:event.data.planMode,start150:false,fastMode:false,legendPriority:event.data.legendPriority!==false,corePct,scanDepth,excludedUids,ten:event.data.ten===true||op==="plan-ten"||op==="verify-ten"};
         let blocked='';
         if(['plan','plan-ten','recommend','verify-ten'].includes(op)){
           if(ugJob && !!ugJob.ten!==scope.ten)blocked='另一项排班正在计算，请等它结束后再开始。';
@@ -5869,7 +5941,7 @@
           const ok=allowed&&!ugJob&&(op==='apply'
             ? ugApply(bay,scope,Number.isInteger(start)&&start>0?start:null,event.data.runN)
             : op==='apply-ten'?ugApplyTenAction(bay,scope,options)
-            : ugApplyCalculationPreset(bay,options?.uids,options?.start));
+            : ugApplyCalculationPreset(bay,options?.uids,options?.start,scope));
           notice=ok?(op==='apply-ten'?'已应用该趟队伍和起始层，出发仍由你确认。':'已应用队伍，出发仍由你确认。')
             :(op==='apply-ten'?'无法应用：栏位、队伍、出发序号或矿道主题已变化，请点「核验本趟」或重新计算。':'无法应用，请刷新计划并检查栏位与精灵状态。');
         }

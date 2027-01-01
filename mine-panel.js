@@ -31,7 +31,7 @@
   let pollTimer = null;
 
   function loadState() {
-    const def = { tab: 'plan', planMode: 'ten', excludedThemes: [], autoSkip: false, scanDepth: 400, excludedUids: [], scenario: 0, searchTrips: 10, lootDepth: 0, searchTheme: '', searchStart: 1, searchRunN: null, pick: null, logDay: 0, scoreOpen: false };
+    const def = { tab: 'plan', planMode: 'ten', excludedThemes: [], autoSkip: false, noBorrow: false, scanDepth: 400, excludedUids: [], scenario: 0, searchTrips: 10, lootDepth: 0, searchTheme: '', searchStart: 1, searchRunN: null, pick: null, logDay: 0, scoreOpen: false };
     try {
       const raw = JSON.parse(localStorage.getItem(STATE_KEY) || 'null');
       if (!raw || typeof raw !== 'object') return def;
@@ -41,6 +41,7 @@
         planMode: ['ten', 'free', 'recommend'].includes(raw.planMode) ? raw.planMode : 'ten',
         excludedThemes: Array.isArray(raw.excludedThemes) ? raw.excludedThemes.map(String) : [],
         excludedUids: Array.isArray(raw.excludedUids) ? raw.excludedUids.map(String) : [],
+        noBorrow: raw.noBorrow === true,
         scanDepth: [200, 250, 300, 350, 400].includes(Number(raw.scanDepth)) ? Number(raw.scanDepth) : 400,
         searchTrips: [3, 5, 10].includes(Number(raw.searchTrips)) ? Number(raw.searchTrips) : 10,
         lootDepth: [0, 50, 100, 150, 200, 250, 300, 350, 400].includes(Number(raw.lootDepth)) ? Number(raw.lootDepth) : 0,
@@ -130,7 +131,7 @@
   }
 
   function scope() {
-    return { ten: state.planMode === 'ten', scanDepth: state.scanDepth, excludedThemes: state.excludedThemes.slice(), autoSkip: !!state.autoSkip, excludedUids: state.excludedUids.slice(), legendPriority: false, corePct: 100, start150: false, fastMode: false };
+    return { planMode: state.planMode, ten: state.planMode === 'ten', scanDepth: state.scanDepth, excludedThemes: state.excludedThemes.slice(), autoSkip: !!state.autoSkip, noBorrow: state.noBorrow === true, excludedUids: state.excludedUids.slice(), legendPriority: false, corePct: 100, start150: false, fastMode: false };
   }
   function themeName(key) {
     const list = snap?.themes || [];
@@ -225,6 +226,10 @@
   async function localOp(op, options = {}) {
     try { return await send('mega-mine-' + op, { options }); } catch (_) { return null; }
   }
+  async function syncScope() {
+    const r = await localOp('scope-config', { scope: scope() });
+    if (!r || r.error) snapErr = String(r?.error || '排班设置未同步，请重试');
+  }
   async function applyPreset(bay, uids, start, runN) {
     try {
       const r = await send('mega-mine-calc-apply-preset', { ...scope(), bay: Number(bay), options: { uids: uids.slice(), start: Math.max(1, Number(start) || 1) } });
@@ -298,6 +303,7 @@
       + `<div class="pcm-row" style="margin-top:8px"><b>排除主题</b><span class="pcm-note">勾选后不派往该主题；修改后需重新计算</span></div>`
       + `<div class="pcm-themes">${themeBtns}</div>`
       + `<div class="pcm-row"><label class="pcm-row"><input type="checkbox" data-act="autoskip"${state.autoSkip ? ' checked' : ''}><span>自动跳过打不穿的栏位</span></label><label class="pcm-row">雷达扫描深度<select class="pcm-select" data-act="scan-depth">${depths}</select></label></div>`
+      + `<div class="pcm-row"><label><input type="checkbox" data-act="no-borrow"${state.noBorrow ? ' checked' : ''}>不借用好友精灵</label><span class="pcm-note">仅用自有精灵排班；已在外的借用队伍仍正常归来</span></div>`
       + `<div class="pcm-note">额外模拟探测每个栏位，确认打不到本趟至尊或半数传说时跳过</div>`
       + `<div class="pcm-row" style="margin-top:7px">`
       + (busy ? `<button type="button" class="pcm-btn" data-act="stop">停止</button>` : `<button type="button" class="pcm-btn sel" data-act="calc"${canCalc ? '' : ' disabled'}>${hasResult ? '重新计算' : '计算'}</button>`)
@@ -415,9 +421,11 @@
     h += '</div>';
     const au = s.auto || {};
     const runtime = au.runtime || { factor: 1, unlimited: false, reuse: false, maxTrips: 100 };
-    h += `<div class="pcm-sec"><h3>自动挖矿</h3><div class="pcm-row">${au.on ? `<button type="button" class="pcm-btn" data-act="auto-stop">停止自动挖矿</button>` : `<button type="button" class="pcm-btn sel" data-act="auto-start">开始自动挖矿</button>`}<span class="pcm-note">${esc(au.status || '按当前十次排班自动出发、领取，直到今天次数用完')}</span></div>`
+    const modeName = { ten: '十次排班', free: '空闲排班', recommend: '各通道推荐' }[au.on ? au.planMode : state.planMode] || '十次排班';
+    h += `<div class="pcm-sec"><h3>自动挖矿 · ${modeName}</h3><div class="pcm-row">${au.on ? `<button type="button" class="pcm-btn" data-act="auto-stop">停止自动挖矿</button>` : `<button type="button" class="pcm-btn sel" data-act="auto-start">开始自动挖矿</button>`}<span class="pcm-note">${esc(au.status || '按当前排班模式自动出发、领取，直到今天次数用完')}</span></div>`
+      + (autoNotice ? `<div class="pcm-note pcm-bad" role="alert">启动失败：${esc(autoNotice)}</div>` : '')
       + `<div class="pcm-row"><label>返程倍率<input class="pcm-input" type="number" min="1" max="16000" value="${runtime.factor}" data-act="runtime-factor"></label><label>本轮趟数上限<input class="pcm-input" type="number" min="1" max="10000" value="${runtime.maxTrips}" data-act="runtime-maxTrips"></label></div>`
-      + `<div class="pcm-row"><label><input type="checkbox" data-act="runtime-unlimited"${runtime.unlimited ? ' checked' : ''}>不限每日次数</label><label><input type="checkbox" data-act="runtime-reuse"${runtime.reuse ? ' checked' : ''}>归队成员可再次出发</label></div><div class="pcm-note">${esc(runtime.note || '')} · ${runtime.local ? '本地结算可用' : '当前模式不可用'}。返程倍速独立运行，借用成员保持原速；次数与复用影响后续存档规则，关闭后停止继续修改。</div>`
+      + `<div class="pcm-row"><label><input type="checkbox" data-act="runtime-unlimited"${runtime.unlimited ? ' checked' : ''}>不限每日次数</label><label><input type="checkbox" data-act="runtime-reuse"${runtime.reuse ? ' checked' : ''}>归队成员可再次出发</label></div><div class="pcm-note">${esc(runtime.note || '')} · ${runtime.local ? '本地结算可用' : '当前模式不可用'}。倍率输入后按 Enter 或移开焦点保存；无需开启自动挖矿，对手动派出及含借用成员的队伍也生效，游戏需保持前台主标签。借用成员仍按游戏规则归还；次数与复用影响后续存档规则，关闭后停止继续修改。</div>`
       + (au.on ? `<div class="pcm-note">已派 ${au.sent || 0} 趟 · 已领 ${au.collected || 0} 支</div>` : '')
       + `<div class="pcm-note">自动挖矿由引擎在页面侧执行，关闭面板后仍会继续；队伍里有正在战斗的精灵时会自动通过「仍然派出」确认。</div></div>`;
     return h;
@@ -622,7 +630,7 @@
     if (document.body.dataset.autoShortcut === 'mine') {
       if (!snap) return `<div class="pcm-empty">${esc(snapErr || '正在读取地下数据…')}<button type="button" class="pcm-btn" data-act="refresh">重试</button></div>`;
       const au = snap.auto || {};
-      return `<div class="pcm-sec"><div class="pcm-row"><button type="button" class="pcm-btn${au.on ? '' : ' sel'}" data-act="${au.on ? 'auto-stop' : 'auto-start'}">${au.on ? '停止' : '启动'}</button><span class="pcm-note" role="status">${esc(snapErr || au.status || autoNotice || '尚未启动')}</span></div><div class="pcm-note">今日还能派 ${snap.left ?? 0}/${snap.perDay ?? 0} 次 · 在外 ${(snap.active || []).length} 支${au.on ? ` · 已派 ${au.sent || 0} 趟 · 已领 ${au.collected || 0} 支` : ''}</div></div>`;
+      return `<div class="pcm-sec"><div class="pcm-row"><button type="button" class="pcm-btn${au.on ? '' : ' sel'}" data-act="${au.on ? 'auto-stop' : 'auto-start'}">${au.on ? '停止' : '启动'}</button><span class="pcm-note" role="status">${esc(autoNotice || snapErr || au.status || '尚未启动')}</span></div><div class="pcm-note">今日还能派 ${snap.left ?? 0}/${snap.perDay ?? 0} 次 · 在外 ${(snap.active || []).length} 支${au.on ? ` · 已派 ${au.sent || 0} 趟 · 已领 ${au.collected || 0} 支` : ''}</div></div>`;
     }
     let h = renderTabs();
     if (!snap) return h + `<div class="pcm-empty">${esc(snapErr || '正在读取地下数据…')}<div class="pcm-row" style="justify-content:center;margin-top:8px"><button type="button" class="pcm-btn" data-act="refresh">重试</button></div></div>`;
@@ -663,8 +671,8 @@
       if (!el) return;
       const act = el.dataset.act;
       if (act === 'tab') { state.tab = ['plan', 'search', 'income'].includes(el.dataset.v) ? el.dataset.v : 'plan'; saveState(); paint(); void fetchSnap(true); return; }
-      if (act === 'mode') { state.planMode = ['ten', 'free', 'recommend'].includes(el.dataset.v) ? el.dataset.v : 'ten'; state.scenario = 0; saveState(); snapErr = ''; paint(); void fetchSnap(true); return; }
-      if (act === 'theme') { const k = el.dataset.key, set = new Set(state.excludedThemes); if (set.has(k)) set.delete(k); else set.add(k); state.excludedThemes = [...set]; saveState(); snapErr = ''; paint(); void fetchSnap(true); return; }
+      if (act === 'mode') { state.planMode = ['ten', 'free', 'recommend'].includes(el.dataset.v) ? el.dataset.v : 'ten'; state.scenario = 0; saveState(); snapErr = ''; paint(); await syncScope(); void fetchSnap(true); return; }
+      if (act === 'theme') { const k = el.dataset.key, set = new Set(state.excludedThemes); if (set.has(k)) set.delete(k); else set.add(k); state.excludedThemes = [...set]; saveState(); snapErr = ''; paint(); await syncScope(); void fetchSnap(true); return; }
       if (act === 'scenario') {
         const v = Math.max(0, Number(el.dataset.v) || 0);
         state.scenario = v; saveState();
@@ -703,8 +711,8 @@
         return;
       }
       if (act === 'eta') { etaOn = !etaOn; try { await chrome.storage.local.set({ spiderMineReturnEta: etaOn }); } catch (_) {} paint(); return; }
-      if (act === 'auto-start') { state.planMode = 'ten'; state.tab = 'plan'; saveState(); const r = await localOp('auto-start', { scope: scope() }); autoNotice = r?.error || r?.auto?.status || ''; if (r?.error) snapErr = String(r.error); paint(); void fetchSnap(true); return; }
-      if (act === 'auto-stop') { await localOp('auto-stop', {}); void fetchSnap(true); return; }
+      if (act === 'auto-start') { state.tab = 'plan'; saveState(); const r = await localOp('auto-start', { scope: scope() }); autoNotice = r?.error || (r?.ok === false ? r?.auto?.status || '启动未成功，请重试' : !r ? '地下控制器没有响应，请重试' : ''); paint(); void fetchSnap(true); return; }
+      if (act === 'auto-stop') { await localOp('auto-stop', {}); autoNotice = ''; snapErr = ''; paint(); void fetchSnap(true); return; }
       if (act === 'claim-all') { const r = await localOp('claim-all', {}); if (r?.notice) snapErr = String(r.notice); else if (r?.error) snapErr = String(r.error); void fetchSnap(true); return; }
       if (act === 'apply-record') {
         const r = await localOp('theme-record-apply', { themeKey: el.dataset.theme, idx: Number(el.dataset.idx) });
@@ -714,23 +722,31 @@
       }
       if (act === 'refresh') { snapErr = ''; await fetchSnap(true); return; }
       if (act === 'pick') { state.pick = { runN: Number(el.dataset.run), start: Number(el.dataset.start) }; exactState = { key: '', loading: false, data: null, error: '' }; paint(); void fetchExact(); return; }
-      if (act === 'exclude-mon') { const uid = String(el.dataset.uid || ''); const set = new Set(state.excludedUids); if (set.has(uid)) set.delete(uid); else set.add(uid); state.excludedUids = [...set]; saveState(); snapErr = ''; paint(); void fetchSnap(true); return; }
+      if (act === 'exclude-mon') { const uid = String(el.dataset.uid || ''); const set = new Set(state.excludedUids); if (set.has(uid)) set.delete(uid); else set.add(uid); state.excludedUids = [...set]; saveState(); snapErr = ''; paint(); await syncScope(); void fetchSnap(true); return; }
       if (act === 'search-run') { void runSearchRun(); return; }
       if (act === 'log-page') { state.logDay = Math.max(0, state.logDay + Number(el.dataset.v)); saveState(); paint(); return; }
       if (act === 'score-reset') { await localOp('score-reset', {}); void fetchSnap(true); return; }
+    });
+    rootEl.addEventListener('keydown', (ev) => {
+      if (ev.key === 'Enter' && ev.target?.matches('input[type="number"][data-act^="runtime-"]')) { ev.preventDefault(); ev.target.blur(); }
     });
     rootEl.addEventListener('change', async (ev) => {
       const el = ev.target;
       const act = el?.dataset?.act;
       if (el.matches('[data-score]')) { await localOp('score-save', { cfg: scoreCfgFromForm() }); void fetchSnap(true); return; }
-      if (act === 'autoskip') { state.autoSkip = !!el.checked; saveState(); snapErr = ''; paint(); void fetchSnap(true); return; }
+      if (act === 'autoskip') { state.autoSkip = !!el.checked; saveState(); snapErr = ''; paint(); await syncScope(); void fetchSnap(true); return; }
+      if (act === 'no-borrow') {
+        state.noBorrow = !!el.checked; saveState(); snapErr = ''; paint();
+        await syncScope();
+        void fetchSnap(true); return;
+      }
       if (act?.startsWith('runtime-')) {
         const key = act.slice(8), value = key === 'unlimited' || key === 'reuse' ? !!el.checked : Number(el.value);
         const r = await localOp('runtime-config', { [key]: value });
         if (r?.error) snapErr = String(r.error);
         void fetchSnap(true); return;
       }
-      if (act === 'scan-depth') { state.scanDepth = [200, 250, 300, 350, 400].includes(Number(el.value)) ? Number(el.value) : 400; saveState(); snapErr = ''; paint(); void fetchSnap(true); return; }
+      if (act === 'scan-depth') { state.scanDepth = [200, 250, 300, 350, 400].includes(Number(el.value)) ? Number(el.value) : 400; saveState(); snapErr = ''; paint(); await syncScope(); void fetchSnap(true); return; }
       if (act === 'search-trips') { state.searchTrips = [3, 5, 10].includes(Number(el.value)) ? Number(el.value) : 10; saveState(); paint(); return; }
       if (act === 'loot-depth') { state.lootDepth = Number(el.value) || 0; saveState(); paint(); void fetchExact(); return; }
       if (act === 'search-theme') { state.searchTheme = el.value; saveState(); paint(); return; }
