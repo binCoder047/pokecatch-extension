@@ -253,8 +253,8 @@
   // Arceus's attacks: the game settles each from the team's power alone (WorldBoss.plan, which its attack plays: the
   // longer a team holds the more it deals, and how long it holds grows with its power, up to a cap), so they are worked
   // out exactly, at the middle of the game's ±10% spread. Today's attacks left are planned together, a Pokémon attacking
-  // once a day: first as the game picks each attack's team (the strongest by power not resting, one of each Pokémon,
-  // none it keeps apart), then Pokémon are swapped between the attacks while the day's damage grows, as past the cap a
+  // once a day: first with the native autoTeam pick for each attack, then Pokémon are swapped between the attacks while
+  // the day's damage grows, as past the cap a
   // team's power adds less than it would to another; the strongest attack first. The team in place is the one the game
   // sends: the attack's team as held, or the game's own pick, which it puts in when its page opens with none picked today
   // or with one that attacked today in it.
@@ -265,6 +265,13 @@
     const dmg = (t) => (t.length ? WB.plan(t, boost, 0.5, f.st).dmg : 0), sum = (ts) => ts.reduce((s, t) => s + dmg(t), 0);
     const ok = (t) => t.every((m, i) => t.slice(0, i).every((x) => G.beingOf(x) !== G.beingOf(m) && !G.teamApart(m, x)));
     const gamePick = (skip) => {
+      if (typeof WB.autoTeam === 'function') {
+        // Native getters may initialise daily records. Keep those writes on a synchronous save copy.
+        const state = JSON.parse(JSON.stringify(S));
+        state.mons = state.mons.filter((m) => box.some((x) => x.uid === m.uid) && !skip.has(m.uid));
+        const uids = G.sandbox(state, () => WB.autoTeam(f.st).map((m) => m.uid));
+        return uids.map((uid) => box.find((m) => m.uid === uid)).filter(Boolean);
+      }
       const beings = new Set(), team = [];
       for (const m of sorted) {
         if (team.length >= C.TEAM) break;

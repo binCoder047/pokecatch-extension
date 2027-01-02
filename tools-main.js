@@ -1421,7 +1421,8 @@
     return [...seen.values()];
   }
   // ---------- Berry buffs (game v0.6.1) ----------
-  // The game keeps one buff per family in S.buffs[family] = { key, until, side }, working while `until` is ahead of its
+  // The game keeps one buff per family, with separate current/stashed buffs during region travel in newer saves.
+  // A buff works while `until` is ahead of its
   // clock, read here on the real clock, so draws made ahead on the game's clock (shinyLater) see those working now, and
   // drawBoosts tells which still work then. One eaten on the side an unfinished link leaves from (side "from") does
   // nothing in the region the link opened. A wild draw weighs a species by the berry of the rare family working: one with
@@ -1430,15 +1431,18 @@
   // changes a buff.
   function buffOn(family, reg) {
     try {
-      const G = NS.Game, b = G.S.buffs?.[family], berry = b && NS.CONFIG?.BUFF_BERRIES?.[b.key];
+      const G = NS.Game, link = G.S.link, target = reg ?? curRegion();
+      const separate = link?.stash && Object.hasOwn(link.stash, 'buffs');
+      const buffs = separate && G.groupOf(target) !== link.side ? link.stash.buffs : G.S.buffs;
+      const b = buffs?.[family], berry = b && NS.CONFIG?.BUFF_BERRIES?.[b.key];
       if (!berry || !(b.until > G.time())) return null;
-      if (b.side === 'from' && G.S.link && G.homeKey(reg ?? curRegion()) === G.S.link.to) return null;
-      return { key: b.key, berry };
+      if (!separate && b.side === 'from' && link && G.homeKey(target) === link.to) return null;
+      return { key: b.key, berry, until: b.until };
     } catch { return null; }
   }
   const berryMult = (family, reg) => { const on = buffOn(family, reg); return on && +on.berry.mult > 1 ? +on.berry.mult : 1; };
   // Time left on a family's buff working in a region (0 when none works there)
-  const berryLeft = (family, reg) => { try { return buffOn(family, reg) ? Math.max(0, NS.Game.S.buffs[family].until - NS.Game.time()) : 0; } catch { return 0; } };
+  const berryLeft = (family, reg) => { try { const on = buffOn(family, reg); return on ? Math.max(0, on.until - NS.Game.time()) : 0; } catch { return 0; } };
   // Time left on a berry itself working in a region (0 when another of its family works there, or none does)
   const berryKeyLeft = (key, reg) => { const fam = NS.CONFIG?.BUFF_BERRIES?.[key]?.family; return fam && buffOn(fam, reg)?.key === key ? berryLeft(fam, reg) : 0; };
   const homeOf = (reg) => { try { return NS.Game.homeKey(reg) ?? reg; } catch { return reg; } };
@@ -1925,7 +1929,6 @@
   const onlyPhenom = (species, targets) => { const hit = species.filter((s) => s.on && targets.has(s.id)); return hit.length > 0 && hit.every((s) => s.ph); };
   // A run holds the targets catchable here now only by chance when all of them are such fixed encounters: the best chance
   const pickChance = (species, targets) => { const hit = species.filter((s) => s.on && targets.has(s.id)); return hit.length && hit.every((s) => s.chance < 1) ? Math.max(...hit.map((s) => s.chance)) : 1; };
-
   // ---------- Read-only encounter forecast (game v0.6.1) ----------
   // zonePool sorts and merges entries for display. A roll needs the original order and level ranges.
   // Never call nextWild, random, simulate, step or a save-mutating initialization method here.
@@ -5890,7 +5893,8 @@
     laterMemo.delete(n); laterMemo.set(n, memo);
     while (laterMemo.size > LATER_KEEP) laterMemo.delete(laterMemo.keys().next().value);
     const shinyEnd = (reg) => (shinyBare(n, reg, mult) ? Infinity : now + berryLeft('shiny', reg));
-    const ends = [...DRAW_FAMILIES.map((f) => berryLeft(f, curRegion())), shinyEnd(curRegion()) - now].filter((ms) => ms > 0 && ms <= AHEAD).map((ms) => now + ms);
+    const regions = [...new Set([curRegion(), ...CH.slice(0, (adv.unlocked | 0) + 1).map((_, ch) => regionOfCh(ch))])];
+    const ends = regions.flatMap((reg) => [...DRAW_FAMILIES.map((f) => berryLeft(f, reg)), shinyEnd(reg) - now]).filter((ms) => ms > 0 && ms <= AHEAD).map((ms) => now + ms);
     const drawn = memo.drawn, times = [...new Set([...changeTimes(now), ...ends])].sort((a, b) => a - b);
     let seasonEnd = Infinity, dayEnd = now;
     try { seasonEnd = NS.DAYTIME.seasonUntil(now); } catch {}
@@ -6366,7 +6370,6 @@
     }
     return shinyRecCache.list.filter((r) => !shinyHeld(r.target));
   }
-
   // ---------- Game Corner slots (game v0.6.1) ----------
   // A spin's three stops come from fixedRoll('slot', `${bet}x${tier}:${count}`, reel): one count per bet multiplier,
   // shared by every Game Corner and moved on only by a spin at that bet. The game always plays tier 3, all five lines:
@@ -12841,8 +12844,8 @@
   // Arceus's attacks: the game settles each from the team's power alone (WorldBoss.plan, which its attack plays: the
   // longer a team holds the more it deals, and how long it holds grows with its power, up to a cap), so they are worked
   // out exactly, at the middle of the game's ±10% spread. Today's attacks left are planned together, a Pokémon attacking
-  // once a day: first as the game picks each attack's team (the strongest by power not resting, one of each Pokémon,
-  // none it keeps apart), then Pokémon are swapped between the attacks while the day's damage grows, as past the cap a
+  // once a day: first with the native autoTeam pick for each attack, then Pokémon are swapped between the attacks while
+  // the day's damage grows, as past the cap a
   // team's power adds less than it would to another; the strongest attack first. The team in place is the one the game
   // sends: the attack's team as held, or the game's own pick, which it puts in when its page opens with none picked today
   // or with one that attacked today in it.
@@ -12853,6 +12856,13 @@
     const dmg = (t) => (t.length ? WB.plan(t, boost, 0.5, f.st).dmg : 0), sum = (ts) => ts.reduce((s, t) => s + dmg(t), 0);
     const ok = (t) => t.every((m, i) => t.slice(0, i).every((x) => G.beingOf(x) !== G.beingOf(m) && !G.teamApart(m, x)));
     const gamePick = (skip) => {
+      if (typeof WB.autoTeam === 'function') {
+        // Native getters may initialise daily records. Keep those writes on a synchronous save copy.
+        const state = JSON.parse(JSON.stringify(S));
+        state.mons = state.mons.filter((m) => box.some((x) => x.uid === m.uid) && !skip.has(m.uid));
+        const uids = G.sandbox(state, () => WB.autoTeam(f.st).map((m) => m.uid));
+        return uids.map((uid) => box.find((m) => m.uid === uid)).filter(Boolean);
+      }
       const beings = new Set(), team = [];
       for (const m of sorted) {
         if (team.length >= C.TEAM) break;
@@ -22453,8 +22463,9 @@ ${manual}
   function breedPrepareDitto(game, uid) {
     if (!breedSupports(game)) return;
     if (breedDittoReady(game, uid)) return;
-    const dedicated = breedDittoSlot(game);
-    // New daycare has a dedicated slot for every Ditto, including shiny Ditto.
+    const mon = game.getMon(uid);
+    const dedicated = breedDittoSlot(game) && !mon?.shiny;
+    // The native dedicated slot accepts ordinary Ditto; shiny Ditto uses a helper slot.
     if (dedicated) {
       if (game.S.pension.mons.some(({ mon }) => mon.uid === uid)) {
         const result = game.fromPension(uid);

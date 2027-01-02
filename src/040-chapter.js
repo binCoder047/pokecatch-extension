@@ -1,5 +1,6 @@
   // ---------- Berry buffs (game v0.6.1) ----------
-  // The game keeps one buff per family in S.buffs[family] = { key, until, side }, working while `until` is ahead of its
+  // The game keeps one buff per family, with separate current/stashed buffs during region travel in newer saves.
+  // A buff works while `until` is ahead of its
   // clock, read here on the real clock, so draws made ahead on the game's clock (shinyLater) see those working now, and
   // drawBoosts tells which still work then. One eaten on the side an unfinished link leaves from (side "from") does
   // nothing in the region the link opened. A wild draw weighs a species by the berry of the rare family working: one with
@@ -8,15 +9,18 @@
   // changes a buff.
   function buffOn(family, reg) {
     try {
-      const G = NS.Game, b = G.S.buffs?.[family], berry = b && NS.CONFIG?.BUFF_BERRIES?.[b.key];
+      const G = NS.Game, link = G.S.link, target = reg ?? curRegion();
+      const separate = link?.stash && Object.hasOwn(link.stash, 'buffs');
+      const buffs = separate && G.groupOf(target) !== link.side ? link.stash.buffs : G.S.buffs;
+      const b = buffs?.[family], berry = b && NS.CONFIG?.BUFF_BERRIES?.[b.key];
       if (!berry || !(b.until > G.time())) return null;
-      if (b.side === 'from' && G.S.link && G.homeKey(reg ?? curRegion()) === G.S.link.to) return null;
-      return { key: b.key, berry };
+      if (!separate && b.side === 'from' && link && G.homeKey(target) === link.to) return null;
+      return { key: b.key, berry, until: b.until };
     } catch { return null; }
   }
   const berryMult = (family, reg) => { const on = buffOn(family, reg); return on && +on.berry.mult > 1 ? +on.berry.mult : 1; };
   // Time left on a family's buff working in a region (0 when none works there)
-  const berryLeft = (family, reg) => { try { return buffOn(family, reg) ? Math.max(0, NS.Game.S.buffs[family].until - NS.Game.time()) : 0; } catch { return 0; } };
+  const berryLeft = (family, reg) => { try { const on = buffOn(family, reg); return on ? Math.max(0, on.until - NS.Game.time()) : 0; } catch { return 0; } };
   // Time left on a berry itself working in a region (0 when another of its family works there, or none does)
   const berryKeyLeft = (key, reg) => { const fam = NS.CONFIG?.BUFF_BERRIES?.[key]?.family; return fam && buffOn(fam, reg)?.key === key ? berryLeft(fam, reg) : 0; };
   const homeOf = (reg) => { try { return NS.Game.homeKey(reg) ?? reg; } catch { return reg; } };
@@ -503,4 +507,3 @@
   const onlyPhenom = (species, targets) => { const hit = species.filter((s) => s.on && targets.has(s.id)); return hit.length > 0 && hit.every((s) => s.ph); };
   // A run holds the targets catchable here now only by chance when all of them are such fixed encounters: the best chance
   const pickChance = (species, targets) => { const hit = species.filter((s) => s.on && targets.has(s.id)); return hit.length && hit.every((s) => s.chance < 1) ? Math.max(...hit.map((s) => s.chance)) : 1; };
-

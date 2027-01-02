@@ -96,7 +96,8 @@
     laterMemo.delete(n); laterMemo.set(n, memo);
     while (laterMemo.size > LATER_KEEP) laterMemo.delete(laterMemo.keys().next().value);
     const shinyEnd = (reg) => (shinyBare(n, reg, mult) ? Infinity : now + berryLeft('shiny', reg));
-    const ends = [...DRAW_FAMILIES.map((f) => berryLeft(f, curRegion())), shinyEnd(curRegion()) - now].filter((ms) => ms > 0 && ms <= AHEAD).map((ms) => now + ms);
+    const regions = [...new Set([curRegion(), ...CH.slice(0, (adv.unlocked | 0) + 1).map((_, ch) => regionOfCh(ch))])];
+    const ends = regions.flatMap((reg) => [...DRAW_FAMILIES.map((f) => berryLeft(f, reg)), shinyEnd(reg) - now]).filter((ms) => ms > 0 && ms <= AHEAD).map((ms) => now + ms);
     const drawn = memo.drawn, times = [...new Set([...changeTimes(now), ...ends])].sort((a, b) => a - b);
     let seasonEnd = Infinity, dayEnd = now;
     try { seasonEnd = NS.DAYTIME.seasonUntil(now); } catch {}
@@ -572,4 +573,3 @@
     }
     return shinyRecCache.list.filter((r) => !shinyHeld(r.target));
   }
-

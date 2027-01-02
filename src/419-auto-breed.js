@@ -142,8 +142,9 @@
   function breedPrepareDitto(game, uid) {
     if (!breedSupports(game)) return;
     if (breedDittoReady(game, uid)) return;
-    const dedicated = breedDittoSlot(game);
-    // New daycare has a dedicated slot for every Ditto, including shiny Ditto.
+    const mon = game.getMon(uid);
+    const dedicated = breedDittoSlot(game) && !mon?.shiny;
+    // The native dedicated slot accepts ordinary Ditto; shiny Ditto uses a helper slot.
     if (dedicated) {
       if (game.S.pension.mons.some(({ mon }) => mon.uid === uid)) {
         const result = game.fromPension(uid);
