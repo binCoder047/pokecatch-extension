@@ -53,10 +53,14 @@
   // Missing inputs block only this fight, including calls from an old button or an automation.
   function btFightDataError(f) {
     if (!f || typeof f.key !== 'string' || !f.key || typeof f.kind !== 'string') return '对战标识缺失，请等待游戏数据恢复';
-    if (f.kind === 'wb' || f.kind === 'wbz') {
+    if (f.kind === 'wb' || f.kind === 'wbz' || f.worldBoss) {
       if (!f.st || typeof f.st !== 'object') return '世界首领状态缺失';
       if (!Number.isInteger(f.st.n) || f.st.n < 1) return '世界首领期数无效';
-      if (f.kind === 'wbz' && (!Number.isFinite(f.st.captureEnd) || f.st.captureEnd <= 0)) return '世界首领捕获结束时间无效';
+      if ((f.kind === 'wbz' || f.worldBoss) && (!Number.isFinite(f.st.captureEnd) || f.st.captureEnd <= 0)) return '世界首领捕获结束时间无效';
+      if (f.worldBoss || f.kind === 'wbz') {
+        const live = NS.WorldBoss?.state?.();
+        if (live && (live.n !== f.st.n || live.phase !== 'capture')) return '世界首领期数或阶段已变化，请重新计算';
+      }
       if (f.kind === 'wb' && (!Number.isInteger(f.st.day) || f.st.day < 0 || !Number.isFinite(f.left))) return '世界首领护盾日期或剩余次数无效';
     }
     if (btZone(f) && (!Number.isInteger(f.id) || f.id <= 0 || !Number.isInteger(f.foe) || f.foe <= 0)) return '对战目标数据缺失';
@@ -124,6 +128,7 @@
     if (!f || btCardError(f)) return false;
     if (f.kind === 'bloc' || f.kind === 'candy') return !!f.day && !f.played;
     if (f.kind === 'zone') return f.state === 'open';
+    if (f.kind === 'wbz') return !!NS.WorldBoss?.catchable?.();
     if (f.kind === 'elite') return !f.shut;
     if (f.kind === 'wb') return !!f.left;
     return f.kind === 'roam' || f.kind === 'league';
@@ -171,7 +176,7 @@
       if (f.kind === 'bloc') res = btStartBloc();
       else if (f.kind === 'wb') res = await btStartWb(f);
       else if (f.kind === 'candy') res = await btGameReq('candy-auto-start', { from: 1 });
-      else if (f.kind === 'zone') res = await btGameReq('elite-start-battle', { mode: 'legend_normal', zoneId: f.id });
+      else if (f.kind === 'zone' || f.kind === 'wbz') res = await btGameReq('elite-start-battle', { mode: 'legend_normal', zoneId: f.id });
       else if (f.kind === 'elite') res = await btGameReq('elite-start-battle', { mode: 'legend_elite', zoneId: f.id, foeId: f.foe, tier: f.tier });
       else if (f.kind === 'roam') res = await btGameReq('elite-start-battle', { mode: 'roam_normal', zoneId: f.id });
       else if (f.kind === 'league') res = await btGameReq('elite-start-battle', { mode: 'league_elite', region: f.reg, tier: f.tier });
@@ -206,7 +211,7 @@
   // The Elite tier the game fights at: the ✦ step is Elite V, the capture step Elite I
   const btFightTier = (f) => (f.tier === BT_CHROMA ? 5 : f.tier === BT_MCAP ? 1 : f.tier);
   // The fights the game's Event page holds, the week's Legendary Mega Raid among them
-  const btHub = (f) => f.kind === 'wb' || f.kind === 'wbz' || f.kind === 'raid' || f.kind === 'mraid' || f.kind === 'bloc' || f.kind === 'candy' || f.kind === 'tower';
+  const btHub = (f) => !!f.worldBoss || f.kind === 'wb' || f.kind === 'wbz' || f.kind === 'raid' || f.kind === 'mraid' || f.kind === 'bloc' || f.kind === 'candy' || f.kind === 'tower';
   // A turn for the page between two runs of the search under way, or two pieces of a long one, which waits there while
   // none may be played (simWait); and the clock its time limits go by, which stands still in that wait
   const btYield = async () => { await new Promise((resolve) => setTimeout(resolve, 0)); if (btJob) await simWait(btJob); };

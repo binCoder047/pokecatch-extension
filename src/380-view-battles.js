@@ -109,7 +109,7 @@
     if (f.kind === 'wbz') {
       // Arceus's capture fight: how long it can still be caught
       icon = 493; name = nameOf(493) + (f.st.two ? ' · 第二护盾' : '');
-      sub = t.btWbCap(ugHM(f.st.captureEnd - gameNow()));
+      sub = t.btMegaCap + ' · ' + t.btWbCap(ugHM(f.st.captureEnd - gameNow()));
     } else if (btZone(f)) {
       const when = () => { try { return esc(LZ.whenText(LZ.get(f.id)) || ''); } catch { return ''; } };
       icon = f.foe; name = nameOf(f.foe); shiny = f.tier === BT_CHROMA || !!f.shiny;
@@ -121,6 +121,7 @@
       sub = f.kind === 'mch' ? [f.trainer ? t.btMchTrainer(who(), esc(chapterName(f.ch))) : t.btMch(esc(chapterName(f.ch))), raidAt(), f.shiny ? t.btShinyBoss : ''].filter(Boolean).join(' · ')
         : f.kind === 'mraid' ? `${f.ahead ? t.btMegaNext(weekdayAt(f.at)) : t.btMegaWeek} · ${tier()}`
         : f.kind === 'elite' ? tier() + (f.shut ? ` · ${when()}` : '') : f.state === 'open' ? t.btOpenNow : f.state === 'sealed' ? t.btSealed : when();
+      if (f.worldBoss) sub = tier() + ' · ' + (f.shut ? t.btWbEliteWait : t.btWbCap(ugHM(f.st.captureEnd - gameNow())));
     } else if (f.kind === 'roam') {
       // A roaming legend: the chapter it is in, on hover how long it stays there too
       const stay = roamStay(f.at);
@@ -198,7 +199,7 @@
       steps = `<div class="cc-seg cc-wide cc-turns" role="group" aria-label="${esc(t.btMegaPick)}">${BT_MEGA_STEPS.map((x) => `<button type="button" data-bt-mstep="${f.id}:${x}"${x === f.tier ? ' class="cc-sel"' : ''} aria-pressed="${x === f.tier}"${btJob?.key === btMegaKey(f.id, f.week, x, f.ahead) ? ' data-busy' : ''} title="${esc(tierText(x))}">${x === BT_MCAP ? t.btMegaCap : x === BT_CHROMA ? '✦' : BT_ROMAN[x - 1]}${done(x) ? ico('check') : ''}</button>`).join('')}</div>`;
     } else if (f.kind === 'elite' && !eliteForm) {
       const done = (x) => { try { return x === BT_CHROMA ? LZ.chromaStage(f.id) === 3 : (LZ.eliteBest(f.id) || 0) >= x; } catch { return false; } };
-      const keyOf = (x) => `elite:${f.id}:${btTierKey(x, x === BT_CHROMA ? (LZ.chromaStage(f.id) || 2) : 0)}`;
+      const keyOf = (x) => `elite:${f.id}:${btTierKey(x, x === BT_CHROMA ? (LZ.chromaStage(f.id) || 2) : 0)}${f.worldBoss ? `:wb:${f.st.n}` : ''}`;
       steps = `<div class="cc-seg cc-wide cc-turns" role="group" aria-label="${esc(t.btElitePick)}">${[1, 2, 3, 4, 5, BT_CHROMA].map((x) => `<button type="button" data-bt-etier="${f.id}:${x}"${x === f.tier ? ' class="cc-sel"' : ''} aria-pressed="${x === f.tier}"${btJob?.key === keyOf(x) ? ' data-busy' : ''} title="${esc(tierText(x))}">${x === BT_CHROMA ? t.btEliteShiny : BT_ROMAN[x - 1]}${done(x) ? ico('check') : ''}</button>`).join('')}</div>`;
     }
     // The card's rows (a gym's opponents, then the teams), lined up as one grid, and what goes below them
@@ -491,7 +492,7 @@
     const bar = regs || min ? `<div class="cc-btbar">${regs || min}${all}</div>${regs && min ? `<div class="cc-btbar">${min}</div>` : ''}` : '';
     const head = (tabs && (bar || !all) ? '' : label) + bar;
     // Arceus keeps its place after the draw when it has no fight to work out
-    const wbIdle = view === 'raid' && !list.some((f) => f.kind === 'wb' || f.kind === 'wbz') ? btWbIdleHTML() : '';
+    const wbIdle = view === 'raid' && !list.some((f) => f.worldBoss || f.kind === 'wb' || f.kind === 'wbz') ? btWbIdleHTML() : '';
     return `${autoPanel}${tabs}${simOpts}<div class="cc-sec">${head}${was}${view === 'raid' ? btDrawHTML(draw) : ''}${wbIdle}${cards}</div>`;
   }
   // 对战页已迁移到扩展 panel 的 battle 模块，工具箱只负责嵌入

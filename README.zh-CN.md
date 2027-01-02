@@ -6,9 +6,9 @@
 
 **在 [Poke'Catch](https://pokecatch-online.app/) 页面中提供图鉴、路闪、游戏城、地下、对战、培育与优化等功能的 Chrome / Edge 扩展。**
 
-v0.0.20：世界首领接入现有「优化 → 战斗页面 → 战斗加速」开关。护盾攻击结算后自动跳过原生攻击动画，捕获阶段使用相同目标倍率；伤害、攻击次数和阶段截止时间保持原生规则，仍需手动开战，不加入自动日常。更新后请重新加载扩展并刷新游戏。
+v0.0.21：补齐世界首领的普通捕获、第二护盾、精英 I～V 与异色捕获流程。「对战 → 活动」新增世界首领精英／异色阶段选择，普通捕获支持「应用并开战」。精英和异色捕获继续使用「优化 → 战斗页面 → 战斗加速」统一开关，修复普通捕获成功后后续阶段无法加速的问题；仍需手动开战，不加入自动日常。更新后请重新加载扩展、刷新游戏，并重新计算受影响的队伍。
 
-世界首领已用完整 0.6.41／0.6.421 游戏脚本与隔离存档回放验证，两版各推进 399 步并完成捕获，原生事件、存档与游戏时钟一致；统一开关、阶段截止、重复攻击动画、后台、离线接管、控制权变化、换存档与停止检查通过。保留 v0.0.19 的三项适配（详见 [兼容检查](game-update-compatibility-2027-01-02.md)）及对战卡片异常隔离。真实账号全流程尚未验证。
+世界首领已用完整 0.6.41／0.6.421 游戏脚本与隔离存档回放验证：两版均完成普通捕获、精英 I～V 和最终异色捕获，逐步原生事件、奖励与存档一致。阶段选择、计算标识、应用并开战、未解锁阶段与过期期数保护通过；统一开关、阶段截止、后台、离线接管、控制权变化、换存档与停止保护回归通过。保留护盾攻击原生结算及 v0.0.19 的三项适配（详见 [兼容检查](game-update-compatibility-2027-01-02.md)）和对战卡片异常隔离。真实账号全流程尚未验证。
 
 地下自动挖矿区域提供返程倍率、不限每日次数、归队成员复用和本轮趟数上限（默认 100）。返程倍速独立运行，也加速含借用成员的队伍，借用成员仍由原生游戏归还且不解除其使用限制；次数与复用默认关闭，仅本地结算可修改，已结算奖励保留。继续采用最多十趟的滚动排班，日常占用时只领取不派遣；全部停止同时关闭这些新选项。跨地区解除尚未接入。
 
@@ -30,9 +30,9 @@ v0.0.20：世界首领接入现有「优化 → 战斗页面 → 战斗加速」
 
 原生接口方案已使用 0.6.401 与 0.6.41 两份完整游戏脚本验证启动及野外逐步事件、奖励、存档一致性；另用 0.6.41 核对普通／精英 V／异色神兽、Mega 捕获、异色团体战（捕获完成与失败）及地下领取和成员复用。控制器保留自动离线接管、日常共用、轮次结束、目标／日期变更、谜题、后台、换存档与接口变更保护。两版均通过严格 CSP 下的隔离浏览器启动、战斗推进及全部停止；完整浏览器交互、扩展实装和真实账号全流程仍需验证。
 
-[![下载 Pokémon v0.0.20](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Pok%C3%A9mon%20v0.0.20-f4c430?style=for-the-badge&logo=github&logoColor=f4c430&labelColor=1c2030)](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.20/Pokemon-v0.0.20.zip)
+[![下载 Pokémon v0.0.21](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Pok%C3%A9mon%20v0.0.21-f4c430?style=for-the-badge&logo=github&logoColor=f4c430&labelColor=1c2030)](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.21/Pokemon-v0.0.21.zip)
 
-[直接下载 v0.0.20 安装包](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.20/Pokemon-v0.0.20.zip) · [查看全部 Releases](https://github.com/binCoder047/pokecatch-extension/releases)
+[直接下载 v0.0.21 安装包](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.21/Pokemon-v0.0.21.zip) · [查看全部 Releases](https://github.com/binCoder047/pokecatch-extension/releases)
 
 </div>
 
@@ -41,9 +41,9 @@ v0.0.20：世界首领接入现有「优化 → 战斗页面 → 战斗加速」
 
 ## 安装
 
-1. 点击上方的 **[下载 Pokémon v0.0.20](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.20/Pokemon-v0.0.20.zip)**，得到 `Pokemon-v0.0.20.zip` 并解压。
+1. 点击上方的 **[下载 Pokémon v0.0.21](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.21/Pokemon-v0.0.21.zip)**，得到 `Pokemon-v0.0.21.zip` 并解压。
 2. Chrome / Edge 打开 `chrome://extensions`，开启右上角 **开发者模式**。
-3. 点击 **加载已解压的扩展程序**，选择解压后的 `Pokemon-v0.0.20` 文件夹。
+3. 点击 **加载已解压的扩展程序**，选择解压后的 `Pokemon-v0.0.21` 文件夹。
 4. 打开或刷新 [Poke'Catch](https://pokecatch-online.app/)，页面右侧会出现 Pokémon 竖牌按钮，点击即可打开面板。
 
 ## 更新

@@ -238,8 +238,18 @@
     if (!WB?.state || !C || !WB.open()) return [];
     const st = WB.state(), list = [];
     if (st.phase === 'capture') {
-      const z = NS.LegendZones.get(493);
+      const LZ = NS.LegendZones, z = LZ.get(493);
       if (z?.wb && WB.catchable(st)) list.push({ kind: 'wbz', key: `wbz:${st.n}`, id: z.id, reg: z.region, foe: zoneFoe(z) ?? z.id, team: `zone:${z.id}`, st });
+      if (z?.wb) zoneRead(() => {
+        if (!LZ.eliteShown(z)) return;
+        const picked = btElitePick[z.id], autoTier = btTierOf(z);
+        const tier = [1, 2, 3, 4, 5, BT_CHROMA].includes(picked) ? picked : autoTier;
+        if (!tier) return;
+        const chroma = tier === BT_CHROMA ? (LZ.chromaStage(z.id) || 2) : 0;
+        const open = tier === BT_CHROMA ? LZ.chromaStage(z.id) === 2 : LZ.eliteOpen(z) && LZ.eliteCan(z.id, tier);
+        list.push({ kind: 'elite', worldBoss: true, key: `elite:${z.id}:${btTierKey(tier, chroma)}:wb:${st.n}`, id: z.id, reg: z.region,
+          foe: (chroma ? LZ.chromaFoe?.(z) : null) ?? LZ.eliteFoe(z) ?? z.id, tier, chroma, shut: !open, team: `zone:${z.id}`, st });
+      });
     }
     for (const shield of [st, WB.second?.()].filter((s) => s?.phase === 'shield')) {
       if (NS.Game.sandbox(JSON.parse(JSON.stringify(S)), () => WB.barred?.(shield))) continue;

@@ -511,6 +511,7 @@
       btRaidWon: (w, n, turns) => `${n} 场赢 ${w} 场，平均 ${turns} 回合打倒首领`, btRaidBusy: '正在打这场团体战，离开后再应用',
       btWbDay: (d, n) => `护盾第 ${d}/${n} 天`, btWbBoost: (x) => `×${x}`, btWbLeft: (n) => `今天剩 ${n} 次`, btWbCap: (left) => `还能抓 ${left}`,
       btWbCaught: (w) => `这一期已抓到 · 下一期 ${w}`, btWbOver: (w) => `捕获已结束 · 下一期 ${w}`, btWbGone: (w) => `护盾撑住了 · 下一期 ${w}`, btWbSoon: (w) => `${w} 开始`,
+      btWbEliteWait: '需捕获普通形态、击破第二护盾并完成前一阶',
       btWbNoLeft: '今天的攻击已用完', btWbDmg: (n) => `伤害 ${n}`, btWbTip: (lo, hi, s) => `实际在 ${lo} 到 ${hi} 之间（游戏随机 ±10%）；这支队伍撑 ${s} 秒`,
       btWbGame: '游戏自选', btWbNext: (k) => `第 ${k} 次`, btWbTotal: (k, total) => `今天 ${k} 次合计伤害 ${total}`, btWbGameTotal: (n) => `全按游戏自选是 ${n}`,
       help: {
@@ -1057,6 +1058,7 @@
       btRaidWon: (w, n, turns) => `Won ${w} of ${n}, the boss down in ${turns} turns on average`, btRaidBusy: 'This raid is under way; apply once you leave it',
       btWbDay: (d, n) => `shield day ${d}/${n}`, btWbBoost: (x) => `×${x}`, btWbLeft: (n) => `${n} left today`, btWbCap: (left) => `catchable for ${left}`,
       btWbCaught: (w) => `caught this edition · next edition ${w}`, btWbOver: (w) => `capture over · next edition ${w}`, btWbGone: (w) => `the shield held · next edition ${w}`, btWbSoon: (w) => `starts ${w}`,
+      btWbEliteWait: 'Catch the normal form, break the second shield and clear the previous tier',
       btWbNoLeft: 'No attacks left today', btWbDmg: (n) => `${n} damage`, btWbTip: (lo, hi, s) => `${lo} to ${hi} as the game rolls it (±10%); this team holds ${s} s`,
       btWbGame: 'Game’s pick', btWbNext: (k) => `Attack ${k}`, btWbTotal: (k, total) => `Today’s ${k} attacks: ${total} damage`, btWbGameTotal: (n) => `The game’s own picks: ${n}`,
       help: {

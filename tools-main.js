@@ -618,6 +618,7 @@
       btRaidWon: (w, n, turns) => `${n} 场赢 ${w} 场，平均 ${turns} 回合打倒首领`, btRaidBusy: '正在打这场团体战，离开后再应用',
       btWbDay: (d, n) => `护盾第 ${d}/${n} 天`, btWbBoost: (x) => `×${x}`, btWbLeft: (n) => `今天剩 ${n} 次`, btWbCap: (left) => `还能抓 ${left}`,
       btWbCaught: (w) => `这一期已抓到 · 下一期 ${w}`, btWbOver: (w) => `捕获已结束 · 下一期 ${w}`, btWbGone: (w) => `护盾撑住了 · 下一期 ${w}`, btWbSoon: (w) => `${w} 开始`,
+      btWbEliteWait: '需捕获普通形态、击破第二护盾并完成前一阶',
       btWbNoLeft: '今天的攻击已用完', btWbDmg: (n) => `伤害 ${n}`, btWbTip: (lo, hi, s) => `实际在 ${lo} 到 ${hi} 之间（游戏随机 ±10%）；这支队伍撑 ${s} 秒`,
       btWbGame: '游戏自选', btWbNext: (k) => `第 ${k} 次`, btWbTotal: (k, total) => `今天 ${k} 次合计伤害 ${total}`, btWbGameTotal: (n) => `全按游戏自选是 ${n}`,
       help: {
@@ -1164,6 +1165,7 @@
       btRaidWon: (w, n, turns) => `Won ${w} of ${n}, the boss down in ${turns} turns on average`, btRaidBusy: 'This raid is under way; apply once you leave it',
       btWbDay: (d, n) => `shield day ${d}/${n}`, btWbBoost: (x) => `×${x}`, btWbLeft: (n) => `${n} left today`, btWbCap: (left) => `catchable for ${left}`,
       btWbCaught: (w) => `caught this edition · next edition ${w}`, btWbOver: (w) => `capture over · next edition ${w}`, btWbGone: (w) => `the shield held · next edition ${w}`, btWbSoon: (w) => `starts ${w}`,
+      btWbEliteWait: 'Catch the normal form, break the second shield and clear the previous tier',
       btWbNoLeft: 'No attacks left today', btWbDmg: (n) => `${n} damage`, btWbTip: (lo, hi, s) => `${lo} to ${hi} as the game rolls it (±10%); this team holds ${s} s`,
       btWbGame: 'Game’s pick', btWbNext: (k) => `Attack ${k}`, btWbTotal: (k, total) => `Today’s ${k} attacks: ${total} damage`, btWbGameTotal: (n) => `The game’s own picks: ${n}`,
       help: {
@@ -9798,10 +9800,14 @@
   // Missing inputs block only this fight, including calls from an old button or an automation.
   function btFightDataError(f) {
     if (!f || typeof f.key !== 'string' || !f.key || typeof f.kind !== 'string') return '对战标识缺失，请等待游戏数据恢复';
-    if (f.kind === 'wb' || f.kind === 'wbz') {
+    if (f.kind === 'wb' || f.kind === 'wbz' || f.worldBoss) {
       if (!f.st || typeof f.st !== 'object') return '世界首领状态缺失';
       if (!Number.isInteger(f.st.n) || f.st.n < 1) return '世界首领期数无效';
-      if (f.kind === 'wbz' && (!Number.isFinite(f.st.captureEnd) || f.st.captureEnd <= 0)) return '世界首领捕获结束时间无效';
+      if ((f.kind === 'wbz' || f.worldBoss) && (!Number.isFinite(f.st.captureEnd) || f.st.captureEnd <= 0)) return '世界首领捕获结束时间无效';
+      if (f.worldBoss || f.kind === 'wbz') {
+        const live = NS.WorldBoss?.state?.();
+        if (live && (live.n !== f.st.n || live.phase !== 'capture')) return '世界首领期数或阶段已变化，请重新计算';
+      }
       if (f.kind === 'wb' && (!Number.isInteger(f.st.day) || f.st.day < 0 || !Number.isFinite(f.left))) return '世界首领护盾日期或剩余次数无效';
     }
     if (btZone(f) && (!Number.isInteger(f.id) || f.id <= 0 || !Number.isInteger(f.foe) || f.foe <= 0)) return '对战目标数据缺失';
@@ -9869,6 +9875,7 @@
     if (!f || btCardError(f)) return false;
     if (f.kind === 'bloc' || f.kind === 'candy') return !!f.day && !f.played;
     if (f.kind === 'zone') return f.state === 'open';
+    if (f.kind === 'wbz') return !!NS.WorldBoss?.catchable?.();
     if (f.kind === 'elite') return !f.shut;
     if (f.kind === 'wb') return !!f.left;
     return f.kind === 'roam' || f.kind === 'league';
@@ -9916,7 +9923,7 @@
       if (f.kind === 'bloc') res = btStartBloc();
       else if (f.kind === 'wb') res = await btStartWb(f);
       else if (f.kind === 'candy') res = await btGameReq('candy-auto-start', { from: 1 });
-      else if (f.kind === 'zone') res = await btGameReq('elite-start-battle', { mode: 'legend_normal', zoneId: f.id });
+      else if (f.kind === 'zone' || f.kind === 'wbz') res = await btGameReq('elite-start-battle', { mode: 'legend_normal', zoneId: f.id });
       else if (f.kind === 'elite') res = await btGameReq('elite-start-battle', { mode: 'legend_elite', zoneId: f.id, foeId: f.foe, tier: f.tier });
       else if (f.kind === 'roam') res = await btGameReq('elite-start-battle', { mode: 'roam_normal', zoneId: f.id });
       else if (f.kind === 'league') res = await btGameReq('elite-start-battle', { mode: 'league_elite', region: f.reg, tier: f.tier });
@@ -9951,7 +9958,7 @@
   // The Elite tier the game fights at: the ✦ step is Elite V, the capture step Elite I
   const btFightTier = (f) => (f.tier === BT_CHROMA ? 5 : f.tier === BT_MCAP ? 1 : f.tier);
   // The fights the game's Event page holds, the week's Legendary Mega Raid among them
-  const btHub = (f) => f.kind === 'wb' || f.kind === 'wbz' || f.kind === 'raid' || f.kind === 'mraid' || f.kind === 'bloc' || f.kind === 'candy' || f.kind === 'tower';
+  const btHub = (f) => !!f.worldBoss || f.kind === 'wb' || f.kind === 'wbz' || f.kind === 'raid' || f.kind === 'mraid' || f.kind === 'bloc' || f.kind === 'candy' || f.kind === 'tower';
   // A turn for the page between two runs of the search under way, or two pieces of a long one, which waits there while
   // none may be played (simWait); and the clock its time limits go by, which stands still in that wait
   const btYield = async () => { await new Promise((resolve) => setTimeout(resolve, 0)); if (btJob) await simWait(btJob); };
@@ -12829,8 +12836,18 @@
     if (!WB?.state || !C || !WB.open()) return [];
     const st = WB.state(), list = [];
     if (st.phase === 'capture') {
-      const z = NS.LegendZones.get(493);
+      const LZ = NS.LegendZones, z = LZ.get(493);
       if (z?.wb && WB.catchable(st)) list.push({ kind: 'wbz', key: `wbz:${st.n}`, id: z.id, reg: z.region, foe: zoneFoe(z) ?? z.id, team: `zone:${z.id}`, st });
+      if (z?.wb) zoneRead(() => {
+        if (!LZ.eliteShown(z)) return;
+        const picked = btElitePick[z.id], autoTier = btTierOf(z);
+        const tier = [1, 2, 3, 4, 5, BT_CHROMA].includes(picked) ? picked : autoTier;
+        if (!tier) return;
+        const chroma = tier === BT_CHROMA ? (LZ.chromaStage(z.id) || 2) : 0;
+        const open = tier === BT_CHROMA ? LZ.chromaStage(z.id) === 2 : LZ.eliteOpen(z) && LZ.eliteCan(z.id, tier);
+        list.push({ kind: 'elite', worldBoss: true, key: `elite:${z.id}:${btTierKey(tier, chroma)}:wb:${st.n}`, id: z.id, reg: z.region,
+          foe: (chroma ? LZ.chromaFoe?.(z) : null) ?? LZ.eliteFoe(z) ?? z.id, tier, chroma, shut: !open, team: `zone:${z.id}`, st });
+      });
     }
     for (const shield of [st, WB.second?.()].filter((s) => s?.phase === 'shield')) {
       if (NS.Game.sandbox(JSON.parse(JSON.stringify(S)), () => WB.barred?.(shield))) continue;
@@ -20336,7 +20353,7 @@ ${manual}
     if (f.kind === 'wbz') {
       // Arceus's capture fight: how long it can still be caught
       icon = 493; name = nameOf(493) + (f.st.two ? ' · 第二护盾' : '');
-      sub = t.btWbCap(ugHM(f.st.captureEnd - gameNow()));
+      sub = t.btMegaCap + ' · ' + t.btWbCap(ugHM(f.st.captureEnd - gameNow()));
     } else if (btZone(f)) {
       const when = () => { try { return esc(LZ.whenText(LZ.get(f.id)) || ''); } catch { return ''; } };
       icon = f.foe; name = nameOf(f.foe); shiny = f.tier === BT_CHROMA || !!f.shiny;
@@ -20348,6 +20365,7 @@ ${manual}
       sub = f.kind === 'mch' ? [f.trainer ? t.btMchTrainer(who(), esc(chapterName(f.ch))) : t.btMch(esc(chapterName(f.ch))), raidAt(), f.shiny ? t.btShinyBoss : ''].filter(Boolean).join(' · ')
         : f.kind === 'mraid' ? `${f.ahead ? t.btMegaNext(weekdayAt(f.at)) : t.btMegaWeek} · ${tier()}`
         : f.kind === 'elite' ? tier() + (f.shut ? ` · ${when()}` : '') : f.state === 'open' ? t.btOpenNow : f.state === 'sealed' ? t.btSealed : when();
+      if (f.worldBoss) sub = tier() + ' · ' + (f.shut ? t.btWbEliteWait : t.btWbCap(ugHM(f.st.captureEnd - gameNow())));
     } else if (f.kind === 'roam') {
       // A roaming legend: the chapter it is in, on hover how long it stays there too
       const stay = roamStay(f.at);
@@ -20425,7 +20443,7 @@ ${manual}
       steps = `<div class="cc-seg cc-wide cc-turns" role="group" aria-label="${esc(t.btMegaPick)}">${BT_MEGA_STEPS.map((x) => `<button type="button" data-bt-mstep="${f.id}:${x}"${x === f.tier ? ' class="cc-sel"' : ''} aria-pressed="${x === f.tier}"${btJob?.key === btMegaKey(f.id, f.week, x, f.ahead) ? ' data-busy' : ''} title="${esc(tierText(x))}">${x === BT_MCAP ? t.btMegaCap : x === BT_CHROMA ? '✦' : BT_ROMAN[x - 1]}${done(x) ? ico('check') : ''}</button>`).join('')}</div>`;
     } else if (f.kind === 'elite' && !eliteForm) {
       const done = (x) => { try { return x === BT_CHROMA ? LZ.chromaStage(f.id) === 3 : (LZ.eliteBest(f.id) || 0) >= x; } catch { return false; } };
-      const keyOf = (x) => `elite:${f.id}:${btTierKey(x, x === BT_CHROMA ? (LZ.chromaStage(f.id) || 2) : 0)}`;
+      const keyOf = (x) => `elite:${f.id}:${btTierKey(x, x === BT_CHROMA ? (LZ.chromaStage(f.id) || 2) : 0)}${f.worldBoss ? `:wb:${f.st.n}` : ''}`;
       steps = `<div class="cc-seg cc-wide cc-turns" role="group" aria-label="${esc(t.btElitePick)}">${[1, 2, 3, 4, 5, BT_CHROMA].map((x) => `<button type="button" data-bt-etier="${f.id}:${x}"${x === f.tier ? ' class="cc-sel"' : ''} aria-pressed="${x === f.tier}"${btJob?.key === keyOf(x) ? ' data-busy' : ''} title="${esc(tierText(x))}">${x === BT_CHROMA ? t.btEliteShiny : BT_ROMAN[x - 1]}${done(x) ? ico('check') : ''}</button>`).join('')}</div>`;
     }
     // The card's rows (a gym's opponents, then the teams), lined up as one grid, and what goes below them
@@ -20718,7 +20736,7 @@ ${manual}
     const bar = regs || min ? `<div class="cc-btbar">${regs || min}${all}</div>${regs && min ? `<div class="cc-btbar">${min}</div>` : ''}` : '';
     const head = (tabs && (bar || !all) ? '' : label) + bar;
     // Arceus keeps its place after the draw when it has no fight to work out
-    const wbIdle = view === 'raid' && !list.some((f) => f.kind === 'wb' || f.kind === 'wbz') ? btWbIdleHTML() : '';
+    const wbIdle = view === 'raid' && !list.some((f) => f.worldBoss || f.kind === 'wb' || f.kind === 'wbz') ? btWbIdleHTML() : '';
     return `${autoPanel}${tabs}${simOpts}<div class="cc-sec">${head}${was}${view === 'raid' ? btDrawHTML(draw) : ''}${wbIdle}${cards}</div>`;
   }
   // 对战页已迁移到扩展 panel 的 battle 模块，工具箱只负责嵌入

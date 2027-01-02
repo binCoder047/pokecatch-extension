@@ -34,7 +34,7 @@
     if (document.documentElement) document.documentElement.dataset.pcgBattleFast = '0';
     document.dispatchEvent(new CustomEvent('pcg-battle-fast-stop'));
   }
-  const labels = { wild: '地图战斗', legend: '神兽战斗', raid: '异色团体战', world: '世界首领捕获' };
+  const labels = { wild: '地图战斗', legend: '神兽战斗', raid: '异色团体战', world: '世界首领战斗' };
   function modeOf(state) {
     if (!state || state.tower || state.league) return '';
     if (state.event) return state.event.raid && !state.event.fete ? 'raid' : '';
@@ -69,8 +69,13 @@
     if (state !== game.S.adv || !state?.nodes?.length) return '等待冒险载入';
     const mode = modeOf(state);
     if (mode === 'world') {
-      const boss = api.WorldBoss, current = boss?.state?.();
-      if (api.Cloud?.hold || current?.phase !== 'capture' || !boss?.catchable?.(current)) return '等待世界首领可捕获阶段';
+      const boss = api.WorldBoss, current = boss?.state?.(), zones = api.LegendZones, zone = zones?.get?.(state.zone.id);
+      if (api.Cloud?.hold || current?.phase !== 'capture') return '等待世界首领可捕获阶段';
+      if (state.zone.chroma) {
+        if (zones?.chromaStage?.(zone.id) !== 2) return '世界首领异色捕获尚未开放或已结束';
+      } else if (state.zone.elite) {
+        if (!zones?.eliteOpen?.(zone)) return '世界首领精英挑战尚未开放或已结束';
+      } else if (!boss?.catchable?.(current)) return '等待世界首领可捕获阶段';
     }
     if (!mode) return '等待支持的地图战斗、神兽或异色团体战';
     if (state.paused) return '冒险已暂停';
