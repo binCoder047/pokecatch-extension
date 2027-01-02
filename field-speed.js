@@ -34,13 +34,13 @@
     if (document.documentElement) document.documentElement.dataset.pcgBattleFast = '0';
     document.dispatchEvent(new CustomEvent('pcg-battle-fast-stop'));
   }
-  const labels = { wild: '地图战斗', legend: '神兽战斗', raid: '异色团体战' };
+  const labels = { wild: '地图战斗', legend: '神兽战斗', raid: '异色团体战', world: '世界首领捕获' };
   function modeOf(state) {
     if (!state || state.tower || state.league) return '';
     if (state.event) return state.event.raid && !state.event.fete ? 'raid' : '';
     if (state.zone) {
       const zone = ns()?.LegendZones?.get?.(state.zone.id);
-      return zone && !zone.wb ? 'legend' : '';
+      return zone ? (zone.wb ? 'world' : 'legend') : '';
     }
     const battle = state.battle;
     if (!battle) return 'wild';
@@ -64,11 +64,15 @@
     if (document.hidden) return '标签页在后台，暂停加速';
     if (api.TabLock?.mine?.() === false || api.TabLock?.lost) return '其他标签页持有存档';
     if (!api.CONFIG?.SOLO || api.Cloud?.eggServer) return '当前不是本地结算模式';
-    if (api.Cloud?.checking || api.CatchUp?.held || api.CatchUp?.pending) return '等待离线结算';
+    if (api.Cloud?.checking || api.CatchUp?.held || api.CatchUp?.pending || api.CatchUp?.busy || api.CatchUp?.launching) return '等待离线结算';
     if (performance.now() < retryAt) return '加速中断，稍后重试';
     if (state !== game.S.adv || !state?.nodes?.length) return '等待冒险载入';
     const mode = modeOf(state);
-    if (!mode) return state.zone && ns()?.LegendZones?.get?.(state.zone.id)?.wb ? '世界首领保持原速' : '等待支持的地图战斗、神兽或异色团体战';
+    if (mode === 'world') {
+      const boss = api.WorldBoss, current = boss?.state?.();
+      if (api.Cloud?.hold || current?.phase !== 'capture' || !boss?.catchable?.(current)) return '等待世界首领可捕获阶段';
+    }
+    if (!mode) return '等待支持的地图战斗、神兽或异色团体战';
     if (state.paused) return '冒险已暂停';
     if (state.zone?.riddle) return '等待神兽区域谜题选择';
     if (state.pending || (!state.battle && state.nodes[state.node]?.type === 'gift')) return '等待剧情或奖励选择';
@@ -117,8 +121,42 @@
     get inside() { return inside; }, canBatch, batch,
     halt() { inside = false; reset(); retryAt = performance.now() + 5000; reason = '加速中断，5 秒后重试'; },
     stop,
-    state() { const state = ns()?.Game?.S?.adv, why = block(state), mode = modeOf(state); return { on: enabled(), running: enabled() && !why, mode, supported: !!window.__pcgSpeedBuild?.supported, factor: factor(), stepsPerSecond: rate, measured, note: why || labels[mode] + '加速中' }; },
+    state() { const state = ns()?.Game?.S?.adv, why = block(state), mode = modeOf(state), shield = shieldStatus(); return { on: enabled(), running: enabled() && (!why || shield.running), mode: shield.active ? 'world-shield' : mode, supported: !!window.__pcgSpeedBuild?.supported, factor: factor(), stepsPerSecond: shield.active ? 0 : rate, measured: shield.active ? 0 : measured, note: shield.active ? shield.note : why || labels[mode] + '加速中' }; },
   };
+  // The native skip appears only after attack settlement. Never start an attack
+  // or change its damage/duration; this only finishes the existing animation.
+  const skipped = new WeakSet();
+  function shieldStatus() {
+    if (!enabled()) return {};
+    const n = ns(), game = n?.Game;
+    if (!game?.S?.trainer || game.inSandbox?.()) return {};
+    const current = game.S.trainer.since + ':' + game.S.trainer.id;
+    if (account && (account !== current || save !== game.S)) { stop('存档已更换，已关闭'); return {}; }
+    account = current; save = game.S;
+    const view = document.querySelector('#screen-raid.active .wb-view:not(.bb-view)');
+    if (!view || (n.WorldBoss?.state?.()?.phase !== 'shield' && n.WorldBoss?.second?.()?.phase !== 'shield')) return {};
+    let note = '';
+    if (document.hidden) note = '标签页在后台，暂停加速';
+    else if (n.TabLock?.mine?.() === false || n.TabLock?.lost) note = '其他标签页持有存档';
+    else if (n.Cloud?.checking || n.Cloud?.hold || n.CatchUp?.held || n.CatchUp?.pending || n.CatchUp?.busy || n.CatchUp?.launching) note = '等待离线结算';
+    else if (window.__pcgFieldTasks?.holdReason?.('world')) note = window.__pcgFieldTasks.holdReason('world');
+    else if (document.querySelector('.title-fx .ti-go, #modal-root.open, .sleep-fx, .hatch-fx, #evt-pick.open')) note = '等待当前界面处理完成';
+    const button = view.querySelector('.wb-skip');
+    const running = !note && !!button && !button.hidden && !button.disabled && !!button.getClientRects().length;
+    return { active: true, running, button: running ? button : null, note: note || (running ? '世界首领护盾：自动跳过攻击动画' : '世界首领护盾：等待手动开战或原生收尾') };
+  }
+  setInterval(() => {
+    const status = shieldStatus();
+    if (status.button && !skipped.has(status.button)) {
+      skipped.add(status.button); status.button.click();
+      if (status.button.hidden) skipped.delete(status.button);
+    }
+    // Native UI reuses the button between attacks.
+    if (!status.running) {
+      const button = document.querySelector('#screen-raid.active .wb-view:not(.bb-view) .wb-skip');
+      if (button?.hidden) skipped.delete(button);
+    }
+  }, 250);
   // Compatibility for existing bridge names; no old page-switching behavior.
   window.__pcgBattleFast = { state: api.state, stop, input() {} };
   document.addEventListener('visibilitychange', reset);
