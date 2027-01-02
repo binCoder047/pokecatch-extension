@@ -791,7 +791,7 @@
       if (btx) { btComputeAll(btx.dataset.btAll.split(' ').filter(Boolean), { autoOffline: true }); render(true); return; }
       const btc = e.target.closest('[data-bt-calc]');
       if (btc) { btCompute(btc.dataset.btCalc, { autoOffline: true }); render(true); return; }
-      if (e.target.closest('[data-bt-stop]')) { if (btJob) btJob.stop = true; render(true); return; }
+      if (e.target.closest('[data-bt-stop]')) { btStopCompute(); render(true); return; }
       const btg = e.target.closest('[data-bt-go]');
       if (btg && !btg.hasAttribute('data-bt-apply')) { void btStartFight(btg.dataset.btGo); return; }
       const bta = e.target.closest('[data-bt-apply]');

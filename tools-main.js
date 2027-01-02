@@ -9785,6 +9785,36 @@
   // Its steps as the game's reward track lays them out: the capture, Elite I to V, the ✦
   const BT_MEGA_STEPS = [BT_MCAP, 1, 2, 3, 4, 5, BT_CHROMA];
   let btRes = {}, btJob = null, btAll = null;
+  const btCardErrors = new Map();
+  let btCardSave = null;
+  function btSyncCardErrors() {
+    if (NS.Game?.inSandbox?.()) return;
+    const save = NS.Game?.S;
+    if (save !== btCardSave) { btCardErrors.clear(); btCardSave = save; }
+  }
+  // Missing inputs block only this fight, including calls from an old button or an automation.
+  function btFightDataError(f) {
+    if (!f || typeof f.key !== 'string' || !f.key || typeof f.kind !== 'string') return '对战标识缺失，请等待游戏数据恢复';
+    if (f.kind === 'wb' || f.kind === 'wbz') {
+      if (!f.st || typeof f.st !== 'object') return '世界首领状态缺失';
+      if (!Number.isInteger(f.st.n) || f.st.n < 1) return '世界首领期数无效';
+      if (f.kind === 'wbz' && (!Number.isFinite(f.st.captureEnd) || f.st.captureEnd <= 0)) return '世界首领捕获结束时间无效';
+      if (f.kind === 'wb' && (!Number.isInteger(f.st.day) || f.st.day < 0 || !Number.isFinite(f.left))) return '世界首领护盾日期或剩余次数无效';
+    }
+    if (btZone(f) && (!Number.isInteger(f.id) || f.id <= 0 || !Number.isInteger(f.foe) || f.foe <= 0)) return '对战目标数据缺失';
+    if ((btElite(f) || f.kind === 'league') && (!Number.isInteger(f.tier) || f.tier <= 0)) return '对战等级数据缺失';
+    if (f.kind === 'candy' && f.day && typeof f.day.type !== 'string') return '糖果工厂属性数据缺失';
+    if (f.kind === 'bloc' && f.day && (!Number.isInteger(f.day.boss) || typeof f.day.taste !== 'string')) return '宝可方块首领数据缺失';
+    return '';
+  }
+  function btCardError(f) {
+    btSyncCardErrors();
+    return btFightDataError(f) || btCardErrors.get(f?.key) || '';
+  }
+  function btStopCompute() {
+    if (btAll) btAll.stop = true;
+    if (btJob) { btJob.cardFailed = false; btJob.stop = true; }
+  }
   // The step picked on a Legendary Mega Raid's card, by its zone, for the page's life: its fight is worked out at that
   // step, else at the one the game has it at
   const btMegaPick = {}, btElitePick = {};
@@ -9833,7 +9863,7 @@
     });
   }
   function btCanStart(f) {
-    if (!f) return false;
+    if (!f || btCardError(f)) return false;
     if (f.kind === 'bloc' || f.kind === 'candy') return !!f.day && !f.played;
     if (f.kind === 'zone') return f.state === 'open';
     if (f.kind === 'elite') return !f.shut;
@@ -12859,7 +12889,7 @@
   // A daily mode waits for the game to load today's, and the Candy Factory for a run under way to end; a raid for its
   // boss and trainers, and none is left once its boss is caught; Arceus for an attack left today; a chapter's Mega Raid
   // for an hour it is up within 24 hours
-  const btOff = (f) => (f.kind === 'raid' ? !f.ready || !f.drawn || f.done : f.kind === 'wb' ? !f.left
+  const btOff = (f) => !!btCardError(f) || (f.kind === 'raid' ? !f.ready || !f.drawn || f.done : f.kind === 'wb' ? !f.left
     : f.kind === 'mch' ? !f.up && f.at == null : btDaily(f) && (!f.day || (f.kind === 'candy' && btBusy(f))));
   // ---- The main team put back ----
   // Apply on a gym's or a roaming legend's card replaces the main team, the one you adventure with. What it was is kept
@@ -12991,7 +13021,7 @@
   function btApply(key, which = 'best', bans = false) {
     const G = NS.Game, f = btFights().find((x) => x.key === key), r = btRes[key], pick = which === 'trained' ? r?.trainedNow : r?.best;
     if (which === 'back') return btMainBack(f);
-    if (!f || !pick || btJob || btBusy(f)) return false;
+    if (!f || btCardError(f) || !pick || btJob || btBusy(f)) return false;
     f._loanRead = btReadLoans(f);
     const uids = pick.uids, cuts = bans ? pick.ban?.bans : null, offers = new Map(btLent(f).map((m) => [m.uid, m])), lent = new Set(offers.keys());
     if (uids.some((u) => !G.getMon(u) && btAwaySlot(u))) return false;
@@ -13022,7 +13052,7 @@
   // worked out on (each holding its own bans, or those to set), else the result is stale
   function btTowerBan(key) {
     const G = NS.Game, f = btFights().find((x) => x.key === key), r = btRes[key], bans = r?.ban?.bans;
-    if (!f || !bans || btJob) return false;
+    if (!f || btCardError(f) || !bans || btJob) return false;
     if (G.S.tower?.run?.week === f.week || !banFits(bans)) { r.stale = true; return false; }
     const set = banApply(bans, true);
     G.save();
@@ -13091,6 +13121,7 @@
       // Read before the search, which plays them as they are now
       const keys = update || f.kind === 'tower' ? null : new Map([...NS.Game.allMons(), ...btAwayMons(), ...btLent(f)].map((m) => [m.uid, btMonKey(m)]));
       const r = update ? { update: true } : await btSearchOf(f)(f, job, use);
+      if (job.stop || btCardError(f)) return job;
       if (!update && f.kind !== 'tower' && f.kind !== 'gym') { r.loanNote = btLoanNote(f, r); r.loanMons = btLent(f); }
       if (keys && r.best) { const uids = new Set([r.now, r.best, r.trained].flatMap((x) => x?.uids || [])); r.keys = new Map([...keys].filter(([u]) => uids.has(u))); }
       btRes[key] = r;
@@ -13140,7 +13171,10 @@
     if (btJob || btAll || !keys.length) return;
     const all = btAll = { keys, at: 0 };
     try {
-      for (; all.at < keys.length; all.at++) if ((await btCompute(keys[all.at], use?.autoOffline ? { autoOffline: true } : undefined))?.stop) break;
+      for (; all.at < keys.length && !all.stop; all.at++) {
+        const job = await btCompute(keys[all.at], use?.autoOffline ? { autoOffline: true } : undefined);
+        if (job?.stop && !job.cardFailed) break;
+      }
     } finally { btAll = null; render(true); }
   }
   // 供后台自动异色团体战取用模拟器的最优队伍：有当前缓存就直接用，没有就现场算一次
@@ -16355,7 +16389,7 @@ html[data-pcg-pc-stat-tags="0"] .pcg-tt-taste{display:none!important}
       if (btx) { btComputeAll(btx.dataset.btAll.split(' ').filter(Boolean), { autoOffline: true }); render(true); return; }
       const btc = e.target.closest('[data-bt-calc]');
       if (btc) { btCompute(btc.dataset.btCalc, { autoOffline: true }); render(true); return; }
-      if (e.target.closest('[data-bt-stop]')) { if (btJob) btJob.stop = true; render(true); return; }
+      if (e.target.closest('[data-bt-stop]')) { btStopCompute(); render(true); return; }
       const btg = e.target.closest('[data-bt-go]');
       if (btg && !btg.hasAttribute('data-bt-apply')) { void btStartFight(btg.dataset.btGo); return; }
       const bta = e.target.closest('[data-bt-apply]');
@@ -20291,7 +20325,7 @@ ${manual}
     let icon = null, name = '', sub = '', img = '', imgTip = '', badge = '', shiny = false;
     if (f.kind === 'wbz') {
       // Arceus's capture fight: how long it can still be caught
-      icon = 493; name = nameOf(493) + (st.two ? ' · 第二护盾' : '');
+      icon = 493; name = nameOf(493) + (f.st.two ? ' · 第二护盾' : '');
       sub = t.btWbCap(ugHM(f.st.captureEnd - gameNow()));
     } else if (btZone(f)) {
       const when = () => { try { return esc(LZ.whenText(LZ.get(f.id)) || ''); } catch { return ''; } };
@@ -20599,8 +20633,32 @@ ${manual}
   // roaming legends after the legend zones) and, for legends and Elite legends, for the regions in the game's order,
   // then the fights of the tab picked. A tab holding the fight being worked out carries a dot, as the others wait.
   // Today's draw heads the Events tab, there with it alone before the game has drawn.
+  function btRenderCard(f, draw) {
+    btSyncCardErrors();
+    const previous = btCardErrors.get(f?.key);
+    btCardErrors.delete(f?.key);
+    let why = btFightDataError(f);
+    try { if (!why) return draw(); }
+    catch (error) { why = String(error?.message || error); }
+    why = why.slice(0, 500);
+    if (f?.key) { btCardErrors.set(f.key, why); delete btRes[f.key]; }
+    if (btJob?.key === f?.key && !btJob.stop) { btJob.cardFailed = true; btJob.stop = true; }
+    if (why !== previous) { try { fault('battle card ' + (f?.key || 'unknown'), new Error(why)); } catch {} }
+    const labels = { wbz: '阿尔宙斯捕获', wb: '阿尔宙斯护盾', raid: '异色团体战', bloc: '宝可方块首领', candy: '糖果工厂', tower: '对战塔', league: '精英联盟', elite: '精英', zone: '传说', roam: '游走传说', mch: '超级团体战', mraid: '传说超级团体战' };
+    const name = labels[f?.kind] || '对战';
+    return `<div class="cc-bt" data-bt-error="${esc(f?.key || '')}"><div class="cc-bth"><span class="cc-btname"><b>${name}</b><small>此卡片暂不可用</small></span></div><div class="cc-btc cc-btlo" role="status">${esc(why)}</div><div class="cc-btc">已停用此卡片的计算与执行，其他对战照常。数据恢复后会自动重试显示。</div></div>`;
+  }
+  function battleFallbackHTML(error) {
+    try { fault('battle page', error); } catch {}
+    const labels = { all: '全部', raid: '活动', zone: '传说', elite: '精英', league: '联盟', sweep: '一键扫荡', daily: '一键日常', loop: '定点循环' };
+    const tabs = BT_VIEWS.map((v) => `<button type="button" data-bt-view="${esc(v)}"${v === btView ? ' class="cc-sel"' : ''}>${labels[v] || esc(v)}</button>`).join('');
+    return `<div class="cc-btviews"><div class="cc-seg cc-wide cc-turns cc-views" role="group">${tabs}</div></div><div class="cc-sec"><div class="cc-btc cc-btlo" role="status">对战页暂时无法完整显示：${esc(String(error?.message || error).slice(0, 500))}</div><div class="cc-btc">可以切换分类；恢复后会自动重试显示。</div>${btJob || btAll ? '<button type="button" class="cc-radd" data-bt-stop>停止计算</button>' : ''}</div>`;
+  }
   function battleNativeHTML() {
     const t = T(), fights = btFights(), kindOf = (f) => (btHub(f) ? 'raid' : f.kind === 'mch' ? 'mega' : f.kind === 'roam' ? 'zone' : f.kind);
+    btSyncCardErrors();
+    const liveKeys = new Set(fights.map((f) => f.key));
+    for (const key of btCardErrors.keys()) if (!liveKeys.has(key)) btCardErrors.delete(key);
     const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega' && kindOf(f) !== 'gym') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
     const lone = mainLone(fights), was = lone ? `<div class="cc-bt"><div class="cc-btg">${btBackRow(lone.team, btBackHTML(''))}</div></div>` : '';
     const autoPanel = castAutoPanelHTML();
@@ -20636,8 +20694,11 @@ ${manual}
     const simOpts = `<div class="cc-ptogs">${ptog('data-bt-mining', btIgnoreMining, t.btIgnoreMining, t.btIgnoreMiningTip)}${ptog('data-bt-opt="autoBan"', btAutoBan, t.btAutoBan, t.btAutoBanTip)}${ptog('data-bt-opt="borrowFriend"', btBorrowFriend, t.btBorrowFriend, t.btBorrowFriendTip)}</div>`;
     const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${helpBtn('battle')}</div>` : '';
     const title = { all: t.btFilterAll, raid: t.btRaids, zone: t.btLegends, elite: t.btElite, mega: t.btMega, league: t.btLeague, gym: t.btGyms }[view];
+    // Render cards before building batch actions, so a failed card cannot enter Work out all.
+    const idle = list.filter((f) => f.kind === 'raid' && !f.ready);
+    const cards = list.map((f) => btRenderCard(f, () => !idle.includes(f) ? btRowHTML(f, fights) : f === idle[0] ? btRaidsIdleHTML(idle.length) : '')).join('');
     // Work out all: the fights of this tab that can be worked out, in the list's order; while it runs, the one at and Stop
-    const keys = list.filter((f) => !btOff(f)).map((f) => f.key);
+    const keys = list.filter((f) => !btCardError(f) && !btOff(f)).map((f) => f.key);
     const all = btAll ? `<span class="cc-meta">${Math.min(btAll.at + 1, btAll.keys.length)}/${btAll.keys.length}</span><button type="button" class="cc-radd" data-bt-stop>${t.btStop}</button>`
       : keys.length > 1 ? `<button type="button" class="cc-radd" data-bt-all="${esc(keys.join(' '))}"${btJob ? ' disabled' : ''}>${t.btAll}</button>` : '';
     // The Mega and Legends tabs hold the least share of wins the queue goes into a chapter's Mega Raid with, or puts a
@@ -20646,12 +20707,9 @@ ${manual}
     const label = `<div class="cc-label"><span>${title}</span>${tabs ? '' : helpBtn('battle')}${regs || min ? '' : all}</div>`;
     const bar = regs || min ? `<div class="cc-btbar">${regs || min}${all}</div>${regs && min ? `<div class="cc-btbar">${min}</div>` : ''}` : '';
     const head = (tabs && (bar || !all) ? '' : label) + bar;
-    // Raids not loaded stand as one card, in the place of the first, saying what loads them
-    const idle = list.filter((f) => f.kind === 'raid' && !f.ready);
-    const card = (f) => (!idle.includes(f) ? btRowHTML(f, fights) : f === idle[0] ? btRaidsIdleHTML(idle.length) : '');
     // Arceus keeps its place after the draw when it has no fight to work out
     const wbIdle = view === 'raid' && !list.some((f) => f.kind === 'wb' || f.kind === 'wbz') ? btWbIdleHTML() : '';
-    return `${autoPanel}${tabs}${simOpts}<div class="cc-sec">${head}${was}${view === 'raid' ? btDrawHTML(draw) : ''}${wbIdle}${list.map(card).join('')}</div>`;
+    return `${autoPanel}${tabs}${simOpts}<div class="cc-sec">${head}${was}${view === 'raid' ? btDrawHTML(draw) : ''}${wbIdle}${cards}</div>`;
   }
   // 对战页已迁移到扩展 panel 的 battle 模块，工具箱只负责嵌入
   function battleHTML() {
@@ -21905,11 +21963,13 @@ ${manual}
       if (blocJob && !blocJob.done) return { token: blocJob.token };
       const G = NS.Game, save = G.S, f = btFights().find((x) => x.kind === 'bloc');
       if (!f?.day) throw Error('今日宝可方块首领未加载或尚未解锁，请先打开活动页。');
+      const why = btCardError(f);
+      if (why) throw Error('此对战暂不可用：' + why);
       if (f.played) return { done: true };
       const banned = new Set(o.excluded || []);
       const box = save.mons.filter((m) => !m.lent && !banned.has(m.uid) && btCan(f, m));
       const x = blocJob = { token: crypto.randomUUID(), stop: false, runs: 0, done: false };
-      const invalid = () => G.S !== save || !ownsGameLock() || NS.BlocBoss.today?.()?.day !== f.day.day;
+      const invalid = () => G.S !== save || !ownsGameLock() || !!btCardError(f) || NS.BlocBoss.today?.()?.day !== f.day.day;
       let attacks = 0;
       void (async () => {
         try {
@@ -21917,6 +21977,8 @@ ${manual}
             if (invalid()) throw Error('存档、账号或日期已变化，首领自动任务已停止。');
             const current = btFights().find((v) => v.kind === 'bloc');
             if (!current?.day) throw Error('今日首领数据已失效，请重新加载活动页。');
+            const why = btCardError(current);
+            if (why) throw Error('此对战暂不可用：' + why);
             if (current?.played) break;
             if (++attacks > current.per) throw Error('首领次数异常，已停止。');
             const result = await btBlocSearch(current, x, box);
@@ -21989,6 +22051,8 @@ ${manual}
       if (btJob || btAll) return { error: '另一个配队计算正在进行，请先停止。' };
       if (!ownsGameLock()) return { error: '请在负责存档的游戏标签页计算。' };
       const G = NS.Game, save = G.S, f = taskFight(o);
+      const why = btCardError(f);
+      if (why) return { error: '此对战暂不可用：' + why };
       const uids = Array.isArray(o.uids) ? [...new Set(o.uids.filter((u) => typeof u === 'string'))] : [];
       const away = new Set(btAwayMons().map((m) => m.uid));
       const box = uids.map((u) => G.getMon(u)).filter((m) => m && save.mons.includes(m) && !m.lent && !away.has(m.uid) && btCan(f, m));
@@ -21998,7 +22062,7 @@ ${manual}
       const keys = new Map(box.map((m) => [m.uid, keyOf(m)])), day = f.day?.day;
       const targetKey = (f) => JSON.stringify([f.kind, f.id, f.foe, f.tier, f.chroma, f.reg, f.day?.day, f.day?.type]);
       const target = targetKey(f), sameTarget = () => { try { return targetKey(taskFight(o)) === target; } catch { return false; } };
-      const invalid = () => G.S !== save || !ownsGameLock() || box.some((m) => !save.mons.includes(m) || keyOf(m) !== keys.get(m.uid) || !btCan(f, m))
+      const invalid = () => G.S !== save || !ownsGameLock() || !!btCardError(f) || box.some((m) => !save.mons.includes(m) || keyOf(m) !== keys.get(m.uid) || !btCan(f, m))
         || !sameTarget() || (f.kind === 'candy' && (NS.CandyRun.today()?.day !== day || NS.CandyRun.today()?.type !== f.day.type));
       const x = taskSearch = { token, job, invalid, seen: Date.now(), done: false, result: null, error: '' };
       const watch = setInterval(() => { if (invalid() || Date.now() - x.seen > 20000) job.stop = true; }, 500);
@@ -22054,14 +22118,19 @@ ${manual}
           } catch (_) {}
         }
         return { ok: true, html, busy: !!(btJob || btAll), busyKey: btJob?.key || null, batch: !!btAll, options: opts, progress: progressOf() };
-      } catch (e) { return { ok: false, error: '渲染对战页失败：' + String(e?.message || e) }; }
+      } catch (e) { return { ok: true, html: battleFallbackHTML(e), busy: !!(btJob || btAll), busyKey: btJob?.key || null, batch: !!btAll }; }
     }
     function act(o) {
       const kind = o.kind, val = o.value;
       try {
+        if (['calc', 'go', 'apply', 'tw-ban'].includes(kind)) {
+          const f = btFights().find((x) => x.key === String(val || ''));
+          const why = btCardError(f);
+          if (why) return { ok: false, error: '此对战暂不可用：' + why };
+        }
         if (kind === 'all') { void btComputeAll(String(val || '').split(' ').filter(Boolean)); return renderState(); }
         if (kind === 'calc') { void btCompute(String(val || '')); return renderState(); }
-        if (kind === 'stop') { if (btJob) btJob.stop = true; return renderState(); }
+        if (kind === 'stop') { btStopCompute(); return renderState(); }
         if (kind === 'go') { Promise.resolve(btStartFight(String(val || ''))).catch(() => {}); return renderState(); }
         if (kind === 'apply') {
           btNotice = null;

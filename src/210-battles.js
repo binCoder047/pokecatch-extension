@@ -43,6 +43,36 @@
   // Its steps as the game's reward track lays them out: the capture, Elite I to V, the ✦
   const BT_MEGA_STEPS = [BT_MCAP, 1, 2, 3, 4, 5, BT_CHROMA];
   let btRes = {}, btJob = null, btAll = null;
+  const btCardErrors = new Map();
+  let btCardSave = null;
+  function btSyncCardErrors() {
+    if (NS.Game?.inSandbox?.()) return;
+    const save = NS.Game?.S;
+    if (save !== btCardSave) { btCardErrors.clear(); btCardSave = save; }
+  }
+  // Missing inputs block only this fight, including calls from an old button or an automation.
+  function btFightDataError(f) {
+    if (!f || typeof f.key !== 'string' || !f.key || typeof f.kind !== 'string') return '对战标识缺失，请等待游戏数据恢复';
+    if (f.kind === 'wb' || f.kind === 'wbz') {
+      if (!f.st || typeof f.st !== 'object') return '世界首领状态缺失';
+      if (!Number.isInteger(f.st.n) || f.st.n < 1) return '世界首领期数无效';
+      if (f.kind === 'wbz' && (!Number.isFinite(f.st.captureEnd) || f.st.captureEnd <= 0)) return '世界首领捕获结束时间无效';
+      if (f.kind === 'wb' && (!Number.isInteger(f.st.day) || f.st.day < 0 || !Number.isFinite(f.left))) return '世界首领护盾日期或剩余次数无效';
+    }
+    if (btZone(f) && (!Number.isInteger(f.id) || f.id <= 0 || !Number.isInteger(f.foe) || f.foe <= 0)) return '对战目标数据缺失';
+    if ((btElite(f) || f.kind === 'league') && (!Number.isInteger(f.tier) || f.tier <= 0)) return '对战等级数据缺失';
+    if (f.kind === 'candy' && f.day && typeof f.day.type !== 'string') return '糖果工厂属性数据缺失';
+    if (f.kind === 'bloc' && f.day && (!Number.isInteger(f.day.boss) || typeof f.day.taste !== 'string')) return '宝可方块首领数据缺失';
+    return '';
+  }
+  function btCardError(f) {
+    btSyncCardErrors();
+    return btFightDataError(f) || btCardErrors.get(f?.key) || '';
+  }
+  function btStopCompute() {
+    if (btAll) btAll.stop = true;
+    if (btJob) { btJob.cardFailed = false; btJob.stop = true; }
+  }
   // The step picked on a Legendary Mega Raid's card, by its zone, for the page's life: its fight is worked out at that
   // step, else at the one the game has it at
   const btMegaPick = {}, btElitePick = {};
@@ -91,7 +121,7 @@
     });
   }
   function btCanStart(f) {
-    if (!f) return false;
+    if (!f || btCardError(f)) return false;
     if (f.kind === 'bloc' || f.kind === 'candy') return !!f.day && !f.played;
     if (f.kind === 'zone') return f.state === 'open';
     if (f.kind === 'elite') return !f.shut;

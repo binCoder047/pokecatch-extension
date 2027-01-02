@@ -301,7 +301,7 @@
   // A daily mode waits for the game to load today's, and the Candy Factory for a run under way to end; a raid for its
   // boss and trainers, and none is left once its boss is caught; Arceus for an attack left today; a chapter's Mega Raid
   // for an hour it is up within 24 hours
-  const btOff = (f) => (f.kind === 'raid' ? !f.ready || !f.drawn || f.done : f.kind === 'wb' ? !f.left
+  const btOff = (f) => !!btCardError(f) || (f.kind === 'raid' ? !f.ready || !f.drawn || f.done : f.kind === 'wb' ? !f.left
     : f.kind === 'mch' ? !f.up && f.at == null : btDaily(f) && (!f.day || (f.kind === 'candy' && btBusy(f))));
   // ---- The main team put back ----
   // Apply on a gym's or a roaming legend's card replaces the main team, the one you adventure with. What it was is kept
@@ -433,7 +433,7 @@
   function btApply(key, which = 'best', bans = false) {
     const G = NS.Game, f = btFights().find((x) => x.key === key), r = btRes[key], pick = which === 'trained' ? r?.trainedNow : r?.best;
     if (which === 'back') return btMainBack(f);
-    if (!f || !pick || btJob || btBusy(f)) return false;
+    if (!f || btCardError(f) || !pick || btJob || btBusy(f)) return false;
     f._loanRead = btReadLoans(f);
     const uids = pick.uids, cuts = bans ? pick.ban?.bans : null, offers = new Map(btLent(f).map((m) => [m.uid, m])), lent = new Set(offers.keys());
     if (uids.some((u) => !G.getMon(u) && btAwaySlot(u))) return false;
@@ -464,7 +464,7 @@
   // worked out on (each holding its own bans, or those to set), else the result is stale
   function btTowerBan(key) {
     const G = NS.Game, f = btFights().find((x) => x.key === key), r = btRes[key], bans = r?.ban?.bans;
-    if (!f || !bans || btJob) return false;
+    if (!f || btCardError(f) || !bans || btJob) return false;
     if (G.S.tower?.run?.week === f.week || !banFits(bans)) { r.stale = true; return false; }
     const set = banApply(bans, true);
     G.save();
@@ -533,6 +533,7 @@
       // Read before the search, which plays them as they are now
       const keys = update || f.kind === 'tower' ? null : new Map([...NS.Game.allMons(), ...btAwayMons(), ...btLent(f)].map((m) => [m.uid, btMonKey(m)]));
       const r = update ? { update: true } : await btSearchOf(f)(f, job, use);
+      if (job.stop || btCardError(f)) return job;
       if (!update && f.kind !== 'tower' && f.kind !== 'gym') { r.loanNote = btLoanNote(f, r); r.loanMons = btLent(f); }
       if (keys && r.best) { const uids = new Set([r.now, r.best, r.trained].flatMap((x) => x?.uids || [])); r.keys = new Map([...keys].filter(([u]) => uids.has(u))); }
       btRes[key] = r;
@@ -582,7 +583,10 @@
     if (btJob || btAll || !keys.length) return;
     const all = btAll = { keys, at: 0 };
     try {
-      for (; all.at < keys.length; all.at++) if ((await btCompute(keys[all.at], use?.autoOffline ? { autoOffline: true } : undefined))?.stop) break;
+      for (; all.at < keys.length && !all.stop; all.at++) {
+        const job = await btCompute(keys[all.at], use?.autoOffline ? { autoOffline: true } : undefined);
+        if (job?.stop && !job.cardFailed) break;
+      }
     } finally { btAll = null; render(true); }
   }
   // 供后台自动异色团体战取用模拟器的最优队伍：有当前缓存就直接用，没有就现场算一次

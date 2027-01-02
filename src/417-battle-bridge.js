@@ -19,11 +19,13 @@
       if (blocJob && !blocJob.done) return { token: blocJob.token };
       const G = NS.Game, save = G.S, f = btFights().find((x) => x.kind === 'bloc');
       if (!f?.day) throw Error('今日宝可方块首领未加载或尚未解锁，请先打开活动页。');
+      const why = btCardError(f);
+      if (why) throw Error('此对战暂不可用：' + why);
       if (f.played) return { done: true };
       const banned = new Set(o.excluded || []);
       const box = save.mons.filter((m) => !m.lent && !banned.has(m.uid) && btCan(f, m));
       const x = blocJob = { token: crypto.randomUUID(), stop: false, runs: 0, done: false };
-      const invalid = () => G.S !== save || !ownsGameLock() || NS.BlocBoss.today?.()?.day !== f.day.day;
+      const invalid = () => G.S !== save || !ownsGameLock() || !!btCardError(f) || NS.BlocBoss.today?.()?.day !== f.day.day;
       let attacks = 0;
       void (async () => {
         try {
@@ -31,6 +33,8 @@
             if (invalid()) throw Error('存档、账号或日期已变化，首领自动任务已停止。');
             const current = btFights().find((v) => v.kind === 'bloc');
             if (!current?.day) throw Error('今日首领数据已失效，请重新加载活动页。');
+            const why = btCardError(current);
+            if (why) throw Error('此对战暂不可用：' + why);
             if (current?.played) break;
             if (++attacks > current.per) throw Error('首领次数异常，已停止。');
             const result = await btBlocSearch(current, x, box);
@@ -103,6 +107,8 @@
       if (btJob || btAll) return { error: '另一个配队计算正在进行，请先停止。' };
       if (!ownsGameLock()) return { error: '请在负责存档的游戏标签页计算。' };
       const G = NS.Game, save = G.S, f = taskFight(o);
+      const why = btCardError(f);
+      if (why) return { error: '此对战暂不可用：' + why };
       const uids = Array.isArray(o.uids) ? [...new Set(o.uids.filter((u) => typeof u === 'string'))] : [];
       const away = new Set(btAwayMons().map((m) => m.uid));
       const box = uids.map((u) => G.getMon(u)).filter((m) => m && save.mons.includes(m) && !m.lent && !away.has(m.uid) && btCan(f, m));
@@ -112,7 +118,7 @@
       const keys = new Map(box.map((m) => [m.uid, keyOf(m)])), day = f.day?.day;
       const targetKey = (f) => JSON.stringify([f.kind, f.id, f.foe, f.tier, f.chroma, f.reg, f.day?.day, f.day?.type]);
       const target = targetKey(f), sameTarget = () => { try { return targetKey(taskFight(o)) === target; } catch { return false; } };
-      const invalid = () => G.S !== save || !ownsGameLock() || box.some((m) => !save.mons.includes(m) || keyOf(m) !== keys.get(m.uid) || !btCan(f, m))
+      const invalid = () => G.S !== save || !ownsGameLock() || !!btCardError(f) || box.some((m) => !save.mons.includes(m) || keyOf(m) !== keys.get(m.uid) || !btCan(f, m))
         || !sameTarget() || (f.kind === 'candy' && (NS.CandyRun.today()?.day !== day || NS.CandyRun.today()?.type !== f.day.type));
       const x = taskSearch = { token, job, invalid, seen: Date.now(), done: false, result: null, error: '' };
       const watch = setInterval(() => { if (invalid() || Date.now() - x.seen > 20000) job.stop = true; }, 500);
@@ -168,14 +174,19 @@
           } catch (_) {}
         }
         return { ok: true, html, busy: !!(btJob || btAll), busyKey: btJob?.key || null, batch: !!btAll, options: opts, progress: progressOf() };
-      } catch (e) { return { ok: false, error: '渲染对战页失败：' + String(e?.message || e) }; }
+      } catch (e) { return { ok: true, html: battleFallbackHTML(e), busy: !!(btJob || btAll), busyKey: btJob?.key || null, batch: !!btAll }; }
     }
     function act(o) {
       const kind = o.kind, val = o.value;
       try {
+        if (['calc', 'go', 'apply', 'tw-ban'].includes(kind)) {
+          const f = btFights().find((x) => x.key === String(val || ''));
+          const why = btCardError(f);
+          if (why) return { ok: false, error: '此对战暂不可用：' + why };
+        }
         if (kind === 'all') { void btComputeAll(String(val || '').split(' ').filter(Boolean)); return renderState(); }
         if (kind === 'calc') { void btCompute(String(val || '')); return renderState(); }
-        if (kind === 'stop') { if (btJob) btJob.stop = true; return renderState(); }
+        if (kind === 'stop') { btStopCompute(); return renderState(); }
         if (kind === 'go') { Promise.resolve(btStartFight(String(val || ''))).catch(() => {}); return renderState(); }
         if (kind === 'apply') {
           btNotice = null;

@@ -6,7 +6,9 @@
 
 **在 [Poke'Catch](https://pokecatch-online.app/) 页面中提供图鉴、路闪、游戏城、地下、对战、培育与优化等功能的 Chrome / Edge 扩展。**
 
-v0.0.17：战斗加速改为识别原生接口，支持地图中的野怪、训练家、道馆，以及神兽和异色团体战；修复首开加载慢、重复注入与接口检查恢复。新增独立培育加速，按实际百变怪与辅助安排预测、喂靛莓果，优先可领取亲代；重复闪光照常产出并留蛋，普通蛋正常收取。地下自动挖矿沿用所选排班与不借用设置，加速时连续填充空闲栏位。
+v0.0.18：修复阿尔宙斯捕获卡片的 `st is not defined` 报错。对战页按卡片隔离故障，单张卡片失败会显示原因，其他卡片继续可用；缺少必要数据时拦截该卡片的计算、应用队伍和开战，清除失效结果，恢复后重新尝试显示。整页兜底保留分类切换和停止按钮；批量计算跳过故障卡片，手动停止仍终止整批任务。
+
+本次对战隔离已验证单卡片失败、数据恢复、旧按钮拦截、批量接续、手动停止和换存档；使用完整游戏 0.6.421 脚本核对原生配队搜索与宝可方块首领并行执行。真实账号全流程尚未验证。游戏更新中发现的异色百变怪新寄放、跨地区树果预测和护盾新版配队基准仍待后续适配，详见 [兼容检查](game-update-compatibility-2027-01-02.md)。
 
 地下自动挖矿区域提供返程倍率、不限每日次数、归队成员复用和本轮趟数上限（默认 100）。返程倍速独立运行，也加速含借用成员的队伍，借用成员仍由原生游戏归还且不解除其使用限制；次数与复用默认关闭，仅本地结算可修改，已结算奖励保留。继续采用最多十趟的滚动排班，日常占用时只领取不派遣；全部停止同时关闭这些新选项。跨地区解除尚未接入。
 
@@ -28,9 +30,9 @@ v0.0.17：战斗加速改为识别原生接口，支持地图中的野怪、训�
 
 原生接口方案已使用 0.6.401 与 0.6.41 两份完整游戏脚本验证启动及野外逐步事件、奖励、存档一致性；另用 0.6.41 核对普通／精英 V／异色神兽、Mega 捕获、异色团体战（捕获完成与失败）及地下领取和成员复用。控制器保留自动离线接管、日常共用、轮次结束、目标／日期变更、谜题、后台、换存档与接口变更保护。两版均通过严格 CSP 下的隔离浏览器启动、战斗推进及全部停止；完整浏览器交互、扩展实装和真实账号全流程仍需验证。
 
-[![下载 Pokémon v0.0.17](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Pok%C3%A9mon%20v0.0.17-f4c430?style=for-the-badge&logo=github&logoColor=f4c430&labelColor=1c2030)](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.17/Pokemon-v0.0.17.zip)
+[![下载 Pokémon v0.0.18](https://img.shields.io/badge/%E4%B8%8B%E8%BD%BD-Pok%C3%A9mon%20v0.0.18-f4c430?style=for-the-badge&logo=github&logoColor=f4c430&labelColor=1c2030)](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.18/Pokemon-v0.0.18.zip)
 
-[直接下载 v0.0.17 安装包](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.17/Pokemon-v0.0.17.zip) · [查看全部 Releases](https://github.com/binCoder047/pokecatch-extension/releases)
+[直接下载 v0.0.18 安装包](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.18/Pokemon-v0.0.18.zip) · [查看全部 Releases](https://github.com/binCoder047/pokecatch-extension/releases)
 
 </div>
 
@@ -39,9 +41,9 @@ v0.0.17：战斗加速改为识别原生接口，支持地图中的野怪、训�
 
 ## 安装
 
-1. 点击上方的 **[下载 Pokémon v0.0.17](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.17/Pokemon-v0.0.17.zip)**，得到 `Pokemon-v0.0.17.zip` 并解压。
+1. 点击上方的 **[下载 Pokémon v0.0.18](https://github.com/binCoder047/pokecatch-extension/releases/download/v0.0.18/Pokemon-v0.0.18.zip)**，得到 `Pokemon-v0.0.18.zip` 并解压。
 2. Chrome / Edge 打开 `chrome://extensions`，开启右上角 **开发者模式**。
-3. 点击 **加载已解压的扩展程序**，选择解压后的 `Pokemon-v0.0.17` 文件夹。
+3. 点击 **加载已解压的扩展程序**，选择解压后的 `Pokemon-v0.0.18` 文件夹。
 4. 打开或刷新 [Poke'Catch](https://pokecatch-online.app/)，页面右侧会出现 Pokémon 竖牌按钮，点击即可打开面板。
 
 ## 更新

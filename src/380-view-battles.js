@@ -108,7 +108,7 @@
     let icon = null, name = '', sub = '', img = '', imgTip = '', badge = '', shiny = false;
     if (f.kind === 'wbz') {
       // Arceus's capture fight: how long it can still be caught
-      icon = 493; name = nameOf(493) + (st.two ? ' · 第二护盾' : '');
+      icon = 493; name = nameOf(493) + (f.st.two ? ' · 第二护盾' : '');
       sub = t.btWbCap(ugHM(f.st.captureEnd - gameNow()));
     } else if (btZone(f)) {
       const when = () => { try { return esc(LZ.whenText(LZ.get(f.id)) || ''); } catch { return ''; } };
@@ -416,8 +416,32 @@
   // roaming legends after the legend zones) and, for legends and Elite legends, for the regions in the game's order,
   // then the fights of the tab picked. A tab holding the fight being worked out carries a dot, as the others wait.
   // Today's draw heads the Events tab, there with it alone before the game has drawn.
+  function btRenderCard(f, draw) {
+    btSyncCardErrors();
+    const previous = btCardErrors.get(f?.key);
+    btCardErrors.delete(f?.key);
+    let why = btFightDataError(f);
+    try { if (!why) return draw(); }
+    catch (error) { why = String(error?.message || error); }
+    why = why.slice(0, 500);
+    if (f?.key) { btCardErrors.set(f.key, why); delete btRes[f.key]; }
+    if (btJob?.key === f?.key && !btJob.stop) { btJob.cardFailed = true; btJob.stop = true; }
+    if (why !== previous) { try { fault('battle card ' + (f?.key || 'unknown'), new Error(why)); } catch {} }
+    const labels = { wbz: '阿尔宙斯捕获', wb: '阿尔宙斯护盾', raid: '异色团体战', bloc: '宝可方块首领', candy: '糖果工厂', tower: '对战塔', league: '精英联盟', elite: '精英', zone: '传说', roam: '游走传说', mch: '超级团体战', mraid: '传说超级团体战' };
+    const name = labels[f?.kind] || '对战';
+    return `<div class="cc-bt" data-bt-error="${esc(f?.key || '')}"><div class="cc-bth"><span class="cc-btname"><b>${name}</b><small>此卡片暂不可用</small></span></div><div class="cc-btc cc-btlo" role="status">${esc(why)}</div><div class="cc-btc">已停用此卡片的计算与执行，其他对战照常。数据恢复后会自动重试显示。</div></div>`;
+  }
+  function battleFallbackHTML(error) {
+    try { fault('battle page', error); } catch {}
+    const labels = { all: '全部', raid: '活动', zone: '传说', elite: '精英', league: '联盟', sweep: '一键扫荡', daily: '一键日常', loop: '定点循环' };
+    const tabs = BT_VIEWS.map((v) => `<button type="button" data-bt-view="${esc(v)}"${v === btView ? ' class="cc-sel"' : ''}>${labels[v] || esc(v)}</button>`).join('');
+    return `<div class="cc-btviews"><div class="cc-seg cc-wide cc-turns cc-views" role="group">${tabs}</div></div><div class="cc-sec"><div class="cc-btc cc-btlo" role="status">对战页暂时无法完整显示：${esc(String(error?.message || error).slice(0, 500))}</div><div class="cc-btc">可以切换分类；恢复后会自动重试显示。</div>${btJob || btAll ? '<button type="button" class="cc-radd" data-bt-stop>停止计算</button>' : ''}</div>`;
+  }
   function battleNativeHTML() {
     const t = T(), fights = btFights(), kindOf = (f) => (btHub(f) ? 'raid' : f.kind === 'mch' ? 'mega' : f.kind === 'roam' ? 'zone' : f.kind);
+    btSyncCardErrors();
+    const liveKeys = new Set(fights.map((f) => f.key));
+    for (const key of btCardErrors.keys()) if (!liveKeys.has(key)) btCardErrors.delete(key);
     const draw = btRaidDraw(), views = BT_VIEWS.filter((v) => v === 'sweep' || v === 'daily' || v === 'loop' || (v === 'all' && (fights.some((f) => kindOf(f) !== 'mega' && kindOf(f) !== 'gym') || draw?.lane.length)) || fights.some((f) => kindOf(f) === v) || (v === 'raid' && draw?.lane.length));
     const lone = mainLone(fights), was = lone ? `<div class="cc-bt"><div class="cc-btg">${btBackRow(lone.team, btBackHTML(''))}</div></div>` : '';
     const autoPanel = castAutoPanelHTML();
@@ -453,8 +477,11 @@
     const simOpts = `<div class="cc-ptogs">${ptog('data-bt-mining', btIgnoreMining, t.btIgnoreMining, t.btIgnoreMiningTip)}${ptog('data-bt-opt="autoBan"', btAutoBan, t.btAutoBan, t.btAutoBanTip)}${ptog('data-bt-opt="borrowFriend"', btBorrowFriend, t.btBorrowFriend, t.btBorrowFriendTip)}</div>`;
     const tabs = views.length > 1 ? `<div class="cc-btviews">${seg(' cc-views', 'data-bt-view', views.map((v) => [v, t.btTabs[v], job && kindOf(job) === v]), view)}${helpBtn('battle')}</div>` : '';
     const title = { all: t.btFilterAll, raid: t.btRaids, zone: t.btLegends, elite: t.btElite, mega: t.btMega, league: t.btLeague, gym: t.btGyms }[view];
+    // Render cards before building batch actions, so a failed card cannot enter Work out all.
+    const idle = list.filter((f) => f.kind === 'raid' && !f.ready);
+    const cards = list.map((f) => btRenderCard(f, () => !idle.includes(f) ? btRowHTML(f, fights) : f === idle[0] ? btRaidsIdleHTML(idle.length) : '')).join('');
     // Work out all: the fights of this tab that can be worked out, in the list's order; while it runs, the one at and Stop
-    const keys = list.filter((f) => !btOff(f)).map((f) => f.key);
+    const keys = list.filter((f) => !btCardError(f) && !btOff(f)).map((f) => f.key);
     const all = btAll ? `<span class="cc-meta">${Math.min(btAll.at + 1, btAll.keys.length)}/${btAll.keys.length}</span><button type="button" class="cc-radd" data-bt-stop>${t.btStop}</button>`
       : keys.length > 1 ? `<button type="button" class="cc-radd" data-bt-all="${esc(keys.join(' '))}"${btJob ? ' disabled' : ''}>${t.btAll}</button>` : '';
     // The Mega and Legends tabs hold the least share of wins the queue goes into a chapter's Mega Raid with, or puts a
@@ -463,12 +490,9 @@
     const label = `<div class="cc-label"><span>${title}</span>${tabs ? '' : helpBtn('battle')}${regs || min ? '' : all}</div>`;
     const bar = regs || min ? `<div class="cc-btbar">${regs || min}${all}</div>${regs && min ? `<div class="cc-btbar">${min}</div>` : ''}` : '';
     const head = (tabs && (bar || !all) ? '' : label) + bar;
-    // Raids not loaded stand as one card, in the place of the first, saying what loads them
-    const idle = list.filter((f) => f.kind === 'raid' && !f.ready);
-    const card = (f) => (!idle.includes(f) ? btRowHTML(f, fights) : f === idle[0] ? btRaidsIdleHTML(idle.length) : '');
     // Arceus keeps its place after the draw when it has no fight to work out
     const wbIdle = view === 'raid' && !list.some((f) => f.kind === 'wb' || f.kind === 'wbz') ? btWbIdleHTML() : '';
-    return `${autoPanel}${tabs}${simOpts}<div class="cc-sec">${head}${was}${view === 'raid' ? btDrawHTML(draw) : ''}${wbIdle}${list.map(card).join('')}</div>`;
+    return `${autoPanel}${tabs}${simOpts}<div class="cc-sec">${head}${was}${view === 'raid' ? btDrawHTML(draw) : ''}${wbIdle}${cards}</div>`;
   }
   // 对战页已迁移到扩展 panel 的 battle 模块，工具箱只负责嵌入
   function battleHTML() {

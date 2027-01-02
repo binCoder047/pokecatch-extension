@@ -15,7 +15,7 @@ TOP = f'Pokemon-v{VERSION}'
 OUT = ROOT / 'dist' / f'{TOP}.zip'
 
 EXCLUDE_DIRS = {'.git', 'dist', 'src', 'road-shiny', '.trae-html-share-packages', '.screenshots'}
-EXCLUDE_NAMES = {'.DS_Store', '.gitignore', 'pack.py', 'build-tools.py', 'pokecatch-plugins-analysis.md', 'pokecatch-speed-underground-integration.md', 'battle-fast.js'}
+EXCLUDE_NAMES = {'.DS_Store', '.gitignore', 'pack.py', 'build-tools.py', 'pokecatch-plugins-analysis.md', 'pokecatch-speed-underground-integration.md', 'game-update-compatibility-2027-01-02.md', 'battle-fast.js'}
 
 
 def keep(path: Path) -> bool:
